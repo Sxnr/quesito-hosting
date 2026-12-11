@@ -25,13 +25,14 @@ import { BotManager } from "./bots/BotManager";
 import { DdnsService } from "./services/ddns";
 import { BackupService } from "./minecraft/backups";
 import { ScheduleService } from "./minecraft/scheduler";
+import { TerrariaBackupService } from "./terraria/backups";
 import { MonitorService } from "./services/monitor";
 import { TerrariaManager } from "./terraria/TerrariaManager";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
-import minecraftBackupRoutes from "./routes/minecraftBackups";
+import backupRoutes from "./routes/backups";
 import monitorRoutes from "./routes/monitor";
 import terrariaRoutes from "./routes/terraria";
 import publicRoutes from "./routes/public";
@@ -70,6 +71,8 @@ declare module "fastify" {
     ddns: DdnsService;
     mcBackups: BackupService;
     mcSchedules: ScheduleService;
+    trBackups: TerrariaBackupService;
+    trSchedules: ScheduleService;
     monitor: MonitorService;
     changelog: ChangelogService;
     terraria: TerrariaManager;
@@ -224,7 +227,14 @@ async function bootstrap() {
 
   // Backups y tareas programadas de Minecraft
   const mcBackups = new BackupService(fastify.db, minecraft);
-  const mcSchedules = new ScheduleService(fastify.db, minecraft, mcBackups, {
+  const mcSchedules = new ScheduleService(fastify.db, {
+    table: "minecraft_schedules",
+    label: "Minecraft",
+    inst: (id) => minecraft.getInstance_mem(id),
+    start: (id) => minecraft.startInstance(id),
+    stop: (id) => minecraft.stopInstance(id),
+    restart: (id) => minecraft.restartInstance(id),
+  }, mcBackups, {
     info: (m) => fastify.log.info(m),
     error: (m) => fastify.log.error(m),
   });
@@ -270,6 +280,27 @@ async function bootstrap() {
   }
   fastify.decorate("terraria", terraria);
 
+  // Backups y tareas programadas de Terraria (mismo programador que Minecraft)
+  const trBackups = new TerrariaBackupService(fastify.db, terraria);
+  const trSchedules = new ScheduleService(fastify.db, {
+    table: "terraria_schedules",
+    label: "Terraria",
+    inst: (id) => terraria.mem(id),
+    start: (id) => terraria.start(id),
+    stop: (id) => terraria.stop(id),
+    restart: (id) => terraria.restart(id),
+  }, trBackups, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await trSchedules.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar las tareas de Terraria: ${(err as Error).message}`);
+  }
+  fastify.decorate("trBackups", trBackups);
+  fastify.decorate("trSchedules", trSchedules);
+
   // Monitoreo: historial de métricas + alertas a Discord
   const monitor = new MonitorService(fastify.db, minecraft, bots, terraria, {
     info: (m) => fastify.log.info(m),
@@ -296,7 +327,7 @@ async function bootstrap() {
   await fastify.register(settingsRoutes);
   await fastify.register(powerRoutes);
   await fastify.register(minecraftRoutes);
-  await fastify.register(minecraftBackupRoutes);
+  await fastify.register(backupRoutes);
   await fastify.register(monitorRoutes);
   await fastify.register(terrariaRoutes);
   await fastify.register(publicRoutes);
@@ -314,6 +345,7 @@ async function bootstrap() {
     try { bots.stopAll(); } catch {}
     ddns.stop();
     mcSchedules.stopAll();
+    trSchedules.stopAll();
     monitor.stop();
     minecraft.stopAutoRestarts();
     terraria.stopAutoRestarts();

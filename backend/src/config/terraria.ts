@@ -11,6 +11,8 @@ export const TR_CONFIG = {
   serversDir: process.env.TERRARIA_SERVERS_DIR || path.join(base, 'servers'),
   // Descargas (zips del servidor oficial / TShock) para no bajarlas cada vez
   cacheDir: process.env.TERRARIA_CACHE_DIR || path.join(base, 'cache'),
+  // Backups .tar.gz de cada servidor: <backupsDir>/<id>/
+  backupsDir: process.env.TERRARIA_BACKUPS_DIR || path.join(base, 'backups'),
 
   // Puertos: 7777 es el de Terraria. Hay que abrir el rango en el router
   // (TCP 7777–7786 por defecto) igual que el de Minecraft.

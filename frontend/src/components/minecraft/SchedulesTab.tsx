@@ -92,10 +92,12 @@ const EMPTY = {
 
 function ScheduleForm({
   instanceId,
+  game,
   onSaved,
   onCancel,
 }: {
   instanceId: number;
+  game: "minecraft" | "terraria";
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -107,7 +109,7 @@ function ScheduleForm({
   const save = async () => {
     setSaving(true);
     try {
-      await api.post(`/api/minecraft/${instanceId}/schedules`, {
+      await api.post(`/api/${game}/${instanceId}/schedules`, {
         name: f.name.trim() || `${ACTION_LABEL[f.action]} — ${describeCron(cron)}`,
         cron,
         action: f.action,
@@ -198,7 +200,7 @@ function ScheduleForm({
             <div className="mcd-form-row">
               <label>Qué guardar</label>
               <select value={f.scope} onChange={(e) => set("scope", e.target.value as "world" | "full")}>
-                <option value="world">Solo el mundo</option>
+                <option value="world">{game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
                 <option value="full">Servidor completo</option>
               </select>
             </div>
@@ -277,14 +279,20 @@ function ScheduleForm({
   );
 }
 
-export default function SchedulesTab({ instanceId }: { instanceId: number }) {
+export default function SchedulesTab({
+  instanceId,
+  game = "minecraft",
+}: {
+  instanceId: number;
+  game?: "minecraft" | "terraria";
+}) {
   const [list, setList] = useState<Schedule[] | null>(null);
   const [tz, setTz] = useState("");
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(() => {
     api
-      .get(`/api/minecraft/${instanceId}/schedules`)
+      .get(`/api/${game}/${instanceId}/schedules`)
       .then((r) => {
         setList(r.data.schedules);
         setTz(r.data.timezone);
@@ -293,13 +301,13 @@ export default function SchedulesTab({ instanceId }: { instanceId: number }) {
         setList([]);
         toast.error(getApiError(err, "No se pudieron cargar las tareas"));
       });
-  }, [instanceId]);
+  }, [instanceId, game]);
 
   useEffect(load, [load]);
 
   const toggle = async (s: Schedule) => {
     try {
-      await api.put(`/api/minecraft/schedules/${s.id}`, { enabled: !s.enabled });
+      await api.put(`/api/${game}/schedules/${s.id}`, { enabled: !s.enabled });
       load();
     } catch (err) {
       toast.error(getApiError(err));
@@ -313,7 +321,7 @@ export default function SchedulesTab({ instanceId }: { instanceId: number }) {
     )
       return;
     try {
-      await api.post(`/api/minecraft/schedules/${s.id}/run`);
+      await api.post(`/api/${game}/schedules/${s.id}/run`);
       toast.info("Tarea en ejecución");
       setTimeout(load, 3000);
     } catch (err) {
@@ -324,7 +332,7 @@ export default function SchedulesTab({ instanceId }: { instanceId: number }) {
   const remove = async (s: Schedule) => {
     if (!window.confirm(`¿Borrar la tarea "${s.name}"?`)) return;
     try {
-      await api.delete(`/api/minecraft/schedules/${s.id}`);
+      await api.delete(`/api/${game}/schedules/${s.id}`);
       load();
     } catch (err) {
       toast.error(getApiError(err));
@@ -336,6 +344,7 @@ export default function SchedulesTab({ instanceId }: { instanceId: number }) {
       {adding ? (
         <ScheduleForm
           instanceId={instanceId}
+          game={game}
           onCancel={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
@@ -354,8 +363,8 @@ export default function SchedulesTab({ instanceId }: { instanceId: number }) {
           )}
         </div>
         <p className="mcd-empty-text" style={{ marginTop: 0 }}>
-          Horarios en la zona {tz || "del servidor"}. Recomendado: un backup diario de madrugada y un reinicio
-          diario para liberar memoria (sobre todo con modpacks).
+          Horarios en la zona {tz || "del servidor"}. Recomendado: un backup diario de madrugada
+          {game === "terraria" ? "." : " y un reinicio diario para liberar memoria (sobre todo con modpacks)."}
         </p>
 
         {list === null && <p className="mcd-empty-text">Cargando...</p>}

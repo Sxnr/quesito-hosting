@@ -216,6 +216,9 @@ Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor �
 - **TShock** suele ir unas semanas atrás de la última versión de Terraria: los jugadores necesitan exactamente la versión de Terraria que indica el panel.
 - Mundos: en la pestaña *Mundos* se descargan los `.wld` o se sube uno de un solo jugador
   (en Windows: `Documentos\My Games\Terraria\Worlds`).
+- **Backups y Tareas**: igual que en Minecraft. Los backups quedan en `terraria/backups/<id>/` (o `TERRARIA_BACKUPS_DIR`);
+  con el servidor encendido primero se manda `save`. Las tareas pueden hacer backups diarios (con cuántos conservar),
+  reinicios con aviso en el chat, encender/apagar o mandar un comando.
 
 ## 7. Landing pública y dominio raíz
 

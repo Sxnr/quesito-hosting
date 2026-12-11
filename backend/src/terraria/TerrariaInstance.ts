@@ -96,6 +96,16 @@ export class TerrariaInstance extends EventEmitter {
     this.process.stdin.write(cmd.replace(/[\r\n]/g, ' ') + '\n')
   }
 
+  // Espera una línea de consola que cumpla `re` (o el timeout → false)
+  waitForLine(re: RegExp, timeoutMs: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const onLine = (l: TerrariaLine) => { if (re.test(l.text)) { cleanup(); resolve(true) } }
+      const timer = setTimeout(() => { cleanup(); resolve(false) }, timeoutMs)
+      const cleanup = () => { clearTimeout(timer); this.off('console', onLine) }
+      this.on('console', onLine)
+    })
+  }
+
   log(text: string, level: TerrariaLine['level'] = 'INFO') {
     const line = { timestamp: new Date().toISOString(), level, text }
     this._console.push(line)

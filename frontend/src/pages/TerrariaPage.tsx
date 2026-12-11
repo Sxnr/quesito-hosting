@@ -11,6 +11,8 @@ import { can, isAdmin, type Access } from "../utils/access";
 import { toast } from "../components/Toast";
 import "../styles/minecraft.css";
 import "../styles/minecraft-detail.css";
+import BackupsTab from "../components/minecraft/BackupsTab";
+import SchedulesTab from "../components/minecraft/SchedulesTab";
 import "../styles/terraria.css";
 
 type Status = "offline" | "installing" | "starting" | "online" | "stopping";
@@ -521,7 +523,7 @@ function Network({ server, onSaved, range }: { server: Server; onSaved: (s: Serv
 // Qué pestañas puede abrir cada nivel
 function tabAllowed(tab: string, s: Server): boolean {
   if (tab === "network") return s.access === "admin";
-  if (tab === "settings" || tab === "worlds") return can(s.access, "manage");
+  if (tab === "settings" || tab === "worlds" || tab === "backups" || tab === "schedules") return can(s.access, "manage");
   return true;
 }
 
@@ -532,7 +534,7 @@ export default function TerrariaPage() {
   const [servers, setServers] = useState<Server[] | null>(null);
   const [range, setRange] = useState<[number, number]>([7777, 7786]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [tab, setTab] = useState<"console" | "settings" | "worlds" | "network">("console");
+  const [tab, setTab] = useState<"console" | "settings" | "worlds" | "backups" | "schedules" | "network">("console");
   const [showCreate, setShowCreate] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -673,7 +675,7 @@ export default function TerrariaPage() {
                   <div className="mcd-tabs">
                     {([
                       ["console", "Consola"],
-                      ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["worlds", "Mundos"]] : []),
+                      ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["worlds", "Mundos"], ["backups", "Backups"], ["schedules", "Tareas"]] : []),
                       ...(selected.access === "admin" ? [["network", "Dominio"]] : []),
                     ] as [typeof tab, string][]).map(([id, label]) => (
                       <button key={id} className={`mcd-tab ${tab === id ? "mcd-tab--active" : ""}`} onClick={() => setTab(id)}>
@@ -686,6 +688,12 @@ export default function TerrariaPage() {
                   )}
                   {tab === "settings" && tabAllowed(tab, selected) && <Settings key={selected.id} server={selected} onSaved={replace} />}
                   {tab === "worlds" && tabAllowed(tab, selected) && <Worlds key={selected.id} server={selected} />}
+                  {tab === "backups" && tabAllowed(tab, selected) && (
+                    <BackupsTab key={selected.id} instanceId={selected.id} status={selected.status} game="terraria" />
+                  )}
+                  {tab === "schedules" && tabAllowed(tab, selected) && (
+                    <SchedulesTab key={selected.id} instanceId={selected.id} game="terraria" />
+                  )}
                   {tab === "network" && tabAllowed(tab, selected) && <Network key={selected.id} server={selected} onSaved={replace} range={range} />}
                 </>
               ) : (

@@ -32,7 +32,15 @@ function fmtBytes(n: number) {
 const fmtDate = (s: string) =>
   new Date(s).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" });
 
-export default function BackupsTab({ instanceId, status }: { instanceId: number; status: string }) {
+export default function BackupsTab({
+  instanceId,
+  status,
+  game = "minecraft",
+}: {
+  instanceId: number;
+  status: string;
+  game?: "minecraft" | "terraria";
+}) {
   const [backups, setBackups] = useState<Backup[] | null>(null);
   const [disk, setDisk] = useState<{ freeBytes: number; totalBytes: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +51,7 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
 
   const load = useCallback(() => {
     api
-      .get(`/api/minecraft/${instanceId}/backups`)
+      .get(`/api/${game}/${instanceId}/backups`)
       .then((r) => {
         setBackups(r.data.backups);
         setDisk(r.data.disk);
@@ -60,7 +68,7 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
         setBackups([]);
         toast.error(getApiError(err, "No se pudieron cargar los backups"));
       });
-  }, [instanceId]);
+  }, [instanceId, game]);
 
   useEffect(load, [load]);
 
@@ -74,7 +82,7 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
   const create = async () => {
     setWorking("create");
     try {
-      await api.post(`/api/minecraft/${instanceId}/backups`, { scope });
+      await api.post(`/api/${game}/${instanceId}/backups`, { scope });
       wasBusy.current = true;
       setBusy(true);
       toast.info("Creando backup... puede tardar si el mundo es grande");
@@ -86,7 +94,7 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
 
   const download = async (b: Backup) => {
     try {
-      const r = await api.post(`/api/minecraft/backups/${b.id}/download-link`);
+      const r = await api.post(`/api/${game}/backups/${b.id}/download-link`);
       const base = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
       window.location.assign(`${base}${r.data.url}`);
     } catch (err) {
@@ -107,7 +115,7 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
     if (!ok) return;
     setWorking(`restore-${b.id}`);
     try {
-      await api.post(`/api/minecraft/backups/${b.id}/restore`, {});
+      await api.post(`/api/${game}/backups/${b.id}/restore`, {});
       wasBusy.current = true;
       setBusy(true);
       toast.info("Restaurando backup...");
@@ -120,7 +128,7 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
   const remove = async (b: Backup) => {
     if (!window.confirm(`¿Borrar el backup del ${fmtDate(b.created_at)}? No se puede deshacer.`)) return;
     try {
-      await api.delete(`/api/minecraft/backups/${b.id}`);
+      await api.delete(`/api/${game}/backups/${b.id}`);
       setBackups((prev) => prev?.filter((x) => x.id !== b.id) ?? null);
     } catch (err) {
       toast.error(getApiError(err, "No se pudo borrar"));
@@ -141,8 +149,10 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
               value={scope}
               onChange={(e) => setScope(e.target.value as "world" | "full")}
             >
-              <option value="world">Solo el mundo</option>
-              <option value="full">Servidor completo (mods, config, mundo)</option>
+              <option value="world">{game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
+              <option value="full">
+                {game === "terraria" ? "Servidor completo (mundos, ajustes, TShock)" : "Servidor completo (mods, config, mundo)"}
+              </option>
             </select>
             <button
               className="mc-btn mc-btn--primary"
@@ -155,8 +165,9 @@ export default function BackupsTab({ instanceId, status }: { instanceId: number;
         </div>
 
         <p className="mcd-empty-text" style={{ marginTop: 0 }}>
-          Si el servidor está encendido, el backup se hace en caliente (se pausa el guardado unos segundos, los
-          jugadores no se desconectan).
+          {game === "terraria"
+            ? "Si el servidor está encendido, primero se guarda el mundo y luego se copia (los jugadores no se desconectan)."
+            : "Si el servidor está encendido, el backup se hace en caliente (se pausa el guardado unos segundos, los jugadores no se desconectan)."}
           {disk && (
             <>
               {" "}

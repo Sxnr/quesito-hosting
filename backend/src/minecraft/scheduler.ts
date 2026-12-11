@@ -1,7 +1,7 @@
 // =========================================================
-// TAREAS PROGRAMADAS DE MINECRAFT
+// TAREAS PROGRAMADAS (Minecraft y Terraria)
 // ---------------------------------------------------------
-// Cada fila de minecraft_schedules es un cron (min hora díaMes
+// Cada fila de <juego>_schedules es un cron (min hora díaMes
 // mes díaSemana) en la zona horaria MC_TIMEZONE que ejecuta:
 //   backup   → backup programado + retención (conserva los N últimos)
 //   restart  → avisa en el chat, apaga y vuelve a encender
@@ -13,8 +13,6 @@
 import { Cron } from 'croner'
 import type { Pool } from 'pg'
 import { MC_CONFIG } from '../config/minecraft'
-import type { MinecraftManager } from './MinecraftManager'
-import type { BackupService } from './backups'
 
 export type ScheduleAction = 'backup' | 'restart' | 'stop' | 'start' | 'command'
 export const SCHEDULE_ACTIONS: ScheduleAction[] = ['backup', 'restart', 'stop', 'start', 'command']
@@ -37,6 +35,21 @@ export interface ScheduleRow {
   created_at: string
 }
 
+// Lo que el programador necesita de cada juego
+export interface ScheduleTarget {
+  table: 'minecraft_schedules' | 'terraria_schedules'
+  label: string
+  inst(id: number): { status: string; isRunning: boolean; sendCommand(cmd: string): void }
+  start(id: number): Promise<void>
+  stop(id: number): Promise<void>
+  restart(id: number): Promise<void>
+}
+
+export interface ScheduleBackups {
+  create(id: number, opts: { scope: 'world' | 'full'; kind: 'scheduled'; scheduleId: number }): Promise<{ size_bytes: string }>
+  prune(scheduleId: number, keep: number): Promise<number>
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // Valida una expresión cron; devuelve la próxima ejecución o lanza error
@@ -53,15 +66,15 @@ export class ScheduleService {
 
   constructor(
     private db: Pool,
-    private mc: MinecraftManager,
-    private backups: BackupService,
+    private target: ScheduleTarget,
+    private backups: ScheduleBackups,
     private logger: { info: (m: string) => void; error: (m: string) => void },
   ) {}
 
   async init(): Promise<void> {
-    const { rows } = await this.db.query<ScheduleRow>('SELECT * FROM minecraft_schedules')
+    const { rows } = await this.db.query<ScheduleRow>(`SELECT * FROM ${this.target.table}`)
     for (const r of rows) this.arm(r)
-    this.logger.info(`⏰ Tareas programadas de Minecraft: ${this.jobs.size} activas (${MC_CONFIG.timezone})`)
+    this.logger.info(`⏰ Tareas programadas de ${this.target.label}: ${this.jobs.size} activas (${MC_CONFIG.timezone})`)
   }
 
   stopAll(): void {
@@ -71,20 +84,20 @@ export class ScheduleService {
 
   async list(instanceId: number): Promise<(ScheduleRow & { next_run: string | null })[]> {
     const { rows } = await this.db.query<ScheduleRow>(
-      'SELECT * FROM minecraft_schedules WHERE instance_id = $1 ORDER BY id', [instanceId],
+      `SELECT * FROM ${this.target.table} WHERE instance_id = $1 ORDER BY id`, [instanceId],
     )
     return rows.map((r) => ({ ...r, next_run: this.jobs.get(r.id)?.nextRun()?.toISOString() ?? null }))
   }
 
   async get(id: number): Promise<ScheduleRow | null> {
-    const { rows } = await this.db.query<ScheduleRow>('SELECT * FROM minecraft_schedules WHERE id = $1', [id])
+    const { rows } = await this.db.query<ScheduleRow>(`SELECT * FROM ${this.target.table} WHERE id = $1`, [id])
     return rows[0] ?? null
   }
 
   async create(instanceId: number, data: Partial<ScheduleRow>): Promise<ScheduleRow> {
     const v = this.validate(data)
     const { rows } = await this.db.query<ScheduleRow>(
-      `INSERT INTO minecraft_schedules
+      `INSERT INTO ${this.target.table}
          (instance_id, name, cron, action, command, scope, keep, warn_minutes, only_if_online, enabled)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [instanceId, v.name, v.cron, v.action, v.command, v.scope, v.keep, v.warn_minutes, v.only_if_online, v.enabled],
@@ -98,7 +111,7 @@ export class ScheduleService {
     if (!current) throw Object.assign(new Error('Tarea no encontrada'), { statusCode: 404 })
     const v = this.validate({ ...current, ...data })
     const { rows } = await this.db.query<ScheduleRow>(
-      `UPDATE minecraft_schedules SET name=$1, cron=$2, action=$3, command=$4, scope=$5, keep=$6,
+      `UPDATE ${this.target.table} SET name=$1, cron=$2, action=$3, command=$4, scope=$5, keep=$6,
          warn_minutes=$7, only_if_online=$8, enabled=$9 WHERE id=$10 RETURNING *`,
       [v.name, v.cron, v.action, v.command, v.scope, v.keep, v.warn_minutes, v.only_if_online, v.enabled, id],
     )
@@ -109,7 +122,7 @@ export class ScheduleService {
   async remove(id: number): Promise<void> {
     this.jobs.get(id)?.stop()
     this.jobs.delete(id)
-    await this.db.query('DELETE FROM minecraft_schedules WHERE id = $1', [id])
+    await this.db.query(`DELETE FROM ${this.target.table} WHERE id = $1`, [id])
   }
 
   // Ejecuta una tarea ya (botón "Ejecutar ahora")
@@ -161,14 +174,14 @@ export class ScheduleService {
 
   private async finish(id: number, status: 'ok' | 'error' | 'skipped', message: string) {
     await this.db.query(
-      'UPDATE minecraft_schedules SET last_run_at = NOW(), last_status = $1, last_message = $2 WHERE id = $3',
+      `UPDATE ${this.target.table} SET last_run_at = NOW(), last_status = $1, last_message = $2 WHERE id = $3`,
       [status, message.slice(0, 500), id],
     ).catch(() => {})
   }
 
   // Avisos en el chat antes de reiniciar/apagar: a los N min, 1 min y 10 s
   private async countdown(instanceId: number, minutes: number, verb: string): Promise<void> {
-    const inst = this.mc.getInstance_mem(instanceId)
+    const inst = this.target.inst(instanceId)
     if (minutes <= 0 || inst.status !== 'online') return
     const say = (t: string) => inst.sendCommand(`say ${t}`)
     say(`El servidor se ${verb} en ${minutes} minuto${minutes === 1 ? '' : 's'}`)
@@ -185,7 +198,7 @@ export class ScheduleService {
     if (this.running.has(row.id)) return
     this.running.add(row.id)
     try {
-      const inst = this.mc.getInstance_mem(row.instance_id)
+      const inst = this.target.inst(row.instance_id)
       const online = inst.status === 'online'
 
       switch (row.action) {
@@ -199,18 +212,18 @@ export class ScheduleService {
         case 'restart': {
           if (!online) return await this.finish(row.id, 'skipped', 'El servidor estaba apagado')
           await this.countdown(row.instance_id, row.warn_minutes, 'reiniciará')
-          await this.mc.restartInstance(row.instance_id)
+          await this.target.restart(row.instance_id)
           return await this.finish(row.id, 'ok', 'Reiniciado')
         }
         case 'stop': {
           if (!inst.isRunning) return await this.finish(row.id, 'skipped', 'Ya estaba apagado')
           await this.countdown(row.instance_id, row.warn_minutes, 'apagará')
-          await this.mc.stopInstance(row.instance_id)
+          await this.target.stop(row.instance_id)
           return await this.finish(row.id, 'ok', 'Apagado')
         }
         case 'start': {
           if (inst.isRunning) return await this.finish(row.id, 'skipped', 'Ya estaba encendido')
-          await this.mc.startInstance(row.instance_id)
+          await this.target.start(row.instance_id)
           return await this.finish(row.id, 'ok', 'Encendido')
         }
         case 'command': {
@@ -221,7 +234,7 @@ export class ScheduleService {
       }
     } catch (err) {
       const msg = (err as Error).message
-      this.logger.error(`Tarea "${row.name}" (#${row.id}) falló: ${msg}`)
+      this.logger.error(`Tarea de ${this.target.label} "${row.name}" (#${row.id}) falló: ${msg}`)
       await this.finish(row.id, 'error', msg)
     } finally {
       this.running.delete(row.id)

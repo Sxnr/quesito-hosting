@@ -35,7 +35,7 @@ const FULL_EXCLUDES = new Set([
   'versions', 'bundler', '.mixin.out',
 ])
 
-function runTar(args: string[], cwd: string): Promise<void> {
+export function runTar(args: string[], cwd: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const p = spawn('tar', args, { cwd, stdio: ['ignore', 'ignore', 'pipe'] })
     let err = ''
@@ -49,7 +49,7 @@ function runTar(args: string[], cwd: string): Promise<void> {
   })
 }
 
-function listTar(file: string): Promise<string[]> {
+export function listTar(file: string): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const p = spawn('tar', ['-tzf', file], { stdio: ['ignore', 'pipe', 'pipe'] })
     const tops = new Set<string>()

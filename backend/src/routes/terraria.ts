@@ -96,6 +96,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
   fastify.delete<Id>("/api/terraria/:id", admin, async (request, reply) => {
     try {
       await tr().remove(parseInt(request.params.id));
+      fastify.trBackups.removeAllFiles(parseInt(request.params.id)); // las filas se borran en cascada
       await fastify.perms.removeServer("terraria", parseInt(request.params.id));
       return { success: true };
     } catch (err) {

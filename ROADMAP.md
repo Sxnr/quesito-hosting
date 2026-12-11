@@ -142,7 +142,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 
 ### Terraria
 - [x] **P1** Servidores Vanilla y TShock: crear, consola en vivo, contraseña, subir/bajar mundos, dominio propio. ✅
-- [ ] **P2** Backups y tareas programadas para Terraria (reusar el sistema de Minecraft).
+- [x] **P2** Backups y tareas programadas para Terraria (reusar el sistema de Minecraft). ✅ *mismo programador; backup en caliente con `save`*
 - [ ] **P2** Instalar plugins de TShock desde el panel.
 
 ### Bots

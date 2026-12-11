@@ -43,6 +43,20 @@ const mcByBackup = async (f: FastifyInstance, r: Req) => {
   )
   return rows[0]?.name ?? null
 }
+const trByBackup = async (f: FastifyInstance, r: Req) => {
+  const { rows } = await f.db.query(
+    'SELECT t.name FROM terraria_backups b JOIN terraria_instances t ON t.id = b.instance_id WHERE b.id = $1',
+    [param(r, 'backupId')],
+  )
+  return rows[0]?.name ?? null
+}
+const trBySchedule = async (f: FastifyInstance, r: Req) => {
+  const { rows } = await f.db.query(
+    'SELECT t.name FROM terraria_schedules s JOIN terraria_instances t ON t.id = s.instance_id WHERE s.id = $1',
+    [param(r, 'scheduleId')],
+  )
+  return rows[0]?.name ?? null
+}
 const mcBySchedule = async (f: FastifyInstance, r: Req) => {
   const { rows } = await f.db.query(
     'SELECT m.name FROM minecraft_schedules s JOIN minecraft_instances m ON m.id = s.instance_id WHERE s.id = $1',
@@ -82,6 +96,9 @@ export const ACTIVITY: Record<string, Rule> = {
     build: (_r, b, n) => ({ title: b.subdomain ? 'Dominio de Terraria publicado' : 'Dominio de Terraria quitado', detail: `**${n ?? '?'}**${b.subdomain ? ` → \`${str(b.subdomain)}.${MC_CONFIG.domain}\`` : ''}` }),
   },
   'POST /api/terraria/:id/world/upload': { name: trName, build: (_r, _b, n) => ({ title: 'Mundo de Terraria subido', detail: `**${n ?? '?'}**` }) },
+  'POST /api/terraria/backups/:backupId/restore': { name: trByBackup, build: (_r, _b, n) => ({ kind: 'change', title: 'Backup de Terraria restaurado', detail: `**${n ?? '?'}**` }) },
+  'POST /api/terraria/:id/schedules': { name: trName, build: (_r, b, n) => ({ kind: 'create', title: 'Tarea de Terraria creada', detail: `**${n ?? '?'}** · ${str(b.action)} · \`${str(b.cron)}\`` }) },
+  'DELETE /api/terraria/schedules/:scheduleId': { name: trBySchedule, build: (_r, _b, n) => ({ kind: 'delete', title: 'Tarea de Terraria eliminada', detail: `**${n ?? '?'}**` }) },
   'POST /api/terraria/:id/reinstall': { name: trName, build: (_r, _b, n) => ({ title: 'Servidor de Terraria reinstalado', detail: `**${n ?? '?'}**` }) },
 
   // Bots
