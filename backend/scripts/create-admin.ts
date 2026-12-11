@@ -46,6 +46,7 @@ async function createAdmin() {
 
   } catch (err) {
     console.error('❌ Error creando admin:', err)
+    process.exitCode = 1
   } finally {
     await pool.end()
   }
