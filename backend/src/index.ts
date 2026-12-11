@@ -315,6 +315,8 @@ async function bootstrap() {
     ddns.stop();
     mcSchedules.stopAll();
     monitor.stop();
+    minecraft.stopAutoRestarts();
+    terraria.stopAutoRestarts();
     terraria.stopAll();
     // Manda los avisos de actividad que estaban en cola
     await Promise.race([changelog.flush(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});

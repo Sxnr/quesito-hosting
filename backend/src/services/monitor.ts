@@ -103,6 +103,8 @@ export class MonitorService {
     await this.loadSettings()
     this.mc.onCrash = (id, code) => { void this.onMcCrash(id, code) }
     this.terraria.onCrash = (id, code) => { void this.onTerrariaCrash(id, code) }
+    this.mc.onAutoRestartGaveUp = (id, n, min) => { void this.onGaveUp('minecraft', id, n, min) }
+    this.terraria.onAutoRestartGaveUp = (id, n, min) => { void this.onGaveUp('terraria', id, n, min) }
     this.net = netRate(null).state
     this.sampleTimer = setInterval(() => { void this.sample() }, 10_000)
     this.minuteTimer = setInterval(() => { void this.flushMinute() }, 60_000)
@@ -273,14 +275,26 @@ export class MonitorService {
     if (!this.settings.mcCrash) return
     const row = await this.mc.getInstance(id).catch(() => null)
     await this.alert('mc_crash', 'alert',
-      `El servidor de Minecraft **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}). Revisa la consola.`)
+      `El servidor de Minecraft **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}). ` +
+      (row?.auto_restart ? 'Se intentará encender solo.' : 'Revisa la consola.'))
+  }
+
+  private async onGaveUp(game: 'minecraft' | 'terraria', id: number, crashes: number, windowMin: number): Promise<void> {
+    const row = game === 'minecraft'
+      ? await this.mc.getInstance(id).catch(() => null)
+      : await this.terraria.get(id).catch(() => null)
+    const label = game === 'minecraft' ? 'Minecraft' : 'Terraria'
+    await this.alert(`${game === 'minecraft' ? 'mc' : 'terraria'}_crash`, 'alert',
+      `El servidor de ${label} **${row?.name ?? `#${id}`}** se cayó ${crashes} veces en ${windowMin} min. ` +
+      'Se dejó apagado: revisa la consola antes de encenderlo de nuevo.')
   }
 
   private async onTerrariaCrash(id: number, code: number | string | null): Promise<void> {
     if (!this.settings.mcCrash) return
     const row = await this.terraria.get(id).catch(() => null)
     await this.alert('terraria_crash', 'alert',
-      `El servidor de Terraria **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).`)
+      `El servidor de Terraria **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).` +
+      (row?.auto_restart ? ' Se intentará encender solo.' : ''))
   }
 
   // ── Envío ─────────────────────────────────────────────

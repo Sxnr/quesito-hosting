@@ -238,6 +238,9 @@ En **Monitoreo → Alertas**:
   llega un embed por cada commit nuevo con la lista de mejoras. También se avisan los cambios hechos desde el panel
   (servidores creados/borrados, permisos, usuarios, energía…) con el nombre de quien los hizo.
   Se puede usar otro webhook para mandarlos a un canal aparte (p. ej. `#novedades`).
+- **Auto-reinicio**: en la configuración de cada servidor (Minecraft o Terraria) marca *Encenderlo solo si se cae*.
+  Si el proceso muere sin que nadie lo apague, el panel lo vuelve a encender a los 10 s; si se cae más de 3 veces
+  en 10 min lo deja apagado y manda una alerta (ajustable con `AUTO_RESTART_*` en `backend/.env`).
 - Las firmas de los commits y los valores de contraseñas o variables de entorno nunca se envían.
 
 ## 🧯 Problemas comunes

@@ -10,6 +10,7 @@
 // =========================================================
 
 import fs from 'fs'
+import { CrashGuard } from '../utils/crashGuard'
 import { MC_CONFIG } from '../config/minecraft'
 import path from 'path'
 import axios from 'axios'
@@ -40,6 +41,7 @@ export interface TerrariaRow {
   subdomain: string | null
   dns_created: boolean
   public_listed: boolean
+  auto_restart: boolean
   installed: boolean
   last_status: string
   created_at: string
@@ -87,6 +89,8 @@ export class TerrariaManager {
   private instances = new Map<number, TerrariaInstance>()
   private versionCache = new Map<TerrariaFlavor, { at: number; list: TerrariaVersion[] }>()
   public onCrash: (id: number, code: number | string | null) => void = () => {}
+  public onAutoRestartGaveUp: (id: number, crashes: number, windowMin: number) => void = () => {}
+  private crashGuard = new CrashGuard()
 
   constructor(private db: Pool) {}
 
@@ -105,7 +109,10 @@ export class TerrariaManager {
         this.db.query('UPDATE terraria_instances SET last_status = $1 WHERE id = $2', [s, id]).catch(() => {})
       }
     })
-    inst.on('crash', (code: number | string | null) => this.onCrash(id, code))
+    inst.on('crash', (code: number | string | null) => {
+      this.onCrash(id, code)
+      void this.autoRestart(id, inst)
+    })
     this.instances.set(id, inst)
     return inst
   }
@@ -337,7 +344,26 @@ export class TerrariaManager {
     return file
   }
 
-  async start(id: number): Promise<void> {
+  // Reinicio automático tras una caída (si el servidor lo tiene activado)
+  private async autoRestart(id: number, inst: TerrariaInstance): Promise<void> {
+    const row = await this.get(id).catch(() => null)
+    if (!row?.auto_restart) return
+    const d = this.crashGuard.crashed(id)
+    if (d.action === 'give_up') {
+      inst.log(`[Panel] Se cayó ${d.crashes} veces en ${d.windowMin} min: se deja apagado. Revisa la consola.`, 'ERROR')
+      this.onAutoRestartGaveUp(id, d.crashes, d.windowMin)
+      return
+    }
+    inst.log(`[Panel] El servidor se cayó: se vuelve a encender en ${Math.round(d.delayMs / 1000)} s (intento ${d.attempt}/${d.max})`, 'WARN')
+    this.crashGuard.schedule(id, d.delayMs, () => {
+      this.start(id, { auto: true }).catch((err) =>
+        inst.log(`[Panel] No se pudo reiniciar solo: ${(err as Error).message}`, 'ERROR'),
+      )
+    })
+  }
+
+  async start(id: number, opts: { auto?: boolean } = {}): Promise<void> {
+    if (!opts.auto) this.crashGuard.reset(id)
     const row = await this.get(id)
     if (!row) throw bad('Servidor no encontrado', 404)
     const inst = this.mem(id)
@@ -380,6 +406,7 @@ export class TerrariaManager {
   }
 
   async stop(id: number): Promise<void> {
+    this.crashGuard.reset(id)
     await this.mem(id).stop()
   }
 
@@ -393,7 +420,7 @@ export class TerrariaManager {
   async update(id: number, p: Partial<{
     name: string; description: string | null; maxPlayers: number; password: string | null
     worldName: string; worldSize: number; difficulty: number; seed: string | null
-    motd: string | null; publicListed: boolean
+    motd: string | null; publicListed: boolean; autoRestart: boolean
   }>): Promise<TerrariaRow> {
     const row = await this.get(id)
     if (!row) throw bad('Servidor no encontrado', 404)
@@ -409,18 +436,20 @@ export class TerrariaManager {
       seed: p.seed !== undefined ? (p.seed?.trim() || null) : row.seed,
       motd: p.motd !== undefined ? (p.motd?.trim() || null) : row.motd,
       public_listed: p.publicListed !== undefined ? !!p.publicListed : row.public_listed,
+      auto_restart: p.autoRestart !== undefined ? !!p.autoRestart : row.auto_restart,
     }
     const { rows } = await this.db.query<TerrariaRow>(
       `UPDATE terraria_instances SET name=$1, description=$2, max_players=$3, password=$4, world_name=$5,
-         world_size=$6, difficulty=$7, seed=$8, motd=$9, public_listed=$10, updated_at=NOW()
-       WHERE id=$11 RETURNING *`,
+         world_size=$6, difficulty=$7, seed=$8, motd=$9, public_listed=$10, auto_restart=$11, updated_at=NOW()
+       WHERE id=$12 RETURNING *`,
       [v.name, v.description, v.max_players, v.password, v.world_name, v.world_size, v.difficulty,
-        v.seed, v.motd, v.public_listed, id],
+        v.seed, v.motd, v.public_listed, v.auto_restart, id],
     )
     return rows[0]
   }
 
   async remove(id: number): Promise<void> {
+    this.crashGuard.reset(id)
     const row = await this.get(id)
     if (!row) return
     const inst = this.instances.get(id)
@@ -501,6 +530,10 @@ export class TerrariaManager {
     const { rows } = await this.db.query<TerrariaRow>(
       'UPDATE terraria_instances SET subdomain = $1, dns_created = TRUE WHERE id = $2 RETURNING *', [sub, id])
     return rows[0]
+  }
+
+  stopAutoRestarts() {
+    this.crashGuard.stopAll()
   }
 
   stopAll() {

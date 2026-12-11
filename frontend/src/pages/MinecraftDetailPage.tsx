@@ -32,6 +32,7 @@ interface McInstance {
   java_flags: string | null;
   java_path?: string | null;
   public_listed?: boolean;
+  auto_restart?: boolean;
   access?: Access;
   launch_type?: string | null;
   loader_version?: string | null;
@@ -726,6 +727,7 @@ function TabConfig({
   const [javaFlags, setJavaFlags] = useState(instance.java_flags ?? "");
   const [javaPath, setJavaPath] = useState(instance.java_path ?? "");
   const [publicListed, setPublicListed] = useState(!!instance.public_listed);
+  const [autoRestart, setAutoRestart] = useState(!!instance.auto_restart);
   const hostAdmin = instance.access === undefined || instance.access === "admin";
   const [runtimes, setRuntimes] = useState<{ major: number; path: string; label: string }[]>([]);
 
@@ -780,6 +782,7 @@ function TabConfig({
         javaFlags: javaFlags || null,
         javaPath,
         publicListed,
+        autoRestart,
       });
       setSaved(true);
       onSaved();
@@ -847,6 +850,12 @@ function TabConfig({
             <label className="tr-check">
               <input type="checkbox" checked={publicListed} onChange={(e) => setPublicListed(e.target.checked)} />
               Mostrar este servidor en la página pública (nombre, dirección y jugadores conectados)
+            </label>
+          </div>
+          <div className="mcd-form-row mcd-form-row--full">
+            <label className="tr-check">
+              <input type="checkbox" checked={autoRestart} onChange={(e) => setAutoRestart(e.target.checked)} />
+              Encenderlo solo si se cae (hasta 3 intentos en 10 minutos; después avisa y lo deja apagado)
             </label>
           </div>
         </div>

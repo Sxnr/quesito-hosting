@@ -85,6 +85,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
         seed: b.seed as string | null | undefined,
         motd: b.motd as string | null | undefined,
         publicListed: b.publicListed as boolean | undefined,
+        autoRestart: b.autoRestart as boolean | undefined,
       });
       return { success: true, server: tr().withRuntime(row), message: "Guardado. Reinicia el servidor para aplicar los cambios." };
     } catch (err) {

@@ -3,6 +3,7 @@
 // instancias. Punto de entrada para el resto del backend.
 // =========================================================
 
+import { CrashGuard } from '../utils/crashGuard'
 import path from 'path'
 import fs   from 'fs'
 import axios from 'axios'
@@ -45,6 +46,7 @@ interface InstanceRow {
   java_path?:      string | null
   loader_version?: string | null
   source?:         string
+  auto_restart?:   boolean
 }
 
 export interface ImportableFolder {
@@ -60,12 +62,16 @@ export class MinecraftManager {
   public getPublicIp: () => string | null = () => MC_CONFIG.publicIp || null
   // Aviso cuando un servidor se cae solo (lo usa el monitor para alertar)
   public onCrash: (id: number, code: number | string | null) => void = () => {}
+  // Aviso cuando el reinicio automático se rinde (demasiadas caídas seguidas)
+  public onAutoRestartGaveUp: (id: number, crashes: number, windowMin: number) => void = () => {}
+  private crashGuard = new CrashGuard()
 
   private _track(id: number, folderName: string): MinecraftInstance {
     const instance = new MinecraftInstance(id, folderName)
     instance.on('crash', (code: number | string | null) => {
       this.db.query("UPDATE minecraft_instances SET last_status = 'offline' WHERE id = $1", [id]).catch(() => {})
       this.onCrash(id, code)
+      void this._autoRestart(id, instance)
     })
     this.instances.set(id, instance)
     return instance
@@ -309,6 +315,7 @@ export class MinecraftManager {
   }
 
   async deleteInstance(id: number): Promise<void> {
+    this.crashGuard.reset(id)
     const instance = this.instances.get(id)
     if (instance?.isRunning) await instance.stop()
 
@@ -405,9 +412,33 @@ export class MinecraftManager {
   }
 
 
+  // Reinicio automático tras una caída (si el servidor lo tiene activado)
+  private async _autoRestart(id: number, instance: MinecraftInstance): Promise<void> {
+    const row = await this.getInstance(id).catch(() => null)
+    if (!row?.auto_restart) return
+    const d = this.crashGuard.crashed(id)
+    if (d.action === 'give_up') {
+      instance.log(`[Panel] Se cayó ${d.crashes} veces en ${d.windowMin} min: se deja apagado. Revisa la consola.`, 'ERROR')
+      this.onAutoRestartGaveUp(id, d.crashes, d.windowMin)
+      return
+    }
+    instance.log(`[Panel] El servidor se cayó: se vuelve a encender en ${Math.round(d.delayMs / 1000)} s (intento ${d.attempt}/${d.max})`, 'WARN')
+    this.crashGuard.schedule(id, d.delayMs, () => {
+      this.startInstance(id, { auto: true }).catch((err) =>
+        instance.log(`[Panel] No se pudo reiniciar solo: ${(err as Error).message}`, 'ERROR'),
+      )
+    })
+  }
+
+  stopAutoRestarts() {
+    this.crashGuard.stopAll()
+  }
+
   // ── Start / Stop / Restart ────────────────────────────
 
-  async startInstance(id: number): Promise<void> {
+  async startInstance(id: number, opts: { auto?: boolean } = {}): Promise<void> {
+    // Un encendido a mano cancela el reinicio automático pendiente
+    if (!opts.auto) this.crashGuard.reset(id)
     const instance = this.getInstance_mem(id)
     const row      = await this.getInstance(id)
     if (!row) throw new Error(`Instancia ${id} no encontrada`)
@@ -690,6 +721,7 @@ export class MinecraftManager {
   }
 
   async stopInstance(id: number): Promise<void> {
+    this.crashGuard.reset(id)
     const instance = this.getInstance_mem(id)
     await instance.stop()
     await this.db.query(

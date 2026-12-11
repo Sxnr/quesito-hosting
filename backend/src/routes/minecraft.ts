@@ -411,6 +411,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       javaFlags?: string;
       javaPath?: string | null;
       publicListed?: boolean;
+      autoRestart?: boolean;
     };
   }>(
     "/api/minecraft/:id/config",
@@ -424,7 +425,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
 
       const isAdmin = request.user.role === "admin";
       // RAM, Java y puertos afectan a todo el host: solo un admin los cambia
-      const { properties, publicListed } = request.body;
+      const { properties, publicListed, autoRestart } = request.body;
       const ramMb = isAdmin ? request.body.ramMb : undefined;
       const javaFlags = isAdmin ? request.body.javaFlags : undefined;
       const javaPath = isAdmin ? request.body.javaPath : undefined;
@@ -466,10 +467,12 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
              ram_mb = COALESCE($2, ram_mb),
              java_flags = COALESCE($3, java_flags),
              java_path = CASE WHEN $5::boolean THEN NULLIF($6, '') ELSE java_path END,
-             public_listed = COALESCE($7, public_listed)
+             public_listed = COALESCE($7, public_listed),
+             auto_restart = COALESCE($8, auto_restart)
          WHERE id = $4`,
         [JSON.stringify(merged), ramMb || null, javaFlags ?? null, id,
-         javaPath !== undefined, javaPath ?? "", typeof publicListed === "boolean" ? publicListed : null],
+         javaPath !== undefined, javaPath ?? "", typeof publicListed === "boolean" ? publicListed : null,
+         typeof autoRestart === "boolean" ? autoRestart : null],
       );
 
       const instanceDir = path.join(MC_CONFIG.serversDir, row.folder_name);

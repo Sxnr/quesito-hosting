@@ -32,6 +32,7 @@ interface Server {
   subdomain: string | null;
   dns_created: boolean;
   public_listed: boolean;
+  auto_restart?: boolean;
   installed: boolean;
   status: Status;
   players: string[];
@@ -280,6 +281,7 @@ function Settings({ server, onSaved }: { server: Server; onSaved: (s: Server) =>
     name: server.name, description: server.description ?? "", maxPlayers: server.max_players,
     worldName: server.world_name, worldSize: server.world_size, difficulty: server.difficulty,
     seed: server.seed ?? "", motd: server.motd ?? "", publicListed: server.public_listed,
+    autoRestart: !!server.auto_restart,
   });
   const [password, setPassword] = useState("");
   const [removePass, setRemovePass] = useState(false);
@@ -362,6 +364,10 @@ function Settings({ server, onSaved }: { server: Server; onSaved: (s: Server) =>
       <label className="tr-check" style={{ marginTop: 12 }}>
         <input type="checkbox" checked={f.publicListed} onChange={(e) => set("publicListed", e.target.checked)} />
         Mostrar este servidor en la página pública (nombre, dirección y jugadores conectados)
+      </label>
+      <label className="tr-check" style={{ marginTop: 8 }}>
+        <input type="checkbox" checked={f.autoRestart} onChange={(e) => set("autoRestart", e.target.checked)} />
+        Encenderlo solo si se cae (hasta 3 intentos en 10 minutos)
       </label>
 
       <div className="tr-actions">
