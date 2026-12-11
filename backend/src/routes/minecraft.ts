@@ -28,6 +28,79 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     },
   );
 
+  // ── Importar modpacks / servidores ya armados ─────────────
+
+  // Java instalados en el host
+  fastify.get(
+    "/api/minecraft/java",
+    { preHandler: [fastify.authenticate] },
+    async () => ({ runtimes: fastify.minecraft.listJava(), default: MC_CONFIG.javaExecutable }),
+  );
+
+  // Carpetas del host que se pueden importar (MC_IMPORT_DIRS)
+  fastify.get(
+    "/api/minecraft/import/folders",
+    { preHandler: [fastify.authenticate, fastify.requireAdmin] },
+    async () => ({ roots: MC_CONFIG.importDirs, folders: fastify.minecraft.listImportable() }),
+  );
+
+  fastify.post<{ Body: { name: string; path: string; ramMb?: number; copy?: boolean } }>(
+    "/api/minecraft/import/folder",
+    { preHandler: [fastify.authenticate, fastify.requireAdmin] },
+    async (request, reply) => {
+      const user = request.user as { id: number };
+      const { name, path: srcPath, ramMb, copy } = request.body ?? ({} as any);
+      if (!name?.trim() || !srcPath) {
+        return reply.status(400).send({ error: "missing_fields", message: "name y path son requeridos" });
+      }
+      try {
+        const instance = await fastify.minecraft.importFolder({
+          name: name.trim(),
+          srcPath,
+          ramMb: parseInt(String(ramMb)) || undefined,
+          createdBy: user.id || undefined,
+          copy: !!copy,
+        });
+        return { success: true, instance };
+      } catch (err: any) {
+        fastify.log.error(err);
+        return reply.status(err.statusCode || 500).send({ error: "import_error", message: err.message });
+      }
+    },
+  );
+
+  // Subir un .zip con el servidor (campos name y ramMb ANTES del archivo)
+  fastify.post(
+    "/api/minecraft/import/zip",
+    { preHandler: [fastify.authenticate, fastify.requireAdmin] },
+    async (request, reply) => {
+      const user = request.user as { id: number };
+      const data = await request.file();
+      if (!data) return reply.status(400).send({ error: "missing_file" });
+      const fields = data.fields as any;
+      const name = String(fields?.name?.value || data.filename.replace(/\.zip$/i, "")).trim();
+      const ramMb = parseInt(String(fields?.ramMb?.value)) || undefined;
+
+      fs.mkdirSync(MC_CONFIG.serversDir, { recursive: true });
+      const tempZip = path.join(MC_CONFIG.serversDir, `_import_${Date.now()}.zip`);
+      try {
+        await pipeline(data.file, fs.createWriteStream(tempZip));
+        if (data.file.truncated) {
+          return reply.status(413).send({ error: "too_large", message: "El archivo supera el límite de subida" });
+        }
+        const instance = await fastify.minecraft.importZip({
+          name, zipPath: tempZip, ramMb, createdBy: user.id || undefined,
+        });
+        return { success: true, instance };
+      } catch (err: any) {
+        fastify.log.error(err);
+        return reply.status(500).send({ error: "import_error", message: err.message });
+      } finally {
+        fs.rmSync(tempZip, { force: true });
+      }
+    },
+  );
+
   fastify.post<{
     Body: {
       name: string;
@@ -341,6 +414,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       properties: Record<string, unknown>;
       ramMb?: number;
       javaFlags?: string;
+      javaPath?: string | null;
     };
   }>(
     "/api/minecraft/:id/config",
@@ -356,7 +430,12 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
 
-      const { properties, ramMb, javaFlags } = request.body;
+      const { properties, ramMb, javaFlags, javaPath } = request.body;
+      // Solo se acepta un Java detectado en el host ("" = automático)
+      if (javaPath !== undefined && javaPath !== null && javaPath !== "") {
+        const known = fastify.minecraft.listJava().some((j) => j.path === javaPath);
+        if (!known) return reply.status(400).send({ error: "invalid_java", message: "Java no reconocido" });
+      }
       const row = await fastify.minecraft.getInstance(id);
       if (!row) return reply.status(404).send({ error: "not_found" });
 
@@ -386,9 +465,11 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         `UPDATE minecraft_instances
          SET properties = $1,
              ram_mb = COALESCE($2, ram_mb),
-             java_flags = COALESCE($3, java_flags)
+             java_flags = COALESCE($3, java_flags),
+             java_path = CASE WHEN $5::boolean THEN NULLIF($6, '') ELSE java_path END
          WHERE id = $4`,
-        [JSON.stringify(merged), ramMb || null, javaFlags ?? null, id],
+        [JSON.stringify(merged), ramMb || null, javaFlags ?? null, id,
+         javaPath !== undefined, javaPath ?? ""],
       );
 
       const instanceDir = path.join(MC_CONFIG.serversDir, row.folder_name);

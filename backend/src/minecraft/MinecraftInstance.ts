@@ -75,20 +75,27 @@ export class MinecraftInstance extends EventEmitter {
 
   // ── Start ─────────────────────────────────────────────
   async start(opts: {
-    jarFile:   string    // Ruta absoluta al JAR
+    jarFile?:  string    // Ruta absoluta al JAR (java -jar)
+    argsFile?: string    // Ruta RELATIVA a unix_args.txt (Forge 1.17+/NeoForge)
     ramMb:     number    // RAM en MB
     javaFlags: string    // Flags extra JVM
+    javaPath?: string    // Java a usar (por defecto MC_CONFIG.javaExecutable)
   }): Promise<void> {
     if (this.isRunning) throw new Error('El servidor ya está corriendo')
 
-    // Verifica que el JAR existe
-    if (!fs.existsSync(opts.jarFile)) {
+    if (opts.jarFile && !fs.existsSync(opts.jarFile)) {
       throw new Error(`JAR no encontrado: ${opts.jarFile}`)
     }
+    if (opts.argsFile && !fs.existsSync(path.join(this.folderPath, opts.argsFile))) {
+      throw new Error(`Archivo de arranque no encontrado: ${opts.argsFile}`)
+    }
+    if (!opts.jarFile && !opts.argsFile) throw new Error('No se indicó cómo arrancar el servidor')
 
-    // Acepta el EULA automáticamente si no existe
+    // Acepta el EULA automáticamente (los modpacks suelen traer eula=false)
     const eulaPath = path.join(this.folderPath, 'eula.txt')
-    if (!fs.existsSync(eulaPath)) {
+    let eula = ''
+    try { eula = fs.readFileSync(eulaPath, 'utf8') } catch { /* no existe */ }
+    if (!/^\s*eula\s*=\s*true/m.test(eula)) {
       fs.writeFileSync(eulaPath, 'eula=true\n')
     }
 
@@ -118,12 +125,21 @@ export class MinecraftInstance extends EventEmitter {
       '-XX:MaxTenuringThreshold=1',
       // Flags extra del usuario
       ...opts.javaFlags.split(' ').filter(Boolean),
-      '-jar', opts.jarFile,
+      // Forge/NeoForge modernos: los argumentos vienen en archivos @...
+      ...(opts.argsFile
+        ? [
+            ...(fs.existsSync(path.join(this.folderPath, 'user_jvm_args.txt')) ? ['@user_jvm_args.txt'] : []),
+            `@${opts.argsFile}`,
+          ]
+        : ['-jar', opts.jarFile as string]),
       'nogui',   // Sin ventana de Swing
     ]
 
+    const javaBin = opts.javaPath || MC_CONFIG.javaExecutable
+    this.log(`[Panel] Arrancando con ${javaBin} (${opts.argsFile ? `@${opts.argsFile}` : path.basename(opts.jarFile as string)}, ${opts.ramMb} MB)`)
+
     // Lanza el proceso Java en la carpeta del servidor
-    this.process = spawn(MC_CONFIG.javaExecutable, javaArgs, {
+    this.process = spawn(javaBin, javaArgs, {
       cwd:   this.folderPath,
       stdio: ['pipe', 'pipe', 'pipe'],
     })
@@ -212,6 +228,28 @@ export class MinecraftInstance extends EventEmitter {
   sendCommand(command: string): void {
     if (!this.process?.stdin.writable) return
     this.process.stdin.write(command + '\n')
+  }
+
+  // Mensaje del panel en la consola (instalación de modpacks, avisos…)
+  log(text: string, level: ConsoleMessage['level'] = 'INFO'): void {
+    this._addConsole({ timestamp: new Date().toISOString(), level, text, raw: text })
+  }
+
+  // Ejecuta un proceso auxiliar (p. ej. el instalador de Forge) en la
+  // carpeta del servidor mostrando su salida en la consola del panel.
+  runTask(bin: string, args: string[]): Promise<number> {
+    if (this.isRunning) return Promise.reject(new Error('El servidor está corriendo'))
+    this._setStatus('starting')
+    return new Promise((resolve, reject) => {
+      const p = spawn(bin, args, { cwd: this.folderPath, stdio: ['ignore', 'pipe', 'pipe'] })
+      const onData = (chunk: Buffer) => {
+        for (const line of chunk.toString().split('\n')) if (line.trim()) this.log(line)
+      }
+      p.stdout.on('data', onData)
+      p.stderr.on('data', onData)
+      p.on('error', (err) => { this._setStatus('offline'); reject(err) })
+      p.on('close', (code) => { this._setStatus('offline'); resolve(code ?? 1) })
+    })
   }
 
   // ── Privados ──────────────────────────────────────────

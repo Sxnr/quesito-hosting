@@ -90,6 +90,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1** Registro base `mc.quesitohosting.shop` como respaldo (`mc.quesitohosting.shop:25566`). ✅ *`MC_BASE_RECORD`*
 - [x] **P1** Rango de puertos configurable `MC_PORT_RANGE=25565-25600` y error claro cuando se agota. ✅ *`MC_PORT_SCAN_LIMIT=36`*
 - [ ] **P1** Botón **"Probar conexión"** en la pestaña Red y Dominio (resolver SRV + conectar al puerto desde fuera, o vía una API de comprobación).
+- [x] **P1 · Importar modpacks** (Forge, NeoForge, Fabric, Quilt, Paper, Vanilla): desde una carpeta del servidor (`MC_IMPORT_DIRS`, por defecto `/mc`) o subiendo un `.zip`. Detecta el loader, la versión y cómo arrancar (`-jar`, `@unix_args.txt` o correr el instalador al primer arranque) y elige el Java correcto. ✅
 - [ ] **P2** Integración opcional con **TCPShield** (anti-DDoS) si algún servidor se vuelve público.
 - [ ] **P2** Migración SQL para limpiar columnas obsoletas (`tunnel_address`) cuando se elimine playit.
 

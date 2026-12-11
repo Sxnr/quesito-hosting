@@ -17,6 +17,11 @@ export const MC_CONFIG = {
     || process.env.MINECRAFT_JARS_DIR
     || path.join(process.cwd(), '../../minecraft-jars'),
 
+  // Carpetas del host desde donde se pueden importar modpacks/servidores
+  // ya armados (separadas por coma). Cada subcarpeta es un servidor.
+  importDirs: (process.env.MC_IMPORT_DIRS || '/mc')
+    .split(',').map((d) => d.trim()).filter(Boolean),
+
   // Java
   javaExecutable: process.env.JAVA_EXECUTABLE || 'java',
 

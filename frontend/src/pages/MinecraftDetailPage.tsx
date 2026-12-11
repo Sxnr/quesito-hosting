@@ -26,6 +26,10 @@ interface McInstance {
   subdomain: string | null;
   ram_mb: number;
   java_flags: string | null;
+  java_path?: string | null;
+  launch_type?: string | null;
+  loader_version?: string | null;
+  source?: string;
   properties: Record<string, string> | null;
   status: string;
   playerCount: number;
@@ -714,6 +718,15 @@ function TabConfig({
   );
   const [ramMb, setRamMb] = useState(instance.ram_mb);
   const [javaFlags, setJavaFlags] = useState(instance.java_flags ?? "");
+  const [javaPath, setJavaPath] = useState(instance.java_path ?? "");
+  const [runtimes, setRuntimes] = useState<{ major: number; path: string; label: string }[]>([]);
+
+  useEffect(() => {
+    api
+      .get("/api/minecraft/java")
+      .then((r) => setRuntimes(r.data.runtimes ?? []))
+      .catch(() => setRuntimes([]));
+  }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -757,6 +770,7 @@ function TabConfig({
         properties: props,
         ramMb,
         javaFlags: javaFlags || null,
+        javaPath,
       });
       setSaved(true);
       onSaved();
@@ -782,9 +796,22 @@ function TabConfig({
               value={ramMb}
               onChange={(e) => setRamMb(parseInt(e.target.value))}
             >
-              {[512, 1024, 2048, 4096, 8192].map((mb) => (
-                <option key={mb} value={mb}>
-                  {mb} MB
+              {[...new Set([512, 1024, 2048, 4096, 6144, 8192, 10240, 12288, 16384, ramMb])]
+                .sort((a, b) => a - b)
+                .map((mb) => (
+                  <option key={mb} value={mb}>
+                    {mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="mcd-form-row">
+            <label>Java</label>
+            <select value={javaPath} onChange={(e) => setJavaPath(e.target.value)}>
+              <option value="">Automático (según la versión)</option>
+              {runtimes.map((r) => (
+                <option key={r.path} value={r.path}>
+                  {r.label} — {r.path}
                 </option>
               ))}
             </select>

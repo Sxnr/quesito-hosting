@@ -175,6 +175,34 @@ pm2 logs completo-hosting-backend --lines 50
 
 ---
 
+## 5. Modpacks (Forge, NeoForge, Fabric…)
+
+**Importar:** copia la carpeta del servidor (con `mods/`, `config/` y el jar, o `libraries/`, o solo el instalador de Forge/NeoForge) a `/mc/<nombre>` por SFTP o scp. Luego, en el panel: **Minecraft → Importar modpack → Desde carpeta del servidor**. El panel la **mueve** a la carpeta de servidores (o la copia, si marcas la opción), le asigna un puerto libre y detecta cómo arrancarla. Si solo trae el instalador, se instala solo al primer arranque; mira el progreso en la consola.
+
+Para packs chicos (<100 MB) también sirve **Subir .zip**. Por el túnel de Cloudflare no se pueden subir archivos más grandes.
+
+**Java:** cada versión de Minecraft necesita la suya, y el panel elige sola la adecuada entre las que haya en `/usr/lib/jvm`:
+
+| Minecraft | Java |
+|---|---|
+| 1.20.5 o más nuevo | 21 |
+| 1.18 – 1.20.4 | 17 (sirve 21) |
+| 1.17 | 16 (sirve 17) |
+| 1.16 o más antiguo | 8 (exacto) |
+
+Debian 12 trae Java 17 (`apt install openjdk-17-jre-headless`). Java 21 y Java 8 se instalan desde el repositorio de Adoptium (Temurin):
+
+```bash
+apt install -y wget apt-transport-https gpg
+wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | gpg --dearmor -o /etc/apt/trusted.gpg.d/adoptium.gpg
+echo "deb https://packages.adoptium.net/artifactory/deb bookworm main" > /etc/apt/sources.list.d/adoptium.list
+apt update && apt install -y temurin-21-jre temurin-8-jre
+```
+
+Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor → **Configuración → Java**.
+
+---
+
 ## 🧯 Problemas comunes
 
 | Síntoma | Causa probable | Solución |

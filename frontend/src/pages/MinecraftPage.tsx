@@ -8,6 +8,7 @@ import DashboardLayout from "../layouts/DashboardLayout";
 import { useMinecraftConsole } from "../hooks/useMinecraftConsole";
 import "../styles/minecraft.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
+import { ImportModpackModal } from "../components/ImportModpackModal";
 import ConsoleLine from "../components/ConsoleLine";
 import { toast } from "../components/Toast";
 
@@ -504,7 +505,7 @@ function CreateModal({
                 value={form.ramMb}
                 onChange={(e) => set("ramMb", parseInt(e.target.value) || 1024)}
               >
-                {[512, 1024, 2048, 4096, 8192].map((mb) => (
+                {[512, 1024, 2048, 4096, 6144, 8192, 12288, 16384].map((mb) => (
                   <option key={mb} value={mb}>
                     {mb} MB
                   </option>
@@ -546,6 +547,7 @@ export default function MinecraftPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [actionLoading, setActionLoading] = useState<
     Record<number, string | null>
   >({});
@@ -661,12 +663,20 @@ export default function MinecraftPage() {
               Gestiona tus servidores de Minecraft
             </p>
           </div>
-          <button
-            className="mc-btn mc-btn--primary"
-            onClick={() => setShowCreate(true)}
-          >
-            + Nueva instancia
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              className="mc-btn mc-btn--ghost"
+              onClick={() => setShowImport(true)}
+            >
+              Importar modpack
+            </button>
+            <button
+              className="mc-btn mc-btn--primary"
+              onClick={() => setShowCreate(true)}
+            >
+              + Nueva instancia
+            </button>
+          </div>
         </div>
 
         <div className="page-help">
@@ -767,6 +777,17 @@ export default function MinecraftPage() {
             setInstances((prev) => [...prev, inst]);
             setSelectedId(inst.id);
             notify(`Servidor "${inst.name}" creado`);
+          }}
+        />
+      )}
+
+      {showImport && (
+        <ImportModpackModal<McInstance>
+          onClose={() => setShowImport(false)}
+          onImported={(inst) => {
+            setInstances((prev) => [...prev, inst]);
+            setSelectedId(inst.id);
+            notify(`Modpack "${inst.name}" importado`);
           }}
         />
       )}

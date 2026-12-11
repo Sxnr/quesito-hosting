@@ -6,11 +6,17 @@
 import path from 'path'
 import fs   from 'fs'
 import axios from 'axios'
-import { execSync } from 'child_process'
+import { execSync, execFileSync } from 'child_process'
 import type { Pool } from 'pg'
 import { MinecraftInstance, type InstanceStatus } from './MinecraftInstance'
 import { MC_CONFIG } from '../config/minecraft'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
+import AdmZip from 'adm-zip'
+import { isInside } from '../utils/safePath'
+import {
+  detectServerLayout, listJavaRuntimes, pickJava, requiredJava,
+  type ServerLayout, type JavaRuntime,
+} from './serverLayout'
 
 // Fill v3 (PaperMC) exige un User-Agent identificable
 const PAPER_UA = 'CompletosHosting/0.2 (https://quesitohosting.shop)'
@@ -34,6 +40,19 @@ interface InstanceRow {
   created_at:    string
   updated_at:    string
   tunnel_address?: string
+  launch_type?:    'jar' | 'args' | 'install' | null
+  launch_target?:  string | null
+  java_path?:      string | null
+  loader_version?: string | null
+  source?:         string
+}
+
+export interface ImportableFolder {
+  name:   string
+  path:   string
+  sizeMb: number | null
+  layout: ServerLayout
+  java:   JavaRuntime | null
 }
 
 export class MinecraftManager {
@@ -390,6 +409,16 @@ export class MinecraftManager {
       )
     }
 
+    // Instancias importadas (modpacks): arrancan según lo detectado
+    if (row.launch_type) {
+      await this._startImported(row, instance)
+      await this.db.query(
+        "UPDATE minecraft_instances SET last_status = 'online' WHERE id = $1",
+        [id]
+      )
+      return
+    }
+
     const jarInInstance = path.join(MC_CONFIG.serversDir, row.folder_name, 'server.jar')
     const jarInCache    = path.join(MC_CONFIG.jarsDir, row.software, `${row.version}.jar`)
 
@@ -430,6 +459,223 @@ export class MinecraftManager {
       "UPDATE minecraft_instances SET last_status = 'online' WHERE id = $1",
       [id]
     )
+  }
+
+  // ── Modpacks / servidores importados ──────────────────
+
+  private installing = new Set<number>()
+
+  // Java a usar para una instancia: el fijado a mano o el adecuado a su versión
+  resolveJava(row: Pick<InstanceRow, 'java_path' | 'version'>, instance?: MinecraftInstance): string {
+    if (row.java_path) return row.java_path
+    const need = requiredJava(row.version === 'desconocida' ? null : row.version)
+    const runtimes = listJavaRuntimes(MC_CONFIG.javaExecutable)
+    const java = pickJava(need, runtimes)
+    if (!java) {
+      instance?.log(
+        `[Panel] Este servidor necesita Java ${need} y no está instalado. ` +
+        `Instálalo con: apt install openjdk-${need}-jre-headless (o Temurin ${need}). ` +
+        `Se intentará con el Java por defecto.`, 'WARN')
+      return MC_CONFIG.javaExecutable
+    }
+    return java.path
+  }
+
+  listJava(): JavaRuntime[] {
+    return listJavaRuntimes(MC_CONFIG.javaExecutable)
+  }
+
+  private async _startImported(row: InstanceRow, instance: MinecraftInstance): Promise<void> {
+    if (this.installing.has(row.id)) throw new Error('El modpack se está instalando, espera a que termine')
+    const dir = path.join(MC_CONFIG.serversDir, row.folder_name)
+    let launchType = row.launch_type!
+    let target = row.launch_target || ''
+    const java = this.resolveJava(row, instance)
+
+    // Solo trae el instalador: se instala primero (en segundo plano)
+    if (launchType === 'install') {
+      const installer = path.join(dir, target)
+      if (!isInside(dir, installer) || !fs.existsSync(installer)) {
+        throw new Error(`No se encontró el instalador ${target}`)
+      }
+      this.installing.add(row.id)
+      instance.log(`[Panel] Instalando ${target} (puede tardar unos minutos)...`)
+      instance.runTask(java, ['-jar', installer, '--installServer'])
+        .then(async (code) => {
+          if (code !== 0) throw new Error(`el instalador terminó con código ${code}`)
+          const layout = detectServerLayout(dir)
+          if (!layout.launchType || layout.launchType === 'install') {
+            throw new Error('después de instalar no se encontró cómo arrancar el servidor')
+          }
+          await this.db.query(
+            `UPDATE minecraft_instances
+             SET launch_type = $1, launch_target = $2,
+                 loader_version = COALESCE($3, loader_version),
+                 version = CASE WHEN version = 'desconocida' AND $4::text IS NOT NULL THEN $4 ELSE version END
+             WHERE id = $5`,
+            [layout.launchType, layout.launchTarget, layout.loaderVersion, layout.mcVersion, row.id],
+          )
+          // Borra el instalador y su log: ya no sirven
+          fs.rmSync(installer, { force: true })
+          fs.rmSync(installer + '.log', { force: true })
+          instance.log('[Panel] Instalación completa. Arrancando el servidor...')
+          this.installing.delete(row.id)
+          await this.startInstance(row.id)
+        })
+        .catch((err) => {
+          instance.log(`[Panel] Falló la instalación: ${err.message}`, 'ERROR')
+        })
+        .finally(() => this.installing.delete(row.id))
+      return
+    }
+
+    // Comprueba que lo detectado sigue existiendo (pudieron borrarlo a mano)
+    const targetPath = path.join(dir, target)
+    if (!target || !isInside(dir, targetPath) || !fs.existsSync(targetPath)) {
+      const layout = detectServerLayout(dir)
+      if (!layout.launchType) throw new Error('No se encontró cómo arrancar el servidor (falta el .jar)')
+      launchType = layout.launchType
+      target = layout.launchTarget!
+      await this.db.query(
+        'UPDATE minecraft_instances SET launch_type = $1, launch_target = $2 WHERE id = $3',
+        [launchType, target, row.id],
+      )
+      if (launchType === 'install') return this._startImported({ ...row, launch_type: launchType, launch_target: target }, instance)
+    }
+
+    await instance.start({
+      ...(launchType === 'args' ? { argsFile: target } : { jarFile: path.join(dir, target) }),
+      ramMb:     row.ram_mb,
+      javaFlags: row.java_flags || '',
+      javaPath:  java,
+    })
+  }
+
+  // Subcarpetas de las carpetas de importación (ej. /mc/<modpack>)
+  listImportable(): ImportableFolder[] {
+    const runtimes = listJavaRuntimes(MC_CONFIG.javaExecutable)
+    const out: ImportableFolder[] = []
+    for (const root of MC_CONFIG.importDirs) {
+      let entries: fs.Dirent[] = []
+      try { entries = fs.readdirSync(root, { withFileTypes: true }) } catch { continue }
+      for (const e of entries) {
+        if (!e.isDirectory() || e.name.startsWith('.')) continue
+        const full = path.join(root, e.name)
+        const layout = detectServerLayout(full)
+        out.push({
+          name: e.name,
+          path: full,
+          sizeMb: dirSizeMb(full),
+          layout,
+          java: pickJava(layout.javaMajor, runtimes),
+        })
+      }
+    }
+    return out
+  }
+
+  // Importa una carpeta del host MOVIÉNDOLA a la carpeta de servidores
+  async importFolder(opts: {
+    name: string; srcPath: string; ramMb?: number; createdBy?: number; copy?: boolean
+  }): Promise<InstanceRow> {
+    const src = path.resolve(opts.srcPath)
+    const root = MC_CONFIG.importDirs.find((r) => isInside(path.resolve(r), src))
+    if (!root || path.resolve(root) === src) {
+      throw Object.assign(new Error('La carpeta debe estar dentro de ' + MC_CONFIG.importDirs.join(', ')), { statusCode: 400 })
+    }
+    if (!fs.existsSync(src) || !fs.lstatSync(src).isDirectory()) { // lstat: rechaza enlaces simbólicos
+      throw Object.assign(new Error('La carpeta no existe'), { statusCode: 400 })
+    }
+    const folderName = this._folderName(opts.name)
+    const dest = path.join(MC_CONFIG.serversDir, folderName)
+    if (opts.copy) {
+      fs.cpSync(src, dest, { recursive: true })
+    } else {
+      try {
+        fs.renameSync(src, dest)
+      } catch (err: any) {
+        if (err.code !== 'EXDEV') throw err
+        // Distinto disco/partición: copia y luego borra el original
+        fs.cpSync(src, dest, { recursive: true })
+        fs.rmSync(src, { recursive: true, force: true })
+      }
+    }
+    return this._registerImported(opts.name, folderName, opts.ramMb, opts.createdBy)
+  }
+
+  // Importa un .zip ya subido (lo extrae y aplana una carpeta raíz única)
+  async importZip(opts: {
+    name: string; zipPath: string; ramMb?: number; createdBy?: number
+  }): Promise<InstanceRow> {
+    const folderName = this._folderName(opts.name)
+    const dest = path.join(MC_CONFIG.serversDir, folderName)
+    fs.mkdirSync(dest, { recursive: true })
+    try {
+      new AdmZip(opts.zipPath).extractAllTo(dest, true)
+      const items = fs.readdirSync(dest)
+      if (items.length === 1 && fs.statSync(path.join(dest, items[0])).isDirectory()) {
+        const inner = path.join(dest, items[0])
+        for (const it of fs.readdirSync(inner)) fs.renameSync(path.join(inner, it), path.join(dest, it))
+        fs.rmdirSync(inner)
+      }
+    } catch (err) {
+      fs.rmSync(dest, { recursive: true, force: true })
+      throw err
+    }
+    return this._registerImported(opts.name, folderName, opts.ramMb, opts.createdBy)
+  }
+
+  private _folderName(name: string): string {
+    return (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'server')
+      + '-' + Date.now()
+  }
+
+  private async _registerImported(
+    name: string, folderName: string, ramMb?: number, createdBy?: number,
+  ): Promise<InstanceRow> {
+    const dir = path.join(MC_CONFIG.serversDir, folderName)
+    const layout = detectServerLayout(dir)
+    const port = await this._nextAvailablePort()
+
+    // Respeta el server.properties del pack, solo cambia el puerto
+    const props: Record<string, string> = {}
+    try {
+      for (const line of fs.readFileSync(path.join(dir, 'server.properties'), 'utf8').split('\n')) {
+        const t = line.trim()
+        if (!t || t.startsWith('#')) continue
+        const i = t.indexOf('=')
+        if (i > 0) props[t.slice(0, i).trim()] = t.slice(i + 1).trim()
+      }
+    } catch { /* el pack no trae server.properties */ }
+    const properties: Record<string, unknown> = Object.keys(props).length
+      ? { ...props, 'server-port': port }
+      : { ...MC_CONFIG.defaultProperties, 'server-port': port }
+    this._writeServerProperties(dir, properties)
+
+    const { rows } = await this.db.query<InstanceRow>(
+      `INSERT INTO minecraft_instances
+        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name,
+         properties, created_by, launch_type, launch_target, loader_version, source)
+       VALUES ($1, $2, $3, $4, 'java', $5, $5, $6, $7, $8, $9, $10, $11, $12, 'import')
+       RETURNING *`,
+      [
+        name,
+        layout.notes.join(' · ') || null,
+        layout.loader,
+        layout.mcVersion || 'desconocida',
+        port,
+        ramMb || 4096,
+        folderName,
+        JSON.stringify(properties),
+        createdBy || null,
+        layout.launchType || 'jar',
+        layout.launchTarget,
+        layout.loaderVersion,
+      ],
+    )
+    const row = rows[0]
+    this.instances.set(row.id, new MinecraftInstance(row.id, folderName))
+    return row
   }
 
   async stopInstance(id: number): Promise<void> {
@@ -648,4 +894,13 @@ export class MinecraftManager {
 function formatBytes(b: number): string {
   if (b < 1024 ** 2) return `${(b / 1024).toFixed(0)} KB`
   return `${(b / 1024 ** 2).toFixed(1)} MB`
+}
+// Tamaño aproximado de una carpeta en MB (du es mucho más rápido que recorrerla en JS)
+function dirSizeMb(dir: string): number | null {
+  try {
+    const out = execFileSync('du', ['-sm', dir], { encoding: 'utf8', timeout: 15_000 })
+    return parseInt(out.split(/\s/)[0], 10) || 0
+  } catch {
+    return null
+  }
 }
