@@ -28,7 +28,7 @@ export default async function monitorRoutes(fastify: FastifyInstance) {
     fastify.monitor.history(request.query.range ?? "24h"),
   );
 
-  fastify.get<{ Querystring: { limit?: string } }>("/api/monitor/alerts", authed, async (request) => ({
+  fastify.get<{ Querystring: { limit?: string } }>("/api/monitor/alerts", admin, async (request) => ({
     alerts: await fastify.monitor.alerts(parseInt(request.query.limit ?? "50") || 50),
   }));
 

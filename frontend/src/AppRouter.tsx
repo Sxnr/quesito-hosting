@@ -1,6 +1,7 @@
 // Define todas las rutas con guard de autenticación real
 import { Routes, Route, Navigate } from 'react-router-dom'
 import LoginPage      from './pages/LoginPage'
+import { getStoredUser } from './services/auth'
 import LandingPage    from './pages/LandingPage'
 import DashboardPage  from './pages/DashboardPage'
 import ProcessesPage  from './pages/ProcessesPage'
@@ -21,6 +22,12 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
   return token ? <>{children}</> : <Navigate to="/login" replace />
 }
 
+// Páginas solo para admin (procesos, energía, web, bases de datos)
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  if (!sessionStorage.getItem('token')) return <Navigate to="/login" replace />
+  return getStoredUser()?.role === 'admin' ? <>{children}</> : <Navigate to="/panel" replace />
+}
+
 export default function AppRouter() {
   return (
     <Routes>
@@ -36,7 +43,7 @@ export default function AppRouter() {
 
       {/* Nueva ruta de procesos */}
       <Route path="/processes" element={
-        <PrivateRoute><ProcessesPage /></PrivateRoute>
+        <AdminRoute><ProcessesPage /></AdminRoute>
       } />
 
       <Route path="/minecraft" element={
@@ -62,15 +69,15 @@ export default function AppRouter() {
       } />
 
       <Route path="/power" element={
-        <PrivateRoute><PowerPage /></PrivateRoute>
+        <AdminRoute><PowerPage /></AdminRoute>
       } />
 
       <Route path="/databases" element={
-        <PrivateRoute><DatabasesPage /></PrivateRoute>
+        <AdminRoute><DatabasesPage /></AdminRoute>
       } />
 
       <Route path="/web" element={
-        <PrivateRoute><WebPage /></PrivateRoute>
+        <AdminRoute><WebPage /></AdminRoute>
       } />
 
       <Route path="/settings" element={

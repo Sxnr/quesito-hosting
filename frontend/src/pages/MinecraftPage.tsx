@@ -2,6 +2,7 @@
 // MINECRAFT PAGE — Gestión de servidores Minecraft
 // =========================================================
 
+import { can, isAdmin, type Access } from "../utils/access";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
@@ -32,6 +33,7 @@ interface McInstance {
   fqdn?: string | null;
   network_address?: string;
   dns_created?: boolean;
+  access?: Access;
 }
 
 // ── Helpers ───────────────────────────────────────────────
@@ -175,6 +177,7 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
         <div ref={bottomRef} />
       </div>
 
+      {can(instance.access, "operate") && (
       <div className="mc-console-input-row">
         <span className="mc-console-prompt">&gt;</span>
         <input
@@ -200,6 +203,7 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
           Enviar
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -228,6 +232,7 @@ function InstanceCard({
   actionLoading: string | null;
 }) {
   const busy = actionLoading !== null;
+  const canOperate = can(instance.access, "operate");
 
   return (
     <div
@@ -296,7 +301,7 @@ function InstanceCard({
 
       {/* Acciones */}
       <div className="mc-instance-actions" onClick={(e) => e.stopPropagation()}>
-        {instance.status === "offline" && (
+        {canOperate && instance.status === "offline" && (
           <button
             className="mc-btn mc-btn--success mc-btn--sm"
             onClick={onStart}
@@ -305,7 +310,7 @@ function InstanceCard({
             {actionLoading === "start" ? "..." : "▶ Iniciar"}
           </button>
         )}
-        {instance.status === "online" && (
+        {canOperate && instance.status === "online" && (
           <>
             <button
               className="mc-btn mc-btn--warning mc-btn--sm"
@@ -335,9 +340,10 @@ function InstanceCard({
           onClick={onDetail}
           title="Ver configuración y archivos"
         >
-          ⚙ Configurar
+          {can(instance.access, "manage") ? "⚙ Configurar" : "Ver detalles"}
         </button>
 
+        {instance.access === "admin" && (
         <button
           className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon"
           onClick={onDelete}
@@ -346,6 +352,7 @@ function InstanceCard({
         >
           🗑
         </button>
+        )}
       </div>
     </div>
   );
@@ -542,6 +549,7 @@ function CreateModal({
 
 export default function MinecraftPage() {
   const navigate = useNavigate(); // ← nuevo
+  const admin = isAdmin();
 
   const [instances, setInstances] = useState<McInstance[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -663,7 +671,7 @@ export default function MinecraftPage() {
               Gestiona tus servidores de Minecraft
             </p>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {admin && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
               className="mc-btn mc-btn--ghost"
               onClick={() => setShowImport(true)}
@@ -676,7 +684,7 @@ export default function MinecraftPage() {
             >
               + Nueva instancia
             </button>
-          </div>
+          </div>}
         </div>
 
         <div className="page-help">
@@ -727,14 +735,23 @@ export default function MinecraftPage() {
                 <line x1="12" y1="22" x2="12" y2="12" />
               </svg>
             </div>
-            <h3>No hay servidores todavía</h3>
-            <p>Crea tu primera instancia de Minecraft para empezar.</p>
-            <button
-              className="mc-btn mc-btn--primary"
-              onClick={() => setShowCreate(true)}
-            >
-              + Crear primer servidor
-            </button>
+            {admin ? (
+              <>
+                <h3>No hay servidores todavía</h3>
+                <p>Crea tu primera instancia de Minecraft para empezar.</p>
+                <button
+                  className="mc-btn mc-btn--primary"
+                  onClick={() => setShowCreate(true)}
+                >
+                  + Crear primer servidor
+                </button>
+              </>
+            ) : (
+              <>
+                <h3>Todavía no tienes servidores</h3>
+                <p>Pídele al admin que te dé acceso a un servidor de Minecraft.</p>
+              </>
+            )}
           </div>
         )}
 

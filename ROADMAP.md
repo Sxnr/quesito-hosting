@@ -161,7 +161,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 ### Panel / plataforma
 - [ ] **P1** **Alertas** de CPU/RAM/disco/temperatura y de procesos caídos (Discord webhook + Quesi-Cat).
 - [ ] **P1** Conectar `reportError()` del Quesi-Cat a un feed de eventos en tiempo real (en lugar de sondear cada 5 s).
-- [ ] **P2** **Roles granulares**: `admin`, `operator`, `viewer` + permisos por módulo e incluso por servidor ("este amigo solo gestiona su servidor").
+- [x] **P2** **Roles granulares**: `admin`, `operator`, `viewer` + permisos por módulo e incluso por servidor ("este amigo solo gestiona su servidor"). ✅ *usuarios "amigo" con niveles Ver / Operar / Gestionar / Archivos por servidor (Minecraft, Terraria y bots)*
 - [ ] **P2** 2FA (TOTP) para admins.
 - [ ] **P2** Historial de métricas (Prometheus + Grafana o retención en Postgres).
 - [ ] **P2** API documentada con Swagger (`@fastify/swagger`).

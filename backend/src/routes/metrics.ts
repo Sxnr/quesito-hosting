@@ -38,7 +38,8 @@ export default async function metricsRoutes(fastify: FastifyInstance) {
     const token = (request.query as { token?: string }).token
     try {
       if (!token) throw new Error("no token")
-      fastify.jwt.verify(token)
+      // Un enlace de descarga firmado no sirve como sesión
+      if (fastify.jwt.verify<{ dl?: string }>(token).dl) throw new Error("download token")
     } catch {
       socket.socket.send(JSON.stringify({ error: "unauthorized" }))
       socket.socket.close()

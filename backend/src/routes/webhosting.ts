@@ -8,13 +8,13 @@ import fs from 'fs'
 
 export default async function webhostingRoutes(fastify: FastifyInstance) {
   // ── Listar ──────────────────────────────────────────────
-  fastify.get('/api/web', { preHandler: [fastify.authenticate] }, async () => {
+  fastify.get('/api/web', { preHandler: [fastify.requireAdmin] }, async () => {
     return { sites: await fastify.web.listSites() }
   })
 
   // ── Crear (solo admin) ──────────────────────────────────
   fastify.post<{ Body: { name: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean } }>(
-    '/api/web', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/web', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const { name, phpEnabled, phpVersion, ssl } = request.body
@@ -29,7 +29,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     })
 
   // ── Detalle ─────────────────────────────────────────────
-  fastify.get<{ Params: { id: string } }>('/api/web/:id', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+  fastify.get<{ Params: { id: string } }>('/api/web/:id', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
     const id = parseInt(request.params.id)
     if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
     const site = await fastify.web.getSite(id)
@@ -38,7 +38,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
   })
 
   // ── Eliminar (solo admin) ───────────────────────────────
-  fastify.delete<{ Params: { id: string } }>('/api/web/:id', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+  fastify.delete<{ Params: { id: string } }>('/api/web/:id', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
     const user = request.user as { role: string }
     if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
     const id = parseInt(request.params.id)
@@ -50,7 +50,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
   // ── Start / Stop ────────────────────────────────────────
   for (const [verb, method] of [['start', 'startSite'], ['stop', 'stopSite']] as const) {
     fastify.post<{ Params: { id: string } }>(
-      `/api/web/:id/${verb}`, { preHandler: [fastify.authenticate] }, async (request, reply) => {
+      `/api/web/:id/${verb}`, { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
         const id = parseInt(request.params.id)
         if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
         try { await (fastify.web as any)[method](id); return { success: true } }
@@ -60,7 +60,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
 
   // ── File manager ────────────────────────────────────────
   fastify.get<{ Params: { id: string }; Querystring: { dir?: string } }>(
-    '/api/web/:id/files', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/web/:id/files', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return { path: request.query.dir || '/', files: fastify.web.listFiles(id, request.query.dir || '') } }
@@ -68,7 +68,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     })
 
   fastify.get<{ Params: { id: string }; Querystring: { path: string } }>(
-    '/api/web/:id/file', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/web/:id/file', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return { path: request.query.path, content: fastify.web.readFile(id, request.query.path) } }
@@ -76,7 +76,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     })
 
   fastify.put<{ Params: { id: string }; Body: { path: string; content: string } }>(
-    '/api/web/:id/file', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/web/:id/file', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const id = parseInt(request.params.id)
@@ -86,7 +86,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     })
 
   fastify.delete<{ Params: { id: string }; Querystring: { path: string } }>(
-    '/api/web/:id/file', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/web/:id/file', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const id = parseInt(request.params.id)
@@ -96,7 +96,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     })
 
   fastify.post<{ Params: { id: string } }>(
-    '/api/web/:id/upload', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/web/:id/upload', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const id = parseInt(request.params.id)

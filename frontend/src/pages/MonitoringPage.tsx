@@ -308,8 +308,8 @@ export default function MonitoringPage() {
         setPoints([]);
         toast.error(getApiError(err, "No se pudo cargar el historial"));
       });
-    api.get("/api/monitor/alerts?limit=30").then((r) => setAlerts(r.data.alerts)).catch(() => {});
-  }, [range]);
+    if (isAdmin) api.get("/api/monitor/alerts?limit=30").then((r) => setAlerts(r.data.alerts)).catch(() => {});
+  }, [range, isAdmin]);
 
   useEffect(() => {
     load();
@@ -417,7 +417,7 @@ export default function MonitoringPage() {
         <div className="mon-bottom">
           {isAdmin && <AlertSettings />}
 
-          <div className="card mon-card">
+          {isAdmin && <div className="card mon-card">
             <div className="mon-card-header">
               <h3>Últimas alertas</h3>
             </div>
@@ -436,7 +436,7 @@ export default function MonitoringPage() {
                 ))}
               </ul>
             )}
-          </div>
+          </div>}
         </div>
       </div>
     </DashboardLayout>

@@ -35,6 +35,7 @@ import minecraftBackupRoutes from "./routes/minecraftBackups";
 import monitorRoutes from "./routes/monitor";
 import terrariaRoutes from "./routes/terraria";
 import publicRoutes from "./routes/public";
+import { PermissionService, atLeast, type Access, type DbUser, type Game, type Level } from "./services/permissions";
 
 const fastify = Fastify({
   ignoreTrailingSlash: true,
@@ -56,6 +57,13 @@ declare module "fastify" {
       request: FastifyRequest,
       reply: FastifyReply,
     ) => Promise<void>;
+    requireServer: (
+      game: Game,
+      need: Level,
+      resolve?: (request: FastifyRequest) => Promise<number | null>,
+    ) => (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    userFromToken: (token: string | undefined) => Promise<DbUser | null>;
+    perms: PermissionService;
     minecraft: MinecraftManager;
     ddns: DdnsService;
     mcBackups: BackupService;
@@ -119,44 +127,77 @@ async function bootstrap() {
 
   await fastify.register(dbPlugin);
 
-  fastify.decorate(
-    "authenticate",
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      try {
-        await request.jwtVerify();
-        // Los enlaces de descarga firmados no sirven como sesión
-        if ((request.user as unknown as { dl?: string }).dl) throw new Error("download_token");
-      } catch {
-        reply.status(401).send({
-          error: "unauthorized",
-          message: "Token inválido o expirado",
-        });
-      }
-    },
-  );
+  // Permisos por servidor + usuario vigente según la base de datos
+  const perms = new PermissionService(fastify.db);
+  fastify.decorate("perms", perms);
+
+  const unauthorized = (reply: FastifyReply) =>
+    reply.status(401).send({ error: "unauthorized", message: "Token inválido o expirado" });
+
+  // Verifica el JWT y que el usuario siga existiendo; el rol se toma de la
+  // base de datos (así un cambio de rol o un borrado aplica al instante)
+  const loadUser = async (request: FastifyRequest): Promise<DbUser | null> => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return null;
+    }
+    const payload = request.user as unknown as { id?: number; dl?: string };
+    // Los enlaces de descarga firmados no sirven como sesión
+    if (payload.dl || typeof payload.id !== "number") return null;
+    const user = await perms.user(payload.id);
+    if (!user) return null;
+    request.user = { id: user.id, username: user.username, role: user.role };
+    return user;
+  };
+
+  fastify.decorate("authenticate", async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!(await loadUser(request))) return unauthorized(reply);
+  });
 
   // Igual que authenticate, pero además exige rol admin. Usar en toda
   // acción que escriba archivos, ejecute procesos o reinicie servicios.
+  fastify.decorate("requireAdmin", async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await loadUser(request);
+    if (!user) return unauthorized(reply);
+    if (user.role !== "admin") {
+      return reply.status(403).send({ error: "forbidden", message: "Solo un administrador puede hacer esto" });
+    }
+  });
+
+  // Exige un nivel mínimo sobre un servidor. Por defecto el id sale de
+  // :id; `resolve` permite sacarlo de otra parte (p. ej. un backup).
   fastify.decorate(
-    "requireAdmin",
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      try {
-        await request.jwtVerify();
-      } catch {
-        return reply.status(401).send({
-          error: "unauthorized",
-          message: "Token inválido o expirado",
-        });
-      }
-      const user = request.user as { role?: string };
-      if (user.role !== "admin") {
-        return reply.status(403).send({
-          error: "forbidden",
-          message: "Solo un administrador puede hacer esto",
-        });
-      }
-    },
+    "requireServer",
+    (game: Game, need: Level, resolve?: (request: FastifyRequest) => Promise<number | null>) =>
+      async (request: FastifyRequest, reply: FastifyReply) => {
+        const user = await loadUser(request);
+        if (!user) return unauthorized(reply);
+        const serverId = resolve
+          ? await resolve(request)
+          : parseInt((request.params as { id?: string }).id ?? "");
+        if (serverId === null || isNaN(serverId)) {
+          return reply.status(404).send({ error: "not_found", message: "No encontrado" });
+        }
+        const access = await perms.access(user, game, serverId);
+        if (!access) return reply.status(404).send({ error: "not_found", message: "No encontrado" });
+        if (!atLeast(access, need)) {
+          return reply.status(403).send({ error: "forbidden", message: "No tienes permiso para hacer esto en este servidor" });
+        }
+        (request as FastifyRequest & { access?: Access }).access = access;
+      },
   );
+
+  // Para WebSockets (el token llega por query string)
+  fastify.decorate("userFromToken", async (token: string | undefined): Promise<DbUser | null> => {
+    try {
+      const p = fastify.jwt.verify<{ id?: number; dl?: string }>(token ?? "");
+      if (p.dl || typeof p.id !== "number") return null;
+      return await perms.user(p.id);
+    } catch {
+      return null;
+    }
+  });
 
   const minecraft = new MinecraftManager(fastify.db);
   try {

@@ -2,7 +2,7 @@
 // RUTAS — Backups y tareas programadas de Minecraft
 // =========================================================
 
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import fs from "fs";
 import type { ScheduleRow } from "../minecraft/scheduler";
 import { MC_CONFIG } from "../config/minecraft";
@@ -15,8 +15,17 @@ function fail(reply: FastifyReply, err: unknown, code = "error") {
 }
 
 export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
-  const admin = { preHandler: [fastify.authenticate, fastify.requireAdmin] };
-  const authed = { preHandler: [fastify.authenticate] };
+  // Todo lo de backups y tareas exige nivel "Gestionar" sobre el servidor.
+  // Las rutas por backup/tarea buscan primero a qué servidor pertenecen.
+  const lookup = (table: string, param: string) => async (request: FastifyRequest) => {
+    const id = parseInt((request.params as Record<string, string>)[param] ?? "");
+    if (isNaN(id)) return null;
+    const { rows } = await fastify.db.query(`SELECT instance_id FROM ${table} WHERE id = $1`, [id]);
+    return rows[0]?.instance_id ?? null;
+  };
+  const manage = { preHandler: [fastify.requireServer("minecraft", "manage")] };
+  const manageBackup = { preHandler: [fastify.requireServer("minecraft", "manage", lookup("minecraft_backups", "backupId"))] };
+  const manageSchedule = { preHandler: [fastify.requireServer("minecraft", "manage", lookup("minecraft_schedules", "scheduleId"))] };
 
   const instanceOr404 = async (idStr: string, reply: FastifyReply) => {
     const id = parseInt(idStr);
@@ -28,7 +37,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   // ── Backups ───────────────────────────────────────────
 
-  fastify.get<IdParams>("/api/minecraft/:id/backups", authed, async (request, reply) => {
+  fastify.get<IdParams>("/api/minecraft/:id/backups", manage, async (request, reply) => {
     const id = await instanceOr404(request.params.id, reply);
     if (id === null) return;
     return {
@@ -43,7 +52,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
   // Crea un backup. Responde al terminar (los mundos grandes pueden tardar)
   fastify.post<IdParams & { Body: { scope?: "world" | "full"; note?: string } }>(
     "/api/minecraft/:id/backups",
-    admin,
+    manage,
     async (request, reply) => {
       const id = await instanceOr404(request.params.id, reply);
       if (id === null) return;
@@ -63,7 +72,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   fastify.post<{ Params: { backupId: string }; Body: { safetyBackup?: boolean } }>(
     "/api/minecraft/backups/:backupId/restore",
-    admin,
+    manageBackup,
     async (request, reply) => {
       const backupId = parseInt(request.params.backupId);
       const b = await fastify.mcBackups.get(backupId);
@@ -87,7 +96,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
   // directo, sin cargar el archivo (que puede pesar GB) en memoria.
   fastify.post<{ Params: { backupId: string } }>(
     "/api/minecraft/backups/:backupId/download-link",
-    admin,
+    manageBackup,
     async (request, reply) => {
       const b = await fastify.mcBackups.get(parseInt(request.params.backupId));
       if (!b) return reply.status(404).send({ error: "not_found" });
@@ -119,7 +128,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   fastify.delete<{ Params: { backupId: string } }>(
     "/api/minecraft/backups/:backupId",
-    admin,
+    manageBackup,
     async (request) => {
       await fastify.mcBackups.remove(parseInt(request.params.backupId));
       return { success: true };
@@ -128,7 +137,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   // ── Tareas programadas ────────────────────────────────
 
-  fastify.get<IdParams>("/api/minecraft/:id/schedules", authed, async (request, reply) => {
+  fastify.get<IdParams>("/api/minecraft/:id/schedules", manage, async (request, reply) => {
     const id = await instanceOr404(request.params.id, reply);
     if (id === null) return;
     return { schedules: await fastify.mcSchedules.list(id), timezone: MC_CONFIG.timezone };
@@ -136,7 +145,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   fastify.post<IdParams & { Body: Partial<ScheduleRow> }>(
     "/api/minecraft/:id/schedules",
-    admin,
+    manage,
     async (request, reply) => {
       const id = await instanceOr404(request.params.id, reply);
       if (id === null) return;
@@ -150,7 +159,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   fastify.put<{ Params: { scheduleId: string }; Body: Partial<ScheduleRow> }>(
     "/api/minecraft/schedules/:scheduleId",
-    admin,
+    manageSchedule,
     async (request, reply) => {
       try {
         const body = { ...(request.body ?? {}) };
@@ -167,7 +176,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   fastify.delete<{ Params: { scheduleId: string } }>(
     "/api/minecraft/schedules/:scheduleId",
-    admin,
+    manageSchedule,
     async (request) => {
       await fastify.mcSchedules.remove(parseInt(request.params.scheduleId));
       return { success: true };
@@ -176,7 +185,7 @@ export default async function minecraftBackupRoutes(fastify: FastifyInstance) {
 
   fastify.post<{ Params: { scheduleId: string } }>(
     "/api/minecraft/schedules/:scheduleId/run",
-    admin,
+    manageSchedule,
     async (request, reply) => {
       try {
         await fastify.mcSchedules.runNow(parseInt(request.params.scheduleId));

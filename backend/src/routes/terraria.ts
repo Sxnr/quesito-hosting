@@ -8,6 +8,7 @@ import path from "path";
 import { pipeline } from "stream/promises";
 import { TR_CONFIG, type TerrariaFlavor } from "../config/terraria";
 import type { TerrariaInstance } from "../terraria/TerrariaInstance";
+import { atLeast, type Access, type Level } from "../services/permissions";
 
 type Id = { Params: { id: string } };
 
@@ -18,7 +19,8 @@ function fail(reply: FastifyReply, err: unknown, code = "error") {
 
 export default async function terrariaRoutes(fastify: FastifyInstance) {
   const authed = { preHandler: [fastify.authenticate] };
-  const admin = { preHandler: [fastify.authenticate, fastify.requireAdmin] };
+  const admin = { preHandler: [fastify.requireAdmin] };
+  const can = (level: Level) => ({ preHandler: [fastify.requireServer("terraria", level)] });
   const tr = () => fastify.terraria;
 
   const rowOr404 = async (idStr: string, reply: FastifyReply) => {
@@ -28,13 +30,13 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     return row;
   };
 
-  fastify.get("/api/terraria", authed, async () => ({
-    servers: await tr().list(),
+  fastify.get("/api/terraria", authed, async (request) => ({
+    servers: await fastify.perms.filterList(request.user, "terraria", await tr().list()),
     flavors: TR_CONFIG.flavors,
     portRange: [TR_CONFIG.basePort, TR_CONFIG.basePort + TR_CONFIG.portScanLimit - 1],
   }));
 
-  fastify.get<{ Querystring: { flavor?: string } }>("/api/terraria/versions", authed, async (request) => ({
+  fastify.get<{ Querystring: { flavor?: string } }>("/api/terraria/versions", admin, async (request) => ({
     versions: await tr().versions(request.query.flavor === "tshock" ? "tshock" : "vanilla"),
   }));
 
@@ -62,13 +64,14 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     }
   });
 
-  fastify.get<Id>("/api/terraria/:id", authed, async (request, reply) => {
+  fastify.get<Id>("/api/terraria/:id", can("view"), async (request, reply) => {
     const row = await rowOr404(request.params.id, reply);
     if (!row) return;
-    return { server: tr().withRuntime(row), worlds: tr().listWorlds(row) };
+    const access = (request as typeof request & { access?: Access }).access;
+    return { server: { ...tr().withRuntime(row), access }, worlds: tr().listWorlds(row) };
   });
 
-  fastify.put<Id & { Body: Record<string, unknown> }>("/api/terraria/:id", admin, async (request, reply) => {
+  fastify.put<Id & { Body: Record<string, unknown> }>("/api/terraria/:id", can("manage"), async (request, reply) => {
     const b = request.body ?? {};
     try {
       const row = await tr().update(parseInt(request.params.id), {
@@ -92,6 +95,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
   fastify.delete<Id>("/api/terraria/:id", admin, async (request, reply) => {
     try {
       await tr().remove(parseInt(request.params.id));
+      await fastify.perms.removeServer("terraria", parseInt(request.params.id));
       return { success: true };
     } catch (err) {
       return fail(reply, err, "delete_error");
@@ -99,7 +103,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
   });
 
   for (const action of ["start", "stop", "restart"] as const) {
-    fastify.post<Id>(`/api/terraria/:id/${action}`, admin, async (request, reply) => {
+    fastify.post<Id>(`/api/terraria/:id/${action}`, can("operate"), async (request, reply) => {
       try {
         const id = parseInt(request.params.id);
         // restart/stop esperan a que el proceso guarde y cierre: no se bloquea la respuesta
@@ -112,7 +116,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     });
   }
 
-  fastify.post<Id>("/api/terraria/:id/reinstall", admin, async (request, reply) => {
+  fastify.post<Id>("/api/terraria/:id/reinstall", can("files"), async (request, reply) => {
     const row = await rowOr404(request.params.id, reply);
     if (!row) return;
     if (tr().mem(row.id).isRunning) return reply.status(409).send({ error: "running", message: "Apaga el servidor primero" });
@@ -131,7 +135,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
 
   // ── Mundos ────────────────────────────────────────────
 
-  fastify.get<Id & { Querystring: { file?: string } }>("/api/terraria/:id/world/download", admin, async (request, reply) => {
+  fastify.get<Id & { Querystring: { file?: string } }>("/api/terraria/:id/world/download", can("manage"), async (request, reply) => {
     const row = await rowOr404(request.params.id, reply);
     if (!row) return;
     try {
@@ -144,7 +148,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     }
   });
 
-  fastify.post<Id>("/api/terraria/:id/world/upload", admin, async (request, reply) => {
+  fastify.post<Id>("/api/terraria/:id/world/upload", can("manage"), async (request, reply) => {
     const row = await rowOr404(request.params.id, reply);
     if (!row) return;
     const data = await request.file();
@@ -167,47 +171,51 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
 
   fastify.get<Id & { Querystring: { token?: string } }>("/api/terraria/:id/console/ws", { websocket: true }, (socket, request) => {
     const ws = socket.socket;
-    let role = "viewer";
-    try {
-      const p = fastify.jwt.verify<{ role?: string; dl?: string }>(request.query.token ?? "");
-      if (p.dl) throw new Error("download token");
-      role = p.role ?? "viewer";
-    } catch {
-      ws.send(JSON.stringify({ type: "error", message: "No autorizado" }));
-      ws.close();
-      return;
-    }
-    let inst: TerrariaInstance;
-    try {
-      inst = tr().mem(parseInt(request.params.id));
-    } catch {
-      ws.send(JSON.stringify({ type: "error", message: "Servidor no encontrado" }));
-      ws.close();
-      return;
-    }
-    const send = (o: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
-    const status = () => send({ type: "status", status: inst.status, players: inst.players, playerCount: inst.playerCount });
-    send({ type: "history", lines: inst.consoleLog });
-    status();
-    const onLine = (line: unknown) => send({ type: "console", line });
-    inst.on("console", onLine);
-    inst.on("status", status);
-    inst.on("players", status);
-    ws.on("message", (raw: Buffer) => {
+    const id = parseInt(request.params.id);
+    void (async () => {
+      const user = await fastify.userFromToken(request.query.token);
+      const access = user && !Number.isNaN(id) ? await fastify.perms.access(user, "terraria", id) : null;
+      if (!access) {
+        ws.send(JSON.stringify({ type: "error", message: "No autorizado" }));
+        ws.close();
+        return;
+      }
+      attach(atLeast(access, "operate"));
+    })();
+
+    function attach(canCommand: boolean) {
+      let inst: TerrariaInstance;
       try {
-        const msg = JSON.parse(raw.toString());
-        // Solo un admin puede mandar comandos a la consola
-        if (msg.type === "command" && role === "admin" && typeof msg.command === "string" && msg.command.trim()) {
-          inst.sendCommand(msg.command.trim());
-        }
-      } catch { /* mensaje inválido */ }
-    });
-    const cleanup = () => {
-      inst.off("console", onLine);
-      inst.off("status", status);
-      inst.off("players", status);
-    };
-    ws.on("close", cleanup);
-    ws.on("error", cleanup);
+        inst = tr().mem(id);
+      } catch {
+        ws.send(JSON.stringify({ type: "error", message: "Servidor no encontrado" }));
+        ws.close();
+        return;
+      }
+      const send = (o: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
+      const status = () => send({ type: "status", status: inst.status, players: inst.players, playerCount: inst.playerCount });
+      send({ type: "history", lines: inst.consoleLog });
+      status();
+      const onLine = (line: unknown) => send({ type: "console", line });
+      inst.on("console", onLine);
+      inst.on("status", status);
+      inst.on("players", status);
+      ws.on("message", (raw: Buffer) => {
+        try {
+          const msg = JSON.parse(raw.toString());
+          // Solo quien puede operar el servidor manda comandos
+          if (msg.type === "command" && canCommand && typeof msg.command === "string" && msg.command.trim()) {
+            inst.sendCommand(msg.command.trim());
+          }
+        } catch { /* mensaje inválido */ }
+      });
+      const cleanup = () => {
+        inst.off("console", onLine);
+        inst.off("status", status);
+        inst.off("players", status);
+      };
+      ws.on("close", cleanup);
+      ws.on("error", cleanup);
+    }
   });
 }

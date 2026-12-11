@@ -9,6 +9,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import '../styles/sidebar.css'
 import ConnectionStatus from '../components/ConnectionStatus'
+import { getStoredUser } from '../services/auth'
 import QuesiCat from '../components/QuesiCat'
 import { useQuesiCatStore } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
@@ -31,7 +32,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'processes', label: 'Procesos', path: '/processes',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -80,7 +81,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'power', label: 'Energía', path: '/power',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -90,7 +91,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'webhosting', label: 'Web Hosting', path: '/web',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -112,7 +113,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'databases', label: 'Bases de Datos', path: '/databases',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -150,6 +151,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const location  = useLocation()
 
   const [collapsed, setCollapsed] = useState(false)
+  const isAdminUser = getStoredUser()?.role === 'admin'
 
   // Tema global
   const theme = useThemeStore((s) => s.theme)
@@ -175,6 +177,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   // ── Cerrar sesión ───────────────────────────────────────
   const handleLogout = () => {
     sessionStorage.removeItem('token')
+    sessionStorage.removeItem('user')
     navigate('/login')
   }
 
@@ -227,7 +230,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         )}
 
         <nav className="sidebar-nav">
-          {NAV_ITEMS.map(item => (
+          {NAV_ITEMS.filter(item => !item.adminOnly || isAdminUser).map(item => (
             <button
               key={item.id}
               className={`sidebar-item

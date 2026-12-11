@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api, getApiError } from "../services/api";
-import { getStoredUser } from "../services/auth";
+import { can, isAdmin, type Access } from "../utils/access";
 import { toast } from "../components/Toast";
 import "../styles/minecraft.css";
 import "../styles/minecraft-detail.css";
@@ -38,6 +38,7 @@ interface Server {
   playerCount: number;
   fqdn: string | null;
   address: string;
+  access?: Access;
 }
 
 interface Version { id: string; label: string; terraria: string }
@@ -177,7 +178,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
 
 // ── Consola ──────────────────────────────────────────────
 
-function Console({ server, isAdmin }: { server: Server; isAdmin: boolean }) {
+function Console({ server, canCommand }: { server: Server; canCommand: boolean }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [connected, setConnected] = useState(false);
   const [input, setInput] = useState("");
@@ -250,7 +251,7 @@ function Console({ server, isAdmin }: { server: Server; isAdmin: boolean }) {
           </div>
         ))}
       </div>
-      {isAdmin && (
+      {canCommand && (
         <div className="mc-console-input-row">
           <span className="mc-console-prompt">&gt;</span>
           <input
@@ -511,10 +512,17 @@ function Network({ server, onSaved, range }: { server: Server; onSaved: (s: Serv
   );
 }
 
+// Qué pestañas puede abrir cada nivel
+function tabAllowed(tab: string, s: Server): boolean {
+  if (tab === "network") return s.access === "admin";
+  if (tab === "settings" || tab === "worlds") return can(s.access, "manage");
+  return true;
+}
+
 // ── Página ───────────────────────────────────────────────
 
 export default function TerrariaPage() {
-  const isAdmin = getStoredUser()?.role === "admin";
+  const admin = isAdmin();
   const [servers, setServers] = useState<Server[] | null>(null);
   const [range, setRange] = useState<[number, number]>([7777, 7786]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -543,7 +551,9 @@ export default function TerrariaPage() {
   }, [load]);
 
   const selected = servers?.find((s) => s.id === selectedId) ?? null;
-  const replace = (s: Server) => setServers((prev) => prev?.map((x) => (x.id === s.id ? s : x)) ?? null);
+  // Las respuestas de guardar no traen `access`: se conserva el que había
+  const replace = (s: Server) =>
+    setServers((prev) => prev?.map((x) => (x.id === s.id ? { ...s, access: x.access } : x)) ?? null);
 
   const act = async (s: Server, action: "start" | "stop" | "restart" | "reinstall") => {
     setBusy(`${s.id}-${action}`);
@@ -577,7 +587,7 @@ export default function TerrariaPage() {
             <h1 className="page-title">Terraria</h1>
             <p className="page-subtitle">Servidores Vanilla o TShock</p>
           </div>
-          {isAdmin && (
+          {admin && (
             <button className="mc-btn mc-btn--primary" onClick={() => setShowCreate(true)}>+ Nuevo servidor</button>
           )}
         </div>
@@ -586,9 +596,9 @@ export default function TerrariaPage() {
 
         {servers?.length === 0 && (
           <div className="mc-empty-state">
-            <h3>No hay servidores de Terraria todavía</h3>
-            <p>Crea uno: el panel descarga el servidor oficial y genera el mundo.</p>
-            {isAdmin && <button className="mc-btn mc-btn--primary" onClick={() => setShowCreate(true)}>+ Crear servidor</button>}
+            <h3>{admin ? "No hay servidores de Terraria todavía" : "Todavía no tienes servidores"}</h3>
+            <p>{admin ? "Crea uno: el panel descarga el servidor oficial y genera el mundo." : "Pídele al admin que te dé acceso a un servidor de Terraria."}</p>
+            {admin && <button className="mc-btn mc-btn--primary" onClick={() => setShowCreate(true)}>+ Crear servidor</button>}
           </div>
         )}
 
@@ -625,12 +635,12 @@ export default function TerrariaPage() {
                     <span>·</span>
                     <span className={`mc-status-text mc-status-text--${s.status}`}>{STATUS_LABEL[s.status]}</span>
                   </div>
-                  {isAdmin && (
+                  {can(s.access, "operate") && (
                     <div className="mc-instance-actions" onClick={(e) => e.stopPropagation()}>
                       {s.status === "offline" && s.installed && (
                         <button className="mc-btn mc-btn--success mc-btn--sm" onClick={() => act(s, "start")} disabled={!!busy}>▶ Iniciar</button>
                       )}
-                      {s.status === "offline" && !s.installed && (
+                      {s.status === "offline" && !s.installed && can(s.access, "files") && (
                         <button className="mc-btn mc-btn--warning mc-btn--sm" onClick={() => act(s, "reinstall")} disabled={!!busy}>Reinstalar</button>
                       )}
                       {s.status === "online" && (
@@ -642,7 +652,7 @@ export default function TerrariaPage() {
                       {s.status === "starting" && (
                         <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(s, "stop")} disabled={!!busy}>■ Detener</button>
                       )}
-                      {s.status === "offline" && (
+                      {s.status === "offline" && s.access === "admin" && (
                         <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => remove(s)}>Eliminar</button>
                       )}
                     </div>
@@ -657,17 +667,20 @@ export default function TerrariaPage() {
                   <div className="mcd-tabs">
                     {([
                       ["console", "Consola"],
-                      ...(isAdmin ? [["settings", "Ajustes"], ["worlds", "Mundos"], ["network", "Dominio"]] : []),
+                      ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["worlds", "Mundos"]] : []),
+                      ...(selected.access === "admin" ? [["network", "Dominio"]] : []),
                     ] as [typeof tab, string][]).map(([id, label]) => (
                       <button key={id} className={`mcd-tab ${tab === id ? "mcd-tab--active" : ""}`} onClick={() => setTab(id)}>
                         {label}
                       </button>
                     ))}
                   </div>
-                  {tab === "console" && <Console key={selected.id} server={selected} isAdmin={isAdmin} />}
-                  {tab === "settings" && <Settings key={selected.id} server={selected} onSaved={replace} />}
-                  {tab === "worlds" && <Worlds key={selected.id} server={selected} />}
-                  {tab === "network" && <Network key={selected.id} server={selected} onSaved={replace} range={range} />}
+                  {(tab === "console" || !tabAllowed(tab, selected)) && (
+                    <Console key={selected.id} server={selected} canCommand={can(selected.access, "operate")} />
+                  )}
+                  {tab === "settings" && tabAllowed(tab, selected) && <Settings key={selected.id} server={selected} onSaved={replace} />}
+                  {tab === "worlds" && tabAllowed(tab, selected) && <Worlds key={selected.id} server={selected} />}
+                  {tab === "network" && tabAllowed(tab, selected) && <Network key={selected.id} server={selected} onSaved={replace} range={range} />}
                 </>
               ) : (
                 <div className="mc-console-placeholder"><p>Elige un servidor</p></div>
