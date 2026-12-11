@@ -67,7 +67,7 @@
 .lp-muted { color: var(--color-text-faint); margin: 0; }
 
 .lp-servers, .lp-services {
-  display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
 }
 
 .lp-server, .lp-service {

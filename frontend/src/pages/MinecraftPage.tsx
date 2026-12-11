@@ -82,7 +82,9 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Solo se desplaza la consola, no la página completa
+    const box = bottomRef.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [lines]);
 
   const handleSend = () => {
