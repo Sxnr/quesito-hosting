@@ -204,6 +204,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
 
       try {
         await fastify.minecraft.deleteInstance(id);
+        fastify.mcBackups.removeAllFiles(id); // las filas se borran en cascada
         return { success: true };
       } catch (err: any) {
         return reply

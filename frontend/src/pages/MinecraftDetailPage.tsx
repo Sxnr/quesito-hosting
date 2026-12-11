@@ -10,6 +10,8 @@ import { api } from "../services/api";
 import "../styles/minecraft-detail.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import MinecraftNetworkTab from "../components/MinecraftNetworkTab";
+import BackupsTab from "../components/minecraft/BackupsTab";
+import SchedulesTab from "../components/minecraft/SchedulesTab";
 import { toast } from "../components/Toast";
 
 // ── Tipos ─────────────────────────────────────────────────
@@ -80,7 +82,7 @@ const formatDate = (iso: string) =>
     timeStyle: "short",
   });
 
-type Tab = "info" | "config" | "files" | "network";
+type Tab = "info" | "config" | "files" | "network" | "backups" | "schedules";
 
 // =========================================================
 // SCHEMA DE PROPIEDADES CONOCIDAS
@@ -1477,6 +1479,8 @@ export default function MinecraftDetailPage() {
     { id: "config", label: "Configuración" },
     { id: "network", label: "Red y Dominio" },
     { id: "files", label: "Archivos" },
+    { id: "backups", label: "Backups" },
+    { id: "schedules", label: "Tareas" },
   ];
 
   return (
@@ -1534,6 +1538,8 @@ export default function MinecraftDetailPage() {
           />
         )}
         {activeTab === "files" && <TabFiles instance={instance} />}
+        {activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
+        {activeTab === "schedules" && <SchedulesTab instanceId={instance.id} />}
       </div>
 
       {downloadModal && (

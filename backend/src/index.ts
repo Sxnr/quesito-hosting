@@ -23,10 +23,13 @@ import { DatabaseManager } from "./services/databases";
 import { WebHostingManager } from "./services/webhosting";
 import { BotManager } from "./bots/BotManager";
 import { DdnsService } from "./services/ddns";
+import { BackupService } from "./minecraft/backups";
+import { ScheduleService } from "./minecraft/scheduler";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
+import minecraftBackupRoutes from "./routes/minecraftBackups";
 
 const fastify = Fastify({
   ignoreTrailingSlash: true,
@@ -50,6 +53,8 @@ declare module "fastify" {
     ) => Promise<void>;
     minecraft: MinecraftManager;
     ddns: DdnsService;
+    mcBackups: BackupService;
+    mcSchedules: ScheduleService;
     databases: DatabaseManager;
     web: WebHostingManager;
     bots: BotManager;
@@ -112,6 +117,8 @@ async function bootstrap() {
     async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         await request.jwtVerify();
+        // Los enlaces de descarga firmados no sirven como sesión
+        if ((request.user as unknown as { dl?: string }).dl) throw new Error("download_token");
       } catch {
         reply.status(401).send({
           error: "unauthorized",
@@ -164,6 +171,20 @@ async function bootstrap() {
   fastify.decorate("ddns", ddns);
   ddns.start();
 
+  // Backups y tareas programadas de Minecraft
+  const mcBackups = new BackupService(fastify.db, minecraft);
+  const mcSchedules = new ScheduleService(fastify.db, minecraft, mcBackups, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await mcSchedules.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar las tareas programadas: ${(err as Error).message}`);
+  }
+  fastify.decorate("mcBackups", mcBackups);
+  fastify.decorate("mcSchedules", mcSchedules);
+
   const databases = new DatabaseManager(fastify.db);
   try {
     await databases.init();
@@ -196,6 +217,7 @@ async function bootstrap() {
   await fastify.register(settingsRoutes);
   await fastify.register(powerRoutes);
   await fastify.register(minecraftRoutes);
+  await fastify.register(minecraftBackupRoutes);
   await fastify.register(databasesRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
@@ -209,6 +231,7 @@ async function bootstrap() {
     fastify.log.info(`${signal} recibido — cerrando servidor...`);
     try { bots.stopAll(); } catch {}
     ddns.stop();
+    mcSchedules.stopAll();
     await fastify.close();
     process.exit(0);
   };

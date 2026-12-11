@@ -688,7 +688,10 @@ export class MinecraftManager {
   }
 
   async restartInstance(id: number): Promise<void> {
+    const instance = this.getInstance_mem(id)
     await this.stopInstance(id)
+    // Espera a que el proceso termine de verdad antes de volver a encender
+    await instance.waitForStatus('offline', MC_CONFIG.stopTimeoutMs + 15_000)
     await this.startInstance(id)
   }
 

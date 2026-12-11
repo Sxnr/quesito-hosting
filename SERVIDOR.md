@@ -201,6 +201,8 @@ apt update && apt install -y temurin-21-jre temurin-8-jre
 
 Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor → **Configuración → Java**.
 
+**Backups y tareas:** en cada servidor, la pestaña **Backups** crea copias `.tar.gz` (del mundo o del servidor completo) en `/opt/completo-hosting/minecraft/minecraft-backups/<id>/` y permite descargarlas o restaurarlas. Para cambiar la carpeta, usa `MC_BACKUPS_DIR`. En la pestaña **Tareas** se programan backups diarios (conservando los N últimos), reinicios con aviso en el chat, encendidos, apagados y comandos. Los horarios usan `MC_TIMEZONE` (por defecto `America/Santiago`). Ojo con el disco: un modpack grande puede ocupar varios GB por backup.
+
 ---
 
 ## 🧯 Problemas comunes

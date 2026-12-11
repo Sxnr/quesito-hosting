@@ -1,0 +1,215 @@
+// =========================================================
+// PESTAÑA BACKUPS — Crear, descargar, restaurar y borrar
+// copias del mundo (o del servidor completo).
+// =========================================================
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, getApiError } from "../../services/api";
+import { toast } from "../Toast";
+
+interface Backup {
+  id: number;
+  file_name: string;
+  size_bytes: string;
+  scope: "world" | "full";
+  kind: "manual" | "scheduled" | "pre-restore";
+  note: string | null;
+  created_at: string;
+}
+
+const KIND_LABEL: Record<Backup["kind"], string> = {
+  manual: "Manual",
+  scheduled: "Programado",
+  "pre-restore": "Antes de restaurar",
+};
+
+function fmtBytes(n: number) {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+const fmtDate = (s: string) =>
+  new Date(s).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" });
+
+export default function BackupsTab({ instanceId, status }: { instanceId: number; status: string }) {
+  const [backups, setBackups] = useState<Backup[] | null>(null);
+  const [disk, setDisk] = useState<{ freeBytes: number; totalBytes: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [scope, setScope] = useState<"world" | "full">("world");
+  const [working, setWorking] = useState<string | null>(null);
+
+  const wasBusy = useRef(false);
+
+  const load = useCallback(() => {
+    api
+      .get(`/api/minecraft/${instanceId}/backups`)
+      .then((r) => {
+        setBackups(r.data.backups);
+        setDisk(r.data.disk);
+        setBusy(r.data.busy);
+        // Terminó una operación en segundo plano: avisa el resultado
+        if (wasBusy.current && !r.data.busy && r.data.last) {
+          if (r.data.last.ok) toast.success(r.data.last.message);
+          else toast.error(r.data.last.message);
+          setWorking(null);
+        }
+        wasBusy.current = r.data.busy;
+      })
+      .catch((err) => {
+        setBackups([]);
+        toast.error(getApiError(err, "No se pudieron cargar los backups"));
+      });
+  }, [instanceId]);
+
+  useEffect(load, [load]);
+
+  // Mientras hay un backup/restauración en curso, refresca cada 3 s
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [busy, load]);
+
+  const create = async () => {
+    setWorking("create");
+    try {
+      await api.post(`/api/minecraft/${instanceId}/backups`, { scope });
+      wasBusy.current = true;
+      setBusy(true);
+      toast.info("Creando backup... puede tardar si el mundo es grande");
+    } catch (err) {
+      toast.error(getApiError(err, "No se pudo iniciar el backup"));
+      setWorking(null);
+    }
+  };
+
+  const download = async (b: Backup) => {
+    try {
+      const r = await api.post(`/api/minecraft/backups/${b.id}/download-link`);
+      const base = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+      window.location.assign(`${base}${r.data.url}`);
+    } catch (err) {
+      toast.error(getApiError(err, "No se pudo descargar"));
+    }
+  };
+
+  const restore = async (b: Backup) => {
+    if (status !== "offline") {
+      toast.error("Apaga el servidor antes de restaurar");
+      return;
+    }
+    const ok = window.confirm(
+      `¿Restaurar el backup del ${fmtDate(b.created_at)}?\n\n` +
+        `Se reemplazará ${b.scope === "world" ? "el mundo actual" : "todo el servidor"} por el del backup. ` +
+        `Antes se guardará una copia de lo actual ("Antes de restaurar").`,
+    );
+    if (!ok) return;
+    setWorking(`restore-${b.id}`);
+    try {
+      await api.post(`/api/minecraft/backups/${b.id}/restore`, {});
+      wasBusy.current = true;
+      setBusy(true);
+      toast.info("Restaurando backup...");
+    } catch (err) {
+      toast.error(getApiError(err, "No se pudo restaurar"));
+      setWorking(null);
+    }
+  };
+
+  const remove = async (b: Backup) => {
+    if (!window.confirm(`¿Borrar el backup del ${fmtDate(b.created_at)}? No se puede deshacer.`)) return;
+    try {
+      await api.delete(`/api/minecraft/backups/${b.id}`);
+      setBackups((prev) => prev?.filter((x) => x.id !== b.id) ?? null);
+    } catch (err) {
+      toast.error(getApiError(err, "No se pudo borrar"));
+    }
+  };
+
+  const total = backups?.reduce((acc, b) => acc + Number(b.size_bytes), 0) ?? 0;
+
+  return (
+    <div className="mcd-tab-content">
+      <div className="mcd-section">
+        <div className="mcd-section-header">
+          <h2 className="mcd-section-title">Backups</h2>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <select
+              className="mcd-search"
+              style={{ width: "auto" }}
+              value={scope}
+              onChange={(e) => setScope(e.target.value as "world" | "full")}
+            >
+              <option value="world">Solo el mundo</option>
+              <option value="full">Servidor completo (mods, config, mundo)</option>
+            </select>
+            <button
+              className="mc-btn mc-btn--primary"
+              onClick={create}
+              disabled={!!working || busy}
+            >
+              {busy ? (working?.startsWith("restore") ? "Restaurando..." : "Trabajando...") : "Crear backup ahora"}
+            </button>
+          </div>
+        </div>
+
+        <p className="mcd-empty-text" style={{ marginTop: 0 }}>
+          Si el servidor está encendido, el backup se hace en caliente (se pausa el guardado unos segundos, los
+          jugadores no se desconectan).
+          {disk && (
+            <>
+              {" "}
+              Espacio libre en disco: <strong>{fmtBytes(disk.freeBytes)}</strong> de {fmtBytes(disk.totalBytes)}.
+            </>
+          )}
+          {backups && backups.length > 0 && <> Estos backups ocupan {fmtBytes(total)}.</>}
+        </p>
+
+        {backups === null && <p className="mcd-empty-text">Cargando...</p>}
+        {backups?.length === 0 && (
+          <p className="mcd-empty-text">
+            Todavía no hay backups. Crea uno ahora o programa uno diario en la pestaña Tareas.
+          </p>
+        )}
+
+        {backups && backups.length > 0 && (
+          <div className="mcd-files-list">
+            {backups.map((b) => (
+              <div
+                key={b.id}
+                className="mcd-file-row"
+                style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+              >
+                <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+                  <div style={{ fontWeight: 600 }}>{fmtDate(b.created_at)}</div>
+                  <div style={{ fontSize: 12, opacity: 0.7 }}>
+                    {KIND_LABEL[b.kind]} · {b.scope === "world" ? "Mundo" : "Completo"} ·{" "}
+                    {fmtBytes(Number(b.size_bytes))}
+                    {b.note ? ` · ${b.note}` : ""}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => download(b)}>
+                    Descargar
+                  </button>
+                  <button
+                    className="mc-btn mc-btn--warning mc-btn--sm"
+                    onClick={() => restore(b)}
+                    disabled={!!working}
+                    title={status !== "offline" ? "Apaga el servidor para restaurar" : ""}
+                  >
+                    {working === `restore-${b.id}` ? "Restaurando..." : "Restaurar"}
+                  </button>
+                  <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => remove(b)}>
+                    Borrar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -224,6 +224,31 @@ export class MinecraftInstance extends EventEmitter {
     await this.start(opts)
   }
 
+  // Espera una línea de consola que cumpla `re` (o el timeout → false)
+  waitForLine(re: RegExp, timeoutMs: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const onLine = (msg: ConsoleMessage) => {
+        if (re.test(msg.raw)) { cleanup(); resolve(true) }
+      }
+      const timer = setTimeout(() => { cleanup(); resolve(false) }, timeoutMs)
+      const cleanup = () => { clearTimeout(timer); this.off('console', onLine) }
+      this.on('console', onLine)
+    })
+  }
+
+  // Espera a que el servidor quede en `status` (o el timeout → false)
+  waitForStatus(status: InstanceStatus, timeoutMs: number): Promise<boolean> {
+    if (this._status === status) return Promise.resolve(true)
+    return new Promise((resolve) => {
+      const onStatus = (s: InstanceStatus) => {
+        if (s === status) { cleanup(); resolve(true) }
+      }
+      const timer = setTimeout(() => { cleanup(); resolve(false) }, timeoutMs)
+      const cleanup = () => { clearTimeout(timer); this.off('status', onStatus) }
+      this.on('status', onStatus)
+    })
+  }
+
   // ── Enviar comando ────────────────────────────────────
   sendCommand(command: string): void {
     if (!this.process?.stdin.writable) return

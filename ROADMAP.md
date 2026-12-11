@@ -130,7 +130,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 ## ✨ Fase 5 — Funciones nuevas
 
 ### Minecraft
-- [ ] **P1** Backups/restore de mundos desde la interfaz (con programación).
+- [x] **P1** Backups/restore de mundos desde la interfaz (con programación). ✅ *pestañas Backups y Tareas*
 - [ ] **P1** Instalador de **plugins y mods** (Modrinth / Hangar API).
 - [ ] **P2** Tareas programadas (reinicio diario, avisos en el chat antes de reiniciar).
 - [ ] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia.
@@ -147,7 +147,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 
 ### Bases de datos
 - [ ] **P1** **Adminer** integrado.
-- [ ] **P2** Backups programados.
+- [x] **P2** Backups programados. ✅ *con retención y reinicios con aviso en el chat*
 
 ### Panel / plataforma
 - [ ] **P1** **Alertas** de CPU/RAM/disco/temperatura y de procesos caídos (Discord webhook + Quesi-Cat).

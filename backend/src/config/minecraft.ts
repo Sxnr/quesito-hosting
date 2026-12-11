@@ -17,6 +17,15 @@ export const MC_CONFIG = {
     || process.env.MINECRAFT_JARS_DIR
     || path.join(process.cwd(), '../../minecraft-jars'),
 
+  // Backups (.tar.gz): por defecto junto a la carpeta de servidores
+  backupsDir: process.env.MC_BACKUPS_DIR
+    || path.join(path.dirname(process.env.MC_SERVERS_DIR
+      || process.env.MINECRAFT_DIR
+      || path.join(process.cwd(), '../../minecraft-servers')), 'minecraft-backups'),
+
+  // Zona horaria de las tareas programadas
+  timezone: process.env.MC_TIMEZONE || process.env.TZ || 'America/Santiago',
+
   // Carpetas del host desde donde se pueden importar modpacks/servidores
   // ya armados (separadas por coma). Cada subcarpeta es un servidor.
   importDirs: (process.env.MC_IMPORT_DIRS || '/mc')
