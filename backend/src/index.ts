@@ -60,7 +60,11 @@ async function bootstrap() {
   await fastify.register(cors, {
     origin:
       process.env.NODE_ENV === "production"
-        ? ["https://quesitohosting.shop"]
+        ? [
+            "https://dashboard.quesitohosting.shop",
+            "https://quesitohosting.shop",
+            ...(process.env.CORS_ORIGIN || "").split(",").map((o) => o.trim()).filter(Boolean),
+          ]
         : true,
     credentials: true,
   });

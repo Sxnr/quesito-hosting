@@ -126,4 +126,4 @@ ok "Panel corriendo en el puerto 3001"
 DDNS=$(pm2 logs --nostream --lines 60 2>/dev/null | grep -E 'DDNS' | tail -2 || true)
 [ -n "$DDNS" ] && echo "$DDNS" | sed 's/^/  /'
 
-printf '\n\e[1;32m✅ Listo.\e[0m Entra a https://quesitohosting.shop con el usuario "%s".\n' "$ADMIN_USER"
+printf '\n\e[1;32m✅ Listo.\e[0m Entra a https://dashboard.quesitohosting.shop con el usuario "%s".\n' "$ADMIN_USER"

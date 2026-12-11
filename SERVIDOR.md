@@ -11,7 +11,7 @@ Jugador ──► mi-server-survival.quesitohosting.shop
               ▼
          Router Movistar  ── TCP 25565–25600 ──►  Servidor Debian (ej. 192.168.1.50) ──► instancia :25566
 
-Panel web (quesitohosting.shop) ──► sigue por Cloudflare Tunnel (no cambia)
+Panel web (dashboard.quesitohosting.shop) ──► sigue por Cloudflare Tunnel (no cambia)
 ```
 
 > El orden importa: **1 → 2 → 3**. Si el paso 1 falla (CGNAT), Minecraft por dominio no funcionará hasta resolverlo con Movistar.
@@ -53,7 +53,7 @@ En el router: **NAT / Port Forwarding / Redirección de puertos**:
 3. Si en el pasado se crearon registros de prueba de Minecraft (CNAME a `cfargotunnel.com`), no hace falta borrarlos a mano:
    al volver a publicar el subdominio el panel los reemplaza por el registro A correcto.
 
-> El túnel del **panel web** (`quesitohosting.shop` → `http://localhost:80`) se queda tal cual.
+> El túnel del **panel web** (`dashboard.quesitohosting.shop` → `http://localhost:80`) se queda tal cual.
 
 ---
 
