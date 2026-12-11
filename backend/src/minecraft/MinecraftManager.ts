@@ -58,6 +58,18 @@ export interface ImportableFolder {
 export class MinecraftManager {
   // Devuelve la IP pública conocida (la inyecta el servicio DDNS)
   public getPublicIp: () => string | null = () => MC_CONFIG.publicIp || null
+  // Aviso cuando un servidor se cae solo (lo usa el monitor para alertar)
+  public onCrash: (id: number, code: number | string | null) => void = () => {}
+
+  private _track(id: number, folderName: string): MinecraftInstance {
+    const instance = new MinecraftInstance(id, folderName)
+    instance.on('crash', (code: number | string | null) => {
+      this.db.query("UPDATE minecraft_instances SET last_status = 'offline' WHERE id = $1", [id]).catch(() => {})
+      this.onCrash(id, code)
+    })
+    this.instances.set(id, instance)
+    return instance
+  }
 
   private db:               Pool
   private instances:        Map<number, MinecraftInstance> = new Map()
@@ -81,8 +93,7 @@ export class MinecraftManager {
     )
 
     for (const row of rows) {
-      const instance = new MinecraftInstance(row.id, row.folder_name)
-      this.instances.set(row.id, instance)
+      this._track(row.id, row.folder_name)
     }
 
     console.log(`✅ MinecraftManager: ${rows.length} instancias cargadas`)
@@ -142,8 +153,7 @@ export class MinecraftManager {
     fs.mkdirSync(instanceDir, { recursive: true })
     this._writeServerProperties(instanceDir, properties)
 
-    const instance = new MinecraftInstance(row.id, folderName)
-    this.instances.set(row.id, instance)
+    this._track(row.id, folderName)
 
     return row
   }
@@ -674,7 +684,7 @@ export class MinecraftManager {
       ],
     )
     const row = rows[0]
-    this.instances.set(row.id, new MinecraftInstance(row.id, folderName))
+    this._track(row.id, folderName)
     return row
   }
 
@@ -696,6 +706,11 @@ export class MinecraftManager {
   }
 
   // ── Acceso en memoria ─────────────────────────────────
+
+  // Estado en memoria de todas las instancias (para el monitor)
+  memStats(): { id: number; status: InstanceStatus; players: number }[] {
+    return [...this.instances.entries()].map(([id, i]) => ({ id, status: i.status, players: i.playerCount }))
+  }
 
   getInstance_mem(id: number): MinecraftInstance {
     const instance = this.instances.get(id)

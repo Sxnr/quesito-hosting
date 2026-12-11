@@ -25,11 +25,13 @@ import { BotManager } from "./bots/BotManager";
 import { DdnsService } from "./services/ddns";
 import { BackupService } from "./minecraft/backups";
 import { ScheduleService } from "./minecraft/scheduler";
+import { MonitorService } from "./services/monitor";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
 import minecraftBackupRoutes from "./routes/minecraftBackups";
+import monitorRoutes from "./routes/monitor";
 
 const fastify = Fastify({
   ignoreTrailingSlash: true,
@@ -55,6 +57,7 @@ declare module "fastify" {
     ddns: DdnsService;
     mcBackups: BackupService;
     mcSchedules: ScheduleService;
+    monitor: MonitorService;
     databases: DatabaseManager;
     web: WebHostingManager;
     bots: BotManager;
@@ -211,6 +214,18 @@ async function bootstrap() {
   }
   fastify.decorate("bots", bots);
 
+  // Monitoreo: historial de métricas + alertas a Discord
+  const monitor = new MonitorService(fastify.db, minecraft, bots, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await monitor.start();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudo iniciar el monitor: ${(err as Error).message}`);
+  }
+  fastify.decorate("monitor", monitor);
+
   await fastify.register(authRoutes);
   await fastify.register(metricsRoutes);
   await fastify.register(processesRoutes);
@@ -218,6 +233,7 @@ async function bootstrap() {
   await fastify.register(powerRoutes);
   await fastify.register(minecraftRoutes);
   await fastify.register(minecraftBackupRoutes);
+  await fastify.register(monitorRoutes);
   await fastify.register(databasesRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
@@ -232,6 +248,7 @@ async function bootstrap() {
     try { bots.stopAll(); } catch {}
     ddns.stop();
     mcSchedules.stopAll();
+    monitor.stop();
     await fastify.close();
     process.exit(0);
   };

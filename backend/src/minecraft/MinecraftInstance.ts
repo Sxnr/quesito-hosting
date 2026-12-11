@@ -171,7 +171,9 @@ export class MinecraftInstance extends EventEmitter {
     })
 
     // ── Proceso terminó ─────────────────────────────────
-    this.process.on('close', (code) => {
+    this.process.on('close', (code, signal) => {
+      // Se cerró sin que nadie lo apagara y con error → se cayó
+      const crashed = this._status !== 'stopping' && code !== 0
       this.process = null
       this._players.clear()
       this._setStatus('offline')
@@ -181,6 +183,7 @@ export class MinecraftInstance extends EventEmitter {
         text: `Proceso terminado con código ${code}`,
         raw: `Proceso terminado con código ${code}`,
       })
+      if (crashed) this.emit('crash', code ?? signal)
     })
 
     this.process.on('error', (err) => {

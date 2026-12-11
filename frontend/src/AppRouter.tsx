@@ -8,6 +8,7 @@ import MinecraftPage from './pages/MinecraftPage'
 import MinecraftDetailPage from './pages/MinecraftDetailPage'
 import BotsPage from './pages/BotsPage'
 import BotsDetailPage from './pages/BotsDetailPage'
+import MonitoringPage from './pages/MonitoringPage'
 import PowerPage from './pages/PowerPage'
 import DatabasesPage from './pages/DatabasesPage'
 import WebPage from './pages/WebPage'
@@ -44,6 +45,10 @@ export default function AppRouter() {
       } />
       <Route path="/bots/:id" element={
         <PrivateRoute><BotsDetailPage /></PrivateRoute>
+      } />
+
+      <Route path="/monitoring" element={
+        <PrivateRoute><MonitoringPage /></PrivateRoute>
       } />
 
       <Route path="/power" element={

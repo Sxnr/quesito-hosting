@@ -16,7 +16,7 @@ interface MetricChartProps {
   dataKey:   keyof HistoryPoint        // Qué campo del historial graficar
   color:     string                    // Color del trazo y gradiente
   unit:      string                    // Unidad del eje Y (ej: "%", "MB/s")
-  maxValue?: number                    // Valor máximo del eje Y (default: 100)
+  maxValue?: number | 'auto'           // Valor máximo del eje Y (default: 100; 'auto' = según los datos)
   subtitle?: string                    // Info adicional en el header
 }
 
@@ -105,7 +105,7 @@ export default function MetricChart({
 
               {/* Eje Y — de 0 al máximo con el color atenuado */}
               <YAxis
-                domain={[0, maxValue]}
+                domain={[0, maxValue === 'auto' ? 'auto' : maxValue]}
                 tick={{ fill: 'var(--color-text-faint)', fontSize: 10 }}
                 tickLine={false}
                 axisLine={false}
