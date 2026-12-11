@@ -13,7 +13,7 @@ export default async function processesRoutes(fastify: FastifyInstance) {
 
   // ── GET /api/processes — top procesos por CPU ───────────
   fastify.get('/api/processes', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     try {
       const processes = getTopProcesses(20)
@@ -26,7 +26,7 @@ export default async function processesRoutes(fastify: FastifyInstance) {
 
   // ── GET /api/services — estado de servicios ─────────────
   fastify.get('/api/services', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     try {
       const services = getServiceStatus()
@@ -41,7 +41,7 @@ export default async function processesRoutes(fastify: FastifyInstance) {
   fastify.post<{
     Body: { service: string }
   }>('/api/services/restart', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     const { service } = request.body
 

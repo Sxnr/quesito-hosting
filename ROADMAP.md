@@ -1,0 +1,180 @@
+# 🧀 Quesito Hosting — Roadmap
+
+> Última revisión: 11-12-2026 · Estado actual: **funcionando en la casa nueva (Movistar)** — panel en `dashboard.quesitohosting.shop`, Minecraft por dominio propio con IP pública (`186.104.91.150`, sin CGNAT) y DDNS.
+>
+> Este roadmap reemplaza a la sección "Roadmap" del README como fuente de verdad.
+> Cada tarea tiene prioridad (**P0** bloqueante · **P1** importante · **P2** mejora) y
+> el archivo afectado cuando aplica. Marca `[x]` al terminar.
+
+---
+
+## 🗺️ Resumen de fases
+
+| Fase | Objetivo | Cuándo |
+|---|---|---|
+| **0 — Mudanza y red** | Servidor funcionando en la casa nueva con IP pública | Antes de encenderlo |
+| **1 — Seguridad crítica** | Cerrar agujeros que permiten ejecutar comandos o escapar carpetas | Antes de exponer Minecraft a internet |
+| **2 — Minecraft con dominio** | `mi-server.quesitohosting.shop` funcionando sin puerto | Justo después de la mudanza |
+| **3 — Orden y consistencia** | Nombres, roles, Nginx, documentación coherente | En paralelo a la fase 2 |
+| **4 — Calidad y estabilidad** | Tests, CI, logs, backups | Siguiente mes |
+| **5 — Funciones nuevas** | SSL, Adminer, alertas, webhooks, plantillas… | Continuo |
+
+---
+
+## 🚚 Fase 0 — Mudanza a Movistar (infraestructura)
+
+No es código, pero sin esto nada de la fase 2 funciona.
+
+- [x] **P0** Verificar que Movistar entrega **IP pública** (no CGNAT)
+  - Comparar la **IP WAN** del router con `https://ifconfig.me`.
+  - Si la WAN es `100.64.x.x`–`100.127.x.x`, `10.x`, `172.16–31.x` o `192.168.x` → hay CGNAT → llamar a Movistar y pedir salir del CGNAT / IP pública.
+- [x] **P0** Reservar **IP local fija** para el servidor (reserva DHCP en el router, ej. `192.168.1.50`).
+- [x] **P0** **Port forwarding** en el router: TCP `25565–25600` → IP local del servidor.
+- [ ] **P0** Abrir el firewall de Debian: `ufw allow 25565:25600/tcp`.
+- [x] **P1** Reinstalar/verificar `cloudflared` para el **panel web** (el panel sigue por túnel, eso sí funciona bien con HTTP).
+- [ ] **P1** Configurar Wake-on-LAN de nuevo (la MAC/broadcast puede cambiar con la red nueva) → `POWER_WOL_*` en `.env`.
+- [ ] **P2** UPS o al menos "encender tras corte de luz" en la BIOS.
+
+---
+
+- [x] **P0** Desactivar la suspensión automática del servidor (GNOME lo dormía → error 522)
+- [ ] **P2** Limpieza de disco pendiente: `/mc` (37 GB de modpacks), Playit, Wine
+- [x] **P2** El dominio raíz `quesitohosting.shop` apunta al parking de Namecheap: decidir si redirige al panel o a una landing ✅ *landing pública en `/`, panel en `/panel`; falta apuntar el dominio al túnel (SERVIDOR.md §7)*
+
+## 🔐 Fase 1 — Seguridad crítica (fixes)
+
+Hallazgos reales del código. Son lo primero porque el panel controla todo el servidor.
+
+- [x] **P0 · Inyección de comandos en `git clone`**
+  `backend/src/bots/BotManager.ts:149` arma `git clone "${meta.repo}"` con `execSync` (pasa por shell). Una URL con `$(...)` ejecuta comandos como el usuario del backend.
+  **Fix:** usar `spawn('git', ['clone', '--depth', '1', '--', repo, botDir])` sin shell y validar que la URL sea `https://` o `git@`.
+- [x] **P0 · Escape de carpeta en `safeResolve`** ✅ *utils/safePath.ts*
+  `backend/src/routes/minecraft.ts:13`, `backend/src/bots/BotManager.ts:41`, `backend/src/services/webhosting.ts:29` comparan con `startsWith(base)` sin separador: `/servers/mundo` deja pasar `/servers/mundo-otro/...`.
+  **Fix:** `resolved === base || resolved.startsWith(base + path.sep)`; extraer a una utilidad común `utils/safePath.ts`.
+- [x] **P0 · Permisos por rol incompletos** ✅ *hook `requireAdmin`*
+  `routes/bots.ts` tiene ~21 endpoints y solo 1 chequeo de admin; `routes/processes.ts` no tiene ninguno (un `viewer` puede reiniciar `ssh`/`nginx`). Un viewer que sube archivos o edita el `.env` de un bot = ejecución de código.
+  **Fix:** hook `requireAdmin` reutilizable y aplicarlo a toda acción que escriba, ejecute o reinicie.
+- [x] **P0 · Secreto JWT por defecto**
+  `backend/src/index.ts:62` usa `"fallback-secret-cambiar"` si falta `JWT_SECRET`.
+  **Fix:** abortar el arranque si `JWT_SECRET` no existe o tiene < 32 caracteres en producción.
+- [x] **P1 · Rate limit en login** — añadir `@fastify/rate-limit` en `/api/auth/login` (fuerza bruta). ✅ *usa la IP real de Cloudflare*
+- [ ] **P1 · Contraseñas de bases de datos en texto plano** en `database_instances.db_password` → cifrarlas (AES-GCM con clave en `.env`).
+- [ ] **P1 · Token en la URL del WebSocket** (`?token=`) queda en logs de Nginx → usar un ticket corto de un solo uso (`POST /api/ws-ticket`) o enviar el token en el primer mensaje.
+- [ ] **P1 · Ejecutar el backend sin root** con usuario `quesito` + reglas `sudoers` solo para `systemctl reload nginx`, `php-fpm`, `poweroff`.
+- [ ] **P2** Cabeceras de seguridad (`@fastify/helmet`) y CSP en Nginx.
+- [ ] **P2** Registro de auditoría: quién hizo qué (start/stop/delete/edit) en una tabla `audit_log`.
+
+---
+
+## ⛏️ Fase 2 — Minecraft con dominio propio (IP pública)
+
+Objetivo: el jugador escribe `mi-server-survival.quesitohosting.shop` y entra, sin puerto.
+
+```
+SRV  _minecraft._tcp.mi-server-survival  →  mi-server-survival.quesitohosting.shop : 25566
+A    mi-server-survival                  →  <IP pública Movistar>   (nube GRIS, sin proxy)
+Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
+```
+
+### Fixes de lo actual
+- [x] **P0** El modo túnel TCP **no sirve para Minecraft** (Cloudflare solo proxya HTTP salvo Spectrum de pago). Dejar de usarlo para Minecraft.
+- [x] **P0** `services/cloudflare.ts` → `ensureDns`: con IP crea un **CNAME a una IP** (inválido). Debe crear un **registro A** `proxied: false`.
+- [x] **P0** `resolveTarget()` prefiere siempre el túnel si existe `CLOUDFLARE_TUNNEL`. Como el panel seguirá con túnel, Minecraft también intentaría usarlo.
+  **Fix:** nueva variable `MC_NETWORK_MODE=public_ip | tunnel` (por defecto `public_ip`).
+- [x] **P1** Eliminar `services/PlayitManager.ts` (IP `172.22.165.77` y direcciones playit hardcodeadas) o dejarlo como modo opcional `MC_NETWORK_MODE=playit`. ✅ *eliminado*
+- [x] **P1** Al **borrar** una instancia, borrar también sus registros A + SRV en Cloudflare.
+- [x] **P1** Al **cambiar** el subdominio, borrar los registros antiguos.
+
+### Nuevo
+- [x] **P0 · Servicio DDNS** (`services/ddns.ts`): cada 5 min consulta la IP pública; si cambió, actualiza **todos** los registros A de Minecraft en Cloudflare. Mostrar en el dashboard "IP pública actual / última actualización". ✅ *backend + `GET /api/minecraft/ddns`; falta mostrarlo en el dashboard*
+- [x] **P1** Registro base `mc.quesitohosting.shop` como respaldo (`mc.quesitohosting.shop:25566`). ✅ *`MC_BASE_RECORD`*
+- [x] **P1** Rango de puertos configurable `MC_PORT_RANGE=25565-25600` y error claro cuando se agota. ✅ *`MC_PORT_SCAN_LIMIT=36`*
+- [ ] **P1** Botón **"Probar conexión"** en la pestaña Red y Dominio (resolver SRV + conectar al puerto desde fuera, o vía una API de comprobación).
+- [x] **P1 · Importar modpacks** (Forge, NeoForge, Fabric, Quilt, Paper, Vanilla): desde una carpeta del servidor (`MC_IMPORT_DIRS`, por defecto `/mc`) o subiendo un `.zip`. Detecta el loader, la versión y cómo arrancar (`-jar`, `@unix_args.txt` o correr el instalador al primer arranque) y elige el Java correcto. ✅
+- [x] **P2** Auto-reinicio opcional de un servidor de Minecraft cuando se cae (hoy solo avisa a Discord). ✅ *también Terraria; máx. 3 intentos en 10 min y luego alerta*
+- [ ] **P2** Integración opcional con **TCPShield** (anti-DDoS) si algún servidor se vuelve público.
+- [ ] **P2** Migración SQL para limpiar columnas obsoletas (`tunnel_address`) cuando se elimine playit.
+
+---
+
+## 🧹 Fase 3 — Orden y consistencia (fixes)
+
+- [ ] **P1 · Nombres mezclados** "completo/completos" vs "quesito": *(parcial: el README ya usa `/opt/completo-hosting`, igual que PM2 y Nginx; falta decidir si se migran carpetas y DB a "quesito")*
+  `backend/package.json`, `ecosystem.config.js` (`/opt/completo-hosting`, logs), `nginx.conf` (`root`), `backend/.env.example` (`completos_hosting`), `sql/*.sql`, rutas de bots en el README.
+  **Fix:** unificar en `quesito-hosting` y documentar la migración de carpetas/DB en el servidor.
+- [x] **P1 · Roles inconsistentes:** README dice `admin/user`, el código y SQL usan `admin/viewer` → alinear el README (o definir los roles nuevos de la fase 5).
+- [x] **P1 · Nginx sin WebSocket para bots:** `nginx.conf` no tiene `Upgrade` para `/api/bots/` → la consola en vivo de bots falla en producción. Mejor: un único `location` que haga upgrade para cualquier `/api/*/ws`.
+- [x] **P1** Sistema de **migraciones SQL** ordenadas (`sql/migrations/001_...sql`) + script `npm run migrate`, en vez de ejecutar archivos sueltos a mano. ✅ *`npm run migrate`*
+- [ ] **P2** Partir archivos gigantes:
+  `MinecraftDetailPage.tsx` (1525 líneas) → una carpeta con un componente por pestaña;
+  `routes/minecraft.ts` (957) → `files`, `jars`, `network`, `console`;
+  `BotManager.ts` (709) → supervisor / git / archivos.
+- [ ] **P2** `npm audit`: 24 vulnerabilidades en dependencias del backend (4 críticas) → actualizar paquetes
+- [ ] **P2** Eliminar los `err: any` del backend (ya se hizo en el frontend).
+- [ ] **P2** Purga de CSS legacy no usado (pendiente de v0.8).
+- [x] **P2** README: actualizar estructura, variables de red y apuntar a este ROADMAP.
+
+---
+
+## 🧪 Fase 4 — Calidad y estabilidad
+
+- [x] **P1 · Monitoreo**: historial de métricas (1 punto/min, 30 días) en la sección Monitoreo; red en KB/s; temperatura real del CPU (hwmon `coretemp`); alertas a Discord por CPU/RAM/disco/temperatura sostenidos y por caídas de Minecraft o bots. ✅
+- [x] **P1** Diseño móvil: la barra lateral no se colapsa en pantallas chicas (afecta a todas las páginas). ✅ *cajón con ☰*
+
+- [ ] **P1** **CI en GitHub Actions**: `tsc` + `eslint` + `build` de backend y frontend en cada push/PR.
+- [ ] **P1** **Tests** (Vitest) de lo más delicado: `safeResolve`, `normalizeSubdomain`, asignación de puertos, `cloudflare.ensureDns` (con la API mockeada), parseo de `.env`.
+- [ ] **P1** **Backups programados** de mundos de Minecraft y bots (zip diario con retención de N días, a otro disco).
+- [ ] **P1** **Logs persistentes con rotación** por bot y por servidor de Minecraft (hoy solo en memoria).
+- [ ] **P2** Endpoint `/api/health` + monitor externo (UptimeRobot / healthchecks.io).
+- [ ] **P2** Apagado limpio: al detener el backend, `stop` ordenado de los servidores de Minecraft (guardar mundo) antes de salir.
+- [ ] **P2** Script de instalación `install.sh` para Debian 12 (dependencias, usuario, carpetas, PM2, Nginx). *(por ahora: guía manual en [SERVIDOR.md](SERVIDOR.md) + `deploy/diagnostico-red.sh`)*
+
+---
+
+## ✨ Fase 5 — Funciones nuevas
+
+### Minecraft
+- [x] **P1** Backups/restore de mundos desde la interfaz (con programación). ✅ *pestañas Backups y Tareas*
+- [ ] **P1** Instalador de **plugins y mods** (Modrinth / Hangar API).
+- [ ] **P2** Tareas programadas (reinicio diario, avisos en el chat antes de reiniciar).
+- [ ] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia.
+- [ ] **P2** Gráfica de TPS/RAM por instancia.
+
+### Terraria
+- [x] **P1** Servidores Vanilla y TShock: crear, consola en vivo, contraseña, subir/bajar mundos, dominio propio. ✅
+- [x] **P2** Backups y tareas programadas para Terraria (reusar el sistema de Minecraft). ✅ *mismo programador; backup en caliente con `save`*
+- [ ] **P2** Instalar plugins de TShock desde el panel.
+
+### Bots
+- [ ] **P1** **Auto-deploy por webhook de GitHub** (push → redeploy).
+- [ ] **P2** Plantillas de bots (Discord.js, mineflayer…).
+- [ ] **P2** Soporte para bots en Python.
+
+### Web Hosting
+- [ ] **P1** **SSL con Let's Encrypt** (certbot) para sitios con dominio propio.
+- [ ] **P2** Subdominios automáticos `sitio.quesitohosting.shop` (mismo sistema DNS de Minecraft).
+
+### Bases de datos
+- [ ] **P1** **Adminer** integrado.
+- [x] **P2** Backups programados. ✅ *con retención y reinicios con aviso en el chat*
+
+### Panel / plataforma
+- [x] **P1** **Alertas** de CPU/RAM/disco/temperatura y de procesos caídos (Discord webhook + Quesi-Cat).
+- [x] **P2** Avisos de cambios en Discord: embed con los commits de cada actualización del panel + registro de actividad (quién creó/borró/cambió qué).
+- [ ] **P1** Conectar `reportError()` del Quesi-Cat a un feed de eventos en tiempo real (en lugar de sondear cada 5 s).
+- [x] **P2** **Roles granulares**: `admin`, `operator`, `viewer` + permisos por módulo e incluso por servidor ("este amigo solo gestiona su servidor"). ✅ *usuarios "amigo" con niveles Ver / Operar / Gestionar / Archivos por servidor (Minecraft, Terraria y bots)*
+- [ ] **P2** 2FA (TOTP) para admins.
+- [ ] **P2** Historial de métricas (Prometheus + Grafana o retención en Postgres).
+- [ ] **P2** API documentada con Swagger (`@fastify/swagger`).
+- [ ] **P2** CLI `quesito`.
+- [ ] **P2** Animaciones de entrada en las líneas de consola.
+
+---
+
+## ✅ Orden recomendado de trabajo
+
+1. **Fase 1** (seguridad P0): se puede hacer ya, con el servidor apagado.
+2. **Fase 2** código (modo IP pública + registro A + DDNS): también se puede hacer ya.
+3. **Fase 3** P1 (nombres, Nginx WS, migraciones): antes de reinstalar en la casa nueva, para desplegar limpio.
+4. **Fase 0**: mudanza, router, puertos → encender y probar con un servidor de prueba.
+5. **Fase 4** → **Fase 5** según prioridades.

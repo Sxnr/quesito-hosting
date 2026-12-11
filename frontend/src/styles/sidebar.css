@@ -224,3 +224,97 @@
   min-height: 100dvh;
   animation: none; /* Framer Motion maneja la entrada ahora */
 }
+
+
+/* ── Celular / tablet chica: menú en cajón ─────────────── */
+.mobile-topbar, .sidebar-backdrop { display: none; }
+
+@media (max-width: 860px) {
+  .dashboard-root,
+  .dashboard-root.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mobile-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 56px;
+    padding: 0 var(--space-4);
+    background: var(--glass-bg);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--glass-border);
+  }
+  .mobile-menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-left: -8px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+  .mobile-menu-btn:hover { background: var(--color-surface-offset); }
+  .mobile-topbar-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(280px, 84vw);
+    height: 100dvh;
+    z-index: 120;
+    transform: translateX(-105%);
+    transition: transform 0.25s ease;
+    background: var(--color-surface, var(--glass-bg));
+  }
+  .drawer-open .sidebar { transform: translateX(0); }
+  .sidebar-nav { overflow-y: auto; }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: oklch(0 0 0 / 0.5);
+    animation: fade-in 0.2s ease;
+  }
+
+  .dashboard-main { min-height: calc(100dvh - 56px); overflow-x: hidden; }
+  .dashboard-content { padding: var(--space-4); gap: var(--space-4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 860px) {
+  .mobile-topbar { background: color-mix(in srgb, var(--color-bg) 94%, transparent); }
+  /* Pestañas deslizables en vez de cortarse */
+  .mcd-tabs, .bot-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mcd-tabs::-webkit-scrollbar, .bot-tabs::-webkit-scrollbar { display: none; }
+  .mcd-tab, .bot-tab { white-space: nowrap; flex-shrink: 0; }
+}

@@ -11,7 +11,7 @@ import { readFileSync } from 'fs'
 
 // Lee el uso de CPU comparando dos snapshots de /proc/stat
 // Node os.cpus() solo da valores acumulados, hay que calcular la diferencia
-const getCpuUsage = (): Promise<number> => {
+export const getCpuUsage = (): Promise<number> => {
   return new Promise(resolve => {
     const cpus1 = os.cpus()
 
@@ -34,21 +34,55 @@ const getCpuUsage = (): Promise<number> => {
   })
 }
 
-// ── Temperatura CPU (Linux — lectura de /sys) ────────────
-const getCpuTemp = async (): Promise<number | undefined> => {
+// ── Temperatura CPU (Linux) ──────────────────────────────
+// En PCs/servidores Intel la temperatura real del CPU está en hwmon
+// "coretemp" (Package id 0); thermal_zone0 suele ser la placa (acpitz)
+// y marca mucho menos. Se busca en este orden y se recuerda la ruta.
+let tempPath: string | null | undefined
+
+const findTempPath = async (): Promise<string | null> => {
+  const { readdir } = await import('fs/promises')
+  // 1) hwmon de CPU: coretemp (Intel), k10temp/zenpower (AMD)
   try {
-    // Ruta estándar de temperatura en Linux
-    const raw = await readFile('/sys/class/thermal/thermal_zone0/temp', 'utf-8')
-    // El archivo devuelve la temperatura en miligrados (ej: 45000 = 45°C)
-    return Math.round(parseInt(raw.trim()) / 1000)
+    for (const h of await readdir('/sys/class/hwmon')) {
+      const base = `/sys/class/hwmon/${h}`
+      const name = (await readFile(`${base}/name`, 'utf-8').catch(() => '')).trim()
+      if (!['coretemp', 'k10temp', 'zenpower', 'cpu_thermal'].includes(name)) continue
+      const files = await readdir(base)
+      // Prefiere la sonda "Package"/"Tctl"; si no, temp1
+      for (const f of files.filter((x) => /^temp\d+_label$/.test(x))) {
+        const label = (await readFile(`${base}/${f}`, 'utf-8')).trim()
+        if (/package|tctl|tdie/i.test(label)) return `${base}/${f.replace('_label', '_input')}`
+      }
+      if (files.includes('temp1_input')) return `${base}/temp1_input`
+    }
+  } catch { /* sin hwmon */ }
+  // 2) thermal_zone de tipo x86_pkg_temp, o la primera que exista
+  try {
+    const zones = (await readdir('/sys/class/thermal')).filter((z) => z.startsWith('thermal_zone'))
+    for (const z of zones) {
+      const type = (await readFile(`/sys/class/thermal/${z}/type`, 'utf-8').catch(() => '')).trim()
+      if (type === 'x86_pkg_temp') return `/sys/class/thermal/${z}/temp`
+    }
+    if (zones.length) return `/sys/class/thermal/${zones[0]}/temp`
+  } catch { /* sin thermal */ }
+  return null
+}
+
+export const getCpuTemp = async (): Promise<number | undefined> => {
+  if (tempPath === undefined) tempPath = await findTempPath()
+  if (!tempPath) return undefined
+  try {
+    // Los archivos devuelven miligrados (ej: 45000 = 45°C)
+    return Math.round(parseInt((await readFile(tempPath, 'utf-8')).trim()) / 1000)
   } catch {
-    // Si no existe el archivo (algunos VPS no lo exponen), retorna undefined
+    tempPath = undefined // se volverá a buscar
     return undefined
   }
 }
 
 // ── Métricas completas del sistema ───────────────────────
-export const getSystemMetrics = async () => {
+export const getSystemMetrics = async (net?: { state: NetState }) => {
   const [cpuUsage, cpuTemp] = await Promise.all([getCpuUsage(), getCpuTemp()])
 
   const totalMem = os.totalmem()
@@ -70,7 +104,11 @@ export const getSystemMetrics = async () => {
       total:   toGB(totalMem),
       percent: Math.round((usedMem / totalMem) * 100),
     },
-    network: getNetworkStats(),
+    network: (() => {
+      const r = netRate(net?.state ?? null)
+      if (net) net.state = r.state
+      return { rx: r.rx, tx: r.tx }
+    })(),
     uptime:  Math.floor(os.uptime()),
     hostname: os.hostname(),
     os:      `${os.type()} ${os.release()}`,
@@ -78,56 +116,48 @@ export const getSystemMetrics = async () => {
   }
 }
 
-// ── Red — suma de todas las interfaces físicas (excepto lo/virtuales) ──
-// Calculamos MB/s comparando dos lecturas de /proc/net/dev
-let prevNet: { rxBytes: number; txBytes: number; time: number } | null = null
+// ── Red — suma de las interfaces físicas ─────────────────
+// Se calcula la velocidad comparando dos lecturas de /proc/net/dev.
+// Cada consumidor (cada WebSocket, el monitor) guarda SU lectura
+// anterior: si compartieran una sola, con dos pestañas abiertas los
+// intervalos se pisan y la velocidad sale mal.
+export type NetState = { rxBytes: number; txBytes: number; time: number } | null
 
-const getNetworkStats = (): { rx: number; tx: number } => {
+// Interfaces que no son tráfico real hacia afuera (o que duplicarían
+// el tráfico de la física, como las VPN/ZeroTier que viajan por ella)
+const VIRTUAL_IFACE = /^(lo|veth|docker|br-|virbr|tun|tap|wg|zt|tailscale|vnet|cni|flannel)/
+
+export const readNetCounters = (): { rxBytes: number; txBytes: number } => {
+  let rxBytes = 0
+  let txBytes = 0
   try {
     const content = readFileSync('/proc/net/dev', 'utf-8')
-    let rxBytes = 0
-    let txBytes = 0
-
     for (const line of content.split('\n')) {
       const parts = line.trim().split(/:\s*/)
       if (parts.length < 2) continue
-      const iface = parts[0]
-      // Ignora loopback y interfaces virtuales/contenedores/VPN
-      if (
-        iface === 'lo' ||
-        iface.startsWith('veth') ||
-        iface.startsWith('docker') ||
-        iface.startsWith('br-') ||
-        iface.startsWith('tun') ||
-        iface.startsWith('wg')
-      ) continue
-
+      if (VIRTUAL_IFACE.test(parts[0])) continue
       const nums = parts[1].split(/\s+/)
-      rxBytes += parseInt(nums[0]) || 0   // bytes recibidos
-      txBytes += parseInt(nums[8]) || 0   // bytes enviados
+      rxBytes += parseInt(nums[0]) || 0 // bytes recibidos
+      txBytes += parseInt(nums[8]) || 0 // bytes enviados
     }
+  } catch { /* sin /proc */ }
+  return { rxBytes, txBytes }
+}
 
-    const now = Date.now()
-    if (!prevNet) {
-      prevNet = { rxBytes, txBytes, time: now }
-      return { rx: 0, tx: 0 }
-    }
-
-    const dt = (now - prevNet.time) / 1000
-    let rx = 0
-    let tx = 0
-    if (dt > 0) {
-      rx = (rxBytes - prevNet.rxBytes) / dt / (1024 * 1024)
-      tx = (txBytes - prevNet.txBytes) / dt / (1024 * 1024)
-    }
-
-    prevNet = { rxBytes, txBytes, time: now }
-    return {
-      rx: Math.max(0, Number(rx.toFixed(2))),
-      tx: Math.max(0, Number(tx.toFixed(2))),
-    }
-  } catch {
-    return { rx: 0, tx: 0 }
+// Devuelve MB/s (con 4 decimales: 0,0005 MB/s = 0,5 KB/s) y el nuevo estado
+export const netRate = (prev: NetState): { rx: number; tx: number; state: NetState } => {
+  const { rxBytes, txBytes } = readNetCounters()
+  const now = Date.now()
+  const state = { rxBytes, txBytes, time: now }
+  if (!prev) return { rx: 0, tx: 0, state }
+  const dt = (now - prev.time) / 1000
+  if (dt <= 0) return { rx: 0, tx: 0, state }
+  const mb = 1024 * 1024
+  const round = (n: number) => Math.max(0, Math.round(n * 10_000) / 10_000)
+  return {
+    rx: round((rxBytes - prev.rxBytes) / dt / mb),
+    tx: round((txBytes - prev.txBytes) / dt / mb),
+    state,
   }
 }
 

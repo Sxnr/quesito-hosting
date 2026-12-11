@@ -9,15 +9,18 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import '../styles/sidebar.css'
 import ConnectionStatus from '../components/ConnectionStatus'
+import { getStoredUser } from '../services/auth'
 import QuesiCat from '../components/QuesiCat'
 import { useQuesiCatStore } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
 import useQuesiCatAlerts from '../hooks/useQuesiCatAlerts'
 
 // ── Definición de los módulos de navegación ──────────────
+const MOBILE_QUERY = '(max-width: 860px)'
+
 const NAV_ITEMS = [
   {
-    id: 'overview', label: 'Overview', path: '/',
+    id: 'overview', label: 'Overview', path: '/panel',
     catMode: 'neutral' as const, available: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -31,7 +34,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'processes', label: 'Procesos', path: '/processes',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -52,6 +55,19 @@ const NAV_ITEMS = [
     ),
   },
   {
+    id: 'terraria', label: 'Terraria', path: '/terraria',
+    catMode: 'neutral' as const, available: true,
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <path d="M12 2v20"/>
+        <path d="M5 9l7-7 7 7"/>
+        <path d="M4 22h16"/>
+        <path d="M8 15l4-4 4 4"/>
+      </svg>
+    ),
+  },
+  {
     id: 'bots', label: 'Bots', path: '/bots',
     catMode: 'bots' as const, available: true,
     icon: (
@@ -67,7 +83,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'power', label: 'Energía', path: '/power',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -77,7 +93,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'webhosting', label: 'Web Hosting', path: '/web',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -89,7 +105,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'monitoring', label: 'Monitoreo', path: '/monitoring',
-    catMode: 'neutral' as const, available: false,
+    catMode: 'neutral' as const, available: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -99,7 +115,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'databases', label: 'Bases de Datos', path: '/databases',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -136,7 +152,12 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const navigate  = useNavigate()
   const location  = useLocation()
 
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsedPref, setCollapsed] = useState(false)
+  // En pantallas chicas el menú es un cajón que se abre con ☰
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const collapsed = isMobile ? false : collapsedPref
+  const isAdminUser = getStoredUser()?.role === 'admin'
 
   // Tema global
   const theme = useThemeStore((s) => s.theme)
@@ -148,6 +169,27 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // Monitoreo global del Quesi-Cat (conecta alertas PM2/bots)
   useQuesiCatAlerts()
+
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY)
+    const onChange = () => setIsMobile(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  // Cerrar el cajón al navegar o con Escape; sin scroll del fondo mientras está abierto
+  useEffect(() => { setDrawerOpen(false) }, [location.pathname])
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false) }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [drawerOpen])
 
   // ── Sincronizar el modo del gato con la ruta ────────────
   useEffect(() => {
@@ -162,6 +204,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   // ── Cerrar sesión ───────────────────────────────────────
   const handleLogout = () => {
     sessionStorage.removeItem('token')
+    sessionStorage.removeItem('user')
     navigate('/login')
   }
 
@@ -170,10 +213,30 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   }
 
   return (
-    <div className={`dashboard-root ${collapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`dashboard-root ${collapsed ? 'sidebar-collapsed' : ''} ${drawerOpen ? 'drawer-open' : ''}`}>
+
+      {/* ── Barra superior (solo celular) ──────────────── */}
+      <header className="mobile-topbar">
+        <button
+          className="mobile-menu-btn"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Abrir menú"
+          aria-expanded={drawerOpen}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <span className="mobile-topbar-title font-display">
+          {NAV_ITEMS.find(i => location.pathname === i.path || location.pathname.startsWith(i.path + '/'))?.label
+            ?? BOTTOM_ITEMS.find(i => location.pathname === i.path)?.label
+            ?? 'Quesito Hosting'}
+        </span>
+      </header>
+      {drawerOpen && <div className="sidebar-backdrop" onClick={() => setDrawerOpen(false)} />}
 
       {/* ── Sidebar ────────────────────────────────────── */}
-      <aside className="sidebar">
+      <aside className="sidebar" aria-hidden={isMobile && !drawerOpen ? true : undefined}>
         <div className="sidebar-header">
           {!collapsed && (
             <div className="sidebar-brand">
@@ -188,8 +251,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           )}
           <button
             className="sidebar-collapse-btn"
-            onClick={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? 'Expandir sidebar' : 'Colapsar sidebar'}
+            onClick={() => (isMobile ? setDrawerOpen(false) : setCollapsed(!collapsed))}
+            aria-label={isMobile ? 'Cerrar menú' : collapsed ? 'Expandir sidebar' : 'Colapsar sidebar'}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -214,7 +277,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         )}
 
         <nav className="sidebar-nav">
-          {NAV_ITEMS.map(item => (
+          {NAV_ITEMS.filter(item => !item.adminOnly || isAdminUser).map(item => (
             <button
               key={item.id}
               className={`sidebar-item

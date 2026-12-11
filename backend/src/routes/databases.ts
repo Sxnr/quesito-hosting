@@ -8,13 +8,13 @@ import fs from 'fs'
 
 export default async function databasesRoutes(fastify: FastifyInstance) {
   // ── Listar ──────────────────────────────────────────────
-  fastify.get('/api/databases', { preHandler: [fastify.authenticate] }, async () => {
+  fastify.get('/api/databases', { preHandler: [fastify.requireAdmin] }, async () => {
     return { instances: await fastify.databases.listInstances() }
   })
 
   // ── Crear (solo admin) ──────────────────────────────────
   fastify.post<{ Body: { name: string; engine: string; version: string } }>(
-    '/api/databases', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/databases', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const { name, engine, version } = request.body
@@ -35,7 +35,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
     })
 
   // ── Detalle ─────────────────────────────────────────────
-  fastify.get<{ Params: { id: string } }>('/api/databases/:id', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+  fastify.get<{ Params: { id: string } }>('/api/databases/:id', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
     const id = parseInt(request.params.id)
     if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
     const row = await fastify.databases.getRow(id)
@@ -46,7 +46,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
   })
 
   // ── Eliminar (solo admin) ───────────────────────────────
-  fastify.delete<{ Params: { id: string } }>('/api/databases/:id', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+  fastify.delete<{ Params: { id: string } }>('/api/databases/:id', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
     const user = request.user as { role: string }
     if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
     const id = parseInt(request.params.id)
@@ -58,7 +58,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
   // ── Start / Stop / Restart ──────────────────────────────
   for (const [verb, method] of [['start', 'startInstance'], ['stop', 'stopInstance'], ['restart', 'restartInstance']] as const) {
     fastify.post<{ Params: { id: string } }>(
-      `/api/databases/:id/${verb}`, { preHandler: [fastify.authenticate] }, async (request, reply) => {
+      `/api/databases/:id/${verb}`, { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
         const id = parseInt(request.params.id)
         if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
         try { await (fastify.databases as any)[method](id); return { success: true } }
@@ -68,7 +68,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
 
   // ── Backup ──────────────────────────────────────────────
   fastify.post<{ Params: { id: string }; Body: { fileName?: string } }>(
-    '/api/databases/:id/backup', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/databases/:id/backup', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const id = parseInt(request.params.id)
@@ -82,7 +82,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
 
   // ── Restore (subir dump) ────────────────────────────────
   fastify.post<{ Params: { id: string } }>(
-    '/api/databases/:id/restore', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/databases/:id/restore', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const id = parseInt(request.params.id)
@@ -98,7 +98,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
 
   // ── Reset password ──────────────────────────────────────
   fastify.post<{ Params: { id: string } }>(
-    '/api/databases/:id/password', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/databases/:id/password', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const id = parseInt(request.params.id)

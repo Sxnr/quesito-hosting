@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
+import { can } from '../utils/access'
 import { botsService, type Bot } from '../services/bots'
 import { useBotsConsole, type BotStatus } from '../hooks/useBotsConsole'
 import ConsoleLine from '../components/ConsoleLine'
@@ -13,6 +14,13 @@ import { api, getApiError } from '../services/api'
 import '../styles/bots.css'
 
 type Tab = 'console' | 'files' | 'config'
+
+// Qué pestañas puede abrir cada nivel de acceso
+function tabAllowed(t: Tab, bot: Bot): boolean {
+  if (t === 'files') return can(bot.access, 'files')
+  if (t === 'config') return can(bot.access, 'manage')
+  return true
+}
 
 const STATUS_CLASS: Record<BotStatus, string> = {
   offline:    'status-dot--offline',
@@ -371,7 +379,7 @@ export default function BotsDetailPage() {
               <span className={`status-dot ${STATUS_CLASS[currentStatus]}`} style={{ width: 8, height: 8 }} />
               {STATUS_LABEL[currentStatus]}
             </span>
-            {currentStatus === 'online' || currentStatus === 'starting' ? (
+            {!can(bot.access, 'operate') ? null : currentStatus === 'online' || currentStatus === 'starting' ? (
               <button className="btn btn-ghost" disabled={actionLoading === 'stop'} onClick={() => doAction('stop')}>
                 {actionLoading === 'stop' ? <span className="spinner" /> : 'Detener'}
               </button>
@@ -380,10 +388,12 @@ export default function BotsDetailPage() {
                 {actionLoading === 'start' ? <span className="spinner" /> : 'Iniciar'}
               </button>
             )}
+                {can(bot.access, 'operate') && (
                 <button className="btn btn-ghost" disabled={actionLoading === 'restart'} onClick={() => doAction('restart')}>
                   {actionLoading === 'restart' ? <span className="spinner" /> : 'Reiniciar'}
                 </button>
-                {bot.source === 'git' && (
+                )}
+                {bot.source === 'git' && can(bot.access, 'files') && (
                   <button className="btn btn-ghost" disabled={pulling || actionLoading === 'restart'} onClick={doPullRestart}>
                     {pulling ? <span className="spinner" /> : '↻ Pull + Reiniciar'}
                   </button>
@@ -393,7 +403,7 @@ export default function BotsDetailPage() {
 
         {/* Tabs */}
         <div className="bot-tabs">
-          {(['console', 'files', 'config'] as Tab[]).map(t => (
+          {(['console', 'files', 'config'] as Tab[]).filter(t => tabAllowed(t, bot)).map(t => (
             <button key={t}
               className={`bot-tab ${activeTab === t ? 'bot-tab--active' : ''}`}
               onClick={() => setActiveTab(t)}>
@@ -403,7 +413,7 @@ export default function BotsDetailPage() {
         </div>
 
         {/* Consola */}
-        {activeTab === 'console' && (
+        {(activeTab === 'console' || !tabAllowed(activeTab, bot)) && (
           <div className="mc-console-wrapper">
             <div className="mc-console-panel">
               <div className="mc-console-header">
@@ -415,7 +425,7 @@ export default function BotsDetailPage() {
                     {connected ? 'WS conectado' : 'WS desconectado'}
                   </span>
                 </div>
-                <button className="btn btn-ghost btn-sm" onClick={doClear}>Limpiar</button>
+                {can(bot.access, 'operate') && <button className="btn btn-ghost btn-sm" onClick={doClear}>Limpiar</button>}
               </div>
 
               <div className="mc-console-output" id="bot-console-output" ref={consoleOutRef}>
@@ -430,6 +440,7 @@ export default function BotsDetailPage() {
                 )}
               </div>
 
+              {can(bot.access, 'operate') && (
               <div className="mc-console-input-row">
                 <span className="mc-console-prompt">{'>'}</span>
                 <input
@@ -444,12 +455,13 @@ export default function BotsDetailPage() {
                   }}
                 />
               </div>
+              )}
             </div>
           </div>
         )}
 
         {/* Archivos */}
-        {activeTab === 'files' && (
+        {activeTab === 'files' && tabAllowed('files', bot) && (
           <div className="mcd-tab-content">
             <div className="mcd-section">
               <div className="mcd-breadcrumb">
@@ -550,7 +562,7 @@ export default function BotsDetailPage() {
         )}
 
         {/* Configuración */}
-        {activeTab === 'config' && (
+        {activeTab === 'config' && tabAllowed('config', bot) && (
           <div className="bot-config">
             <div className="card bot-config-card">
               <h3 className="bot-form-title">Variables de entorno</h3>
@@ -588,7 +600,7 @@ export default function BotsDetailPage() {
                 {bot.startedAt && <div><span>En línea desde</span><b>{new Date(bot.startedAt).toLocaleString('es-CL')}</b></div>}
                 <div><span>Creado</span><b>{new Date(bot.createdAt).toLocaleString('es-CL')}</b></div>
               </div>
-              {bot.source === 'git' && (
+              {bot.source === 'git' && can(bot.access, 'files') && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                   <button className="btn btn-ghost" onClick={doPull} disabled={pulling}>
                     {pulling ? <span className="spinner" /> : '↻ git pull'}
@@ -604,6 +616,7 @@ export default function BotsDetailPage() {
               </p>
             </div>
 
+            {can(bot.access, 'files') && (
             <div className="card bot-config-card">
               <h3 className="bot-form-title">Mantenimiento / Deploy</h3>
               <p className="bot-config-hint">
@@ -628,6 +641,9 @@ export default function BotsDetailPage() {
               </div>
             </div>
 
+            )}
+
+            {bot.access === 'admin' && (
             <div className="card bot-config-card bot-config-danger">
               <h3 className="bot-form-title">Zona de peligro</h3>
               <p className="bot-config-hint">Elimina el bot y todos sus archivos del servidor. Esta acción no se puede deshacer.</p>
@@ -635,6 +651,7 @@ export default function BotsDetailPage() {
                 {deleting ? <span className="spinner" /> : 'Eliminar bot'}
               </button>
             </div>
+            )}
           </div>
         )}
 

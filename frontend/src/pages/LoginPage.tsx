@@ -83,7 +83,7 @@ export default function LoginPage() {
       // Tras la transición, navegamos (login → dashboard)
       setTimeout(() => {
         setQuesiMode('neutral')
-        navigate('/')
+        navigate('/panel')
       }, 900)
     } catch (err: unknown) {
       setLoading(false)
@@ -112,6 +112,10 @@ export default function LoginPage() {
         <div className="login-bg-glow login-bg-glow--top" />
         <div className="login-bg-glow login-bg-glow--bottom" />
       </div>
+
+      <button type="button" className="login-back" onClick={() => navigate('/')}>
+        ← Volver al inicio
+      </button>
 
       {/* Quesi-Cat flotante centrado (sigue cursor/texto) */}
       <motion.div

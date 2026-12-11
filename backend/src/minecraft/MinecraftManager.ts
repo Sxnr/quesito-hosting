@@ -3,15 +3,21 @@
 // instancias. Punto de entrada para el resto del backend.
 // =========================================================
 
+import { CrashGuard } from '../utils/crashGuard'
 import path from 'path'
 import fs   from 'fs'
 import axios from 'axios'
-import { execSync } from 'child_process'
+import { execSync, execFileSync } from 'child_process'
 import type { Pool } from 'pg'
 import { MinecraftInstance, type InstanceStatus } from './MinecraftInstance'
 import { MC_CONFIG } from '../config/minecraft'
-import { playitManager } from '../services/PlayitManager'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
+import AdmZip from 'adm-zip'
+import { isInside } from '../utils/safePath'
+import {
+  detectServerLayout, listJavaRuntimes, pickJava, requiredJava,
+  type ServerLayout, type JavaRuntime,
+} from './serverLayout'
 
 // Fill v3 (PaperMC) exige un User-Agent identificable
 const PAPER_UA = 'CompletosHosting/0.2 (https://quesitohosting.shop)'
@@ -35,9 +41,42 @@ interface InstanceRow {
   created_at:    string
   updated_at:    string
   tunnel_address?: string
+  launch_type?:    'jar' | 'args' | 'install' | null
+  launch_target?:  string | null
+  java_path?:      string | null
+  loader_version?: string | null
+  source?:         string
+  auto_restart?:   boolean
+}
+
+export interface ImportableFolder {
+  name:   string
+  path:   string
+  sizeMb: number | null
+  layout: ServerLayout
+  java:   JavaRuntime | null
 }
 
 export class MinecraftManager {
+  // Devuelve la IP pública conocida (la inyecta el servicio DDNS)
+  public getPublicIp: () => string | null = () => MC_CONFIG.publicIp || null
+  // Aviso cuando un servidor se cae solo (lo usa el monitor para alertar)
+  public onCrash: (id: number, code: number | string | null) => void = () => {}
+  // Aviso cuando el reinicio automático se rinde (demasiadas caídas seguidas)
+  public onAutoRestartGaveUp: (id: number, crashes: number, windowMin: number) => void = () => {}
+  private crashGuard = new CrashGuard()
+
+  private _track(id: number, folderName: string): MinecraftInstance {
+    const instance = new MinecraftInstance(id, folderName)
+    instance.on('crash', (code: number | string | null) => {
+      this.db.query("UPDATE minecraft_instances SET last_status = 'offline' WHERE id = $1", [id]).catch(() => {})
+      this.onCrash(id, code)
+      void this._autoRestart(id, instance)
+    })
+    this.instances.set(id, instance)
+    return instance
+  }
+
   private db:               Pool
   private instances:        Map<number, MinecraftInstance> = new Map()
   private downloadProgress: Map<string, {
@@ -60,12 +99,7 @@ export class MinecraftManager {
     )
 
     for (const row of rows) {
-      const instance = new MinecraftInstance(row.id, row.folder_name)
-      this.instances.set(row.id, instance)
-      // Restaurar túnel en memoria si existe en DB
-      if (row.tunnel_address) {
-        playitManager.setTunnel(row.id, row.tunnel_address)
-      }
+      this._track(row.id, row.folder_name)
     }
 
     console.log(`✅ MinecraftManager: ${rows.length} instancias cargadas`)
@@ -82,7 +116,7 @@ export class MinecraftManager {
     port?:        number
     ramMb?:       number
     createdBy?:   number
-  }): Promise<InstanceRow & { tunnel_address: string }> {
+  }): Promise<InstanceRow> {
     const folderName = opts.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -99,16 +133,10 @@ export class MinecraftManager {
       'server-port': port,
     }
 
-    // Crear túnel playit para este puerto
-    const tunnelAddress = await playitManager.createTunnel(
-      -1, // ID temporal, se actualiza después
-      port
-    )
-
     const { rows } = await this.db.query<InstanceRow>(
       `INSERT INTO minecraft_instances
-        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name, properties, created_by, tunnel_address)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name, properties, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         opts.name,
@@ -122,23 +150,18 @@ export class MinecraftManager {
         folderName,
         JSON.stringify(properties),
         opts.createdBy || null,
-        tunnelAddress,
       ]
     )
 
     const row = rows[0]
 
-    // Actualizar el túnel con el ID real
-    playitManager.setTunnel(row.id, tunnelAddress)
-
     const instanceDir = path.join(MC_CONFIG.serversDir, folderName)
     fs.mkdirSync(instanceDir, { recursive: true })
     this._writeServerProperties(instanceDir, properties)
 
-    const instance = new MinecraftInstance(row.id, folderName)
-    this.instances.set(row.id, instance)
+    this._track(row.id, folderName)
 
-    return { ...row, tunnel_address: tunnelAddress }
+    return row
   }
 
   // ── Red y Dominio ─────────────────────────────────────
@@ -164,7 +187,7 @@ export class MinecraftManager {
       dns_created: row.dns_created,
       fqdn,
       srv: fqdn ? `_minecraft._tcp.${fqdn}` : null,
-      connection: fqdn ? `${fqdn}:${port}` : null,
+      connection: fqdn,
     }
   }
 
@@ -185,7 +208,8 @@ export class MinecraftManager {
 
     // Validación de unicidad: ¿alguien más usa este subdominio?
     const taken = await this.db.query<{ id: number }>(
-      'SELECT id FROM minecraft_instances WHERE subdomain = $1 AND id <> $2',
+      `SELECT id FROM minecraft_instances WHERE subdomain = $1 AND id <> $2
+       UNION ALL SELECT id FROM terraria_instances WHERE subdomain = $1`,
       [subdomain, id],
     )
     if (taken.rows[0]) {
@@ -201,12 +225,22 @@ export class MinecraftManager {
     // 1) Registros DNS en Cloudflare
     const dns = await cloudflareService.ensureDns(subdomain, allocatedPort)
 
+    // 1b) Si la instancia tenía otro subdominio publicado, borra sus
+    // registros para no dejar nombres huérfanos apuntando al servidor.
+    if (row.subdomain && row.subdomain !== subdomain && row.dns_created) {
+      try {
+        await cloudflareService.deleteDns(row.subdomain)
+      } catch (err) {
+        console.error(`No se pudieron borrar los DNS antiguos de ${row.subdomain}:`, (err as Error).message)
+      }
+    }
+
     // 2) Enrutamiento del tráfico hacia la instancia.
     // Con cloudflared en modo --token (remotely-managed) la config local
     // se ignora: el Public Hostname TCP se define en la config remota del
     // túnel vía la API de Zero Trust. Si el túnel está configurado, siempre
     // usamos esa vía remota.
-    if (dns.viaTunnel && MC_CONFIG.cfTunnel) {
+    if (dns.viaTunnel && MC_CONFIG.networkMode === 'tunnel' && MC_CONFIG.cfTunnel) {
       const all = await this.getAllProvisioned(id, subdomain, allocatedPort)
       try {
         await cloudflareService.ensureTunnelPublicHostname(all)
@@ -281,13 +315,28 @@ export class MinecraftManager {
   }
 
   async deleteInstance(id: number): Promise<void> {
+    this.crashGuard.reset(id)
     const instance = this.instances.get(id)
     if (instance?.isRunning) await instance.stop()
 
-    const { rows } = await this.db.query<{ folder_name: string }>(
-      'SELECT folder_name FROM minecraft_instances WHERE id = $1',
+    const { rows } = await this.db.query<{
+      folder_name: string
+      subdomain: string | null
+      dns_created: boolean
+    }>(
+      'SELECT folder_name, subdomain, dns_created FROM minecraft_instances WHERE id = $1',
       [id]
     )
+
+    // Borra los registros DNS del subdominio (best-effort: si Cloudflare
+    // falla, la instancia igual se elimina y se avisa en el log)
+    if (rows[0]?.subdomain && rows[0].dns_created) {
+      try {
+        await cloudflareService.deleteDns(rows[0].subdomain)
+      } catch (err) {
+        console.error(`No se pudieron borrar los DNS de ${rows[0].subdomain}:`, (err as Error).message)
+      }
+    }
 
     if (rows[0]) {
       const folderPath = path.join(MC_CONFIG.serversDir, rows[0].folder_name)
@@ -298,7 +347,6 @@ export class MinecraftManager {
 
     await this.db.query('DELETE FROM minecraft_instances WHERE id = $1', [id])
     this.instances.delete(id)
-    playitManager.removeTunnel(id)
   }
 
   async getInstance(id: number): Promise<InstanceRow | null> {
@@ -313,7 +361,7 @@ export class MinecraftManager {
     status:          InstanceStatus
     playerCount:     number
     players:         string[]
-    tunnel_address:  string
+    tunnel_address:  string | null
     fqdn:            string | null
     network_address: string
   })[]> {
@@ -326,20 +374,21 @@ export class MinecraftManager {
       const fqdn = row.subdomain && row.dns_created
         ? `${row.subdomain}.${MC_CONFIG.domain}`
         : null
-      const tunnelAddress =
-        playitManager.getTunnel(row.id) ??
-        row.tunnel_address ??
-        `172.22.165.77:${row.port}`
+      // Sin dominio publicado: IP pública + puerto (si se conoce)
+      const ip = this.getPublicIp()
+      const port = row.allocated_port ?? row.port
+      const ipAddress = ip ? `${ip}:${port}` : `:${port}`
       return {
         ...row,
         status:          instance?.status      || 'offline',
         playerCount:     instance?.playerCount || 0,
         players:         instance?.players     || [],
-        tunnel_address:  tunnelAddress,
+        // Se mantiene el campo por compatibilidad con el frontend
+        tunnel_address:  ipAddress,
         fqdn,
         // Dirección preferida para mostrar: el dominio cuando está
-        // publicado (dns_created), de lo contrario el túnel playit/fallback.
-        network_address: fqdn ?? tunnelAddress,
+        // publicado (dns_created), de lo contrario IP pública:puerto.
+        network_address: fqdn ?? ipAddress,
       }
     })
   }
@@ -363,9 +412,33 @@ export class MinecraftManager {
   }
 
 
+  // Reinicio automático tras una caída (si el servidor lo tiene activado)
+  private async _autoRestart(id: number, instance: MinecraftInstance): Promise<void> {
+    const row = await this.getInstance(id).catch(() => null)
+    if (!row?.auto_restart) return
+    const d = this.crashGuard.crashed(id)
+    if (d.action === 'give_up') {
+      instance.log(`[Panel] Se cayó ${d.crashes} veces en ${d.windowMin} min: se deja apagado. Revisa la consola.`, 'ERROR')
+      this.onAutoRestartGaveUp(id, d.crashes, d.windowMin)
+      return
+    }
+    instance.log(`[Panel] El servidor se cayó: se vuelve a encender en ${Math.round(d.delayMs / 1000)} s (intento ${d.attempt}/${d.max})`, 'WARN')
+    this.crashGuard.schedule(id, d.delayMs, () => {
+      this.startInstance(id, { auto: true }).catch((err) =>
+        instance.log(`[Panel] No se pudo reiniciar solo: ${(err as Error).message}`, 'ERROR'),
+      )
+    })
+  }
+
+  stopAutoRestarts() {
+    this.crashGuard.stopAll()
+  }
+
   // ── Start / Stop / Restart ────────────────────────────
 
-  async startInstance(id: number): Promise<void> {
+  async startInstance(id: number, opts: { auto?: boolean } = {}): Promise<void> {
+    // Un encendido a mano cancela el reinicio automático pendiente
+    if (!opts.auto) this.crashGuard.reset(id)
     const instance = this.getInstance_mem(id)
     const row      = await this.getInstance(id)
     if (!row) throw new Error(`Instancia ${id} no encontrada`)
@@ -376,6 +449,16 @@ export class MinecraftManager {
       throw new Error(
         `Límite alcanzado: máximo ${MC_CONFIG.maxRunningInstances} instancias corriendo a la vez`,
       )
+    }
+
+    // Instancias importadas (modpacks): arrancan según lo detectado
+    if (row.launch_type) {
+      await this._startImported(row, instance)
+      await this.db.query(
+        "UPDATE minecraft_instances SET last_status = 'online' WHERE id = $1",
+        [id]
+      )
+      return
     }
 
     const jarInInstance = path.join(MC_CONFIG.serversDir, row.folder_name, 'server.jar')
@@ -420,7 +503,225 @@ export class MinecraftManager {
     )
   }
 
+  // ── Modpacks / servidores importados ──────────────────
+
+  private installing = new Set<number>()
+
+  // Java a usar para una instancia: el fijado a mano o el adecuado a su versión
+  resolveJava(row: Pick<InstanceRow, 'java_path' | 'version'>, instance?: MinecraftInstance): string {
+    if (row.java_path) return row.java_path
+    const need = requiredJava(row.version === 'desconocida' ? null : row.version)
+    const runtimes = listJavaRuntimes(MC_CONFIG.javaExecutable)
+    const java = pickJava(need, runtimes)
+    if (!java) {
+      instance?.log(
+        `[Panel] Este servidor necesita Java ${need} y no está instalado. ` +
+        `Instálalo con: apt install openjdk-${need}-jre-headless (o Temurin ${need}). ` +
+        `Se intentará con el Java por defecto.`, 'WARN')
+      return MC_CONFIG.javaExecutable
+    }
+    return java.path
+  }
+
+  listJava(): JavaRuntime[] {
+    return listJavaRuntimes(MC_CONFIG.javaExecutable)
+  }
+
+  private async _startImported(row: InstanceRow, instance: MinecraftInstance): Promise<void> {
+    if (this.installing.has(row.id)) throw new Error('El modpack se está instalando, espera a que termine')
+    const dir = path.join(MC_CONFIG.serversDir, row.folder_name)
+    let launchType = row.launch_type!
+    let target = row.launch_target || ''
+    const java = this.resolveJava(row, instance)
+
+    // Solo trae el instalador: se instala primero (en segundo plano)
+    if (launchType === 'install') {
+      const installer = path.join(dir, target)
+      if (!isInside(dir, installer) || !fs.existsSync(installer)) {
+        throw new Error(`No se encontró el instalador ${target}`)
+      }
+      this.installing.add(row.id)
+      instance.log(`[Panel] Instalando ${target} (puede tardar unos minutos)...`)
+      instance.runTask(java, ['-jar', installer, '--installServer'])
+        .then(async (code) => {
+          if (code !== 0) throw new Error(`el instalador terminó con código ${code}`)
+          const layout = detectServerLayout(dir)
+          if (!layout.launchType || layout.launchType === 'install') {
+            throw new Error('después de instalar no se encontró cómo arrancar el servidor')
+          }
+          await this.db.query(
+            `UPDATE minecraft_instances
+             SET launch_type = $1, launch_target = $2,
+                 loader_version = COALESCE($3, loader_version),
+                 version = CASE WHEN version = 'desconocida' AND $4::text IS NOT NULL THEN $4 ELSE version END
+             WHERE id = $5`,
+            [layout.launchType, layout.launchTarget, layout.loaderVersion, layout.mcVersion, row.id],
+          )
+          // Borra el instalador y su log: ya no sirven
+          fs.rmSync(installer, { force: true })
+          fs.rmSync(installer + '.log', { force: true })
+          instance.log('[Panel] Instalación completa. Arrancando el servidor...')
+          this.installing.delete(row.id)
+          await this.startInstance(row.id)
+        })
+        .catch((err) => {
+          instance.log(`[Panel] Falló la instalación: ${err.message}`, 'ERROR')
+        })
+        .finally(() => this.installing.delete(row.id))
+      return
+    }
+
+    // Comprueba que lo detectado sigue existiendo (pudieron borrarlo a mano)
+    const targetPath = path.join(dir, target)
+    if (!target || !isInside(dir, targetPath) || !fs.existsSync(targetPath)) {
+      const layout = detectServerLayout(dir)
+      if (!layout.launchType) throw new Error('No se encontró cómo arrancar el servidor (falta el .jar)')
+      launchType = layout.launchType
+      target = layout.launchTarget!
+      await this.db.query(
+        'UPDATE minecraft_instances SET launch_type = $1, launch_target = $2 WHERE id = $3',
+        [launchType, target, row.id],
+      )
+      if (launchType === 'install') return this._startImported({ ...row, launch_type: launchType, launch_target: target }, instance)
+    }
+
+    await instance.start({
+      ...(launchType === 'args' ? { argsFile: target } : { jarFile: path.join(dir, target) }),
+      ramMb:     row.ram_mb,
+      javaFlags: row.java_flags || '',
+      javaPath:  java,
+    })
+  }
+
+  // Subcarpetas de las carpetas de importación (ej. /mc/<modpack>)
+  listImportable(): ImportableFolder[] {
+    const runtimes = listJavaRuntimes(MC_CONFIG.javaExecutable)
+    const out: ImportableFolder[] = []
+    for (const root of MC_CONFIG.importDirs) {
+      let entries: fs.Dirent[] = []
+      try { entries = fs.readdirSync(root, { withFileTypes: true }) } catch { continue }
+      for (const e of entries) {
+        if (!e.isDirectory() || e.name.startsWith('.')) continue
+        const full = path.join(root, e.name)
+        const layout = detectServerLayout(full)
+        out.push({
+          name: e.name,
+          path: full,
+          sizeMb: dirSizeMb(full),
+          layout,
+          java: pickJava(layout.javaMajor, runtimes),
+        })
+      }
+    }
+    return out
+  }
+
+  // Importa una carpeta del host MOVIÉNDOLA a la carpeta de servidores
+  async importFolder(opts: {
+    name: string; srcPath: string; ramMb?: number; createdBy?: number; copy?: boolean
+  }): Promise<InstanceRow> {
+    const src = path.resolve(opts.srcPath)
+    const root = MC_CONFIG.importDirs.find((r) => isInside(path.resolve(r), src))
+    if (!root || path.resolve(root) === src) {
+      throw Object.assign(new Error('La carpeta debe estar dentro de ' + MC_CONFIG.importDirs.join(', ')), { statusCode: 400 })
+    }
+    if (!fs.existsSync(src) || !fs.lstatSync(src).isDirectory()) { // lstat: rechaza enlaces simbólicos
+      throw Object.assign(new Error('La carpeta no existe'), { statusCode: 400 })
+    }
+    const folderName = this._folderName(opts.name)
+    const dest = path.join(MC_CONFIG.serversDir, folderName)
+    if (opts.copy) {
+      fs.cpSync(src, dest, { recursive: true })
+    } else {
+      try {
+        fs.renameSync(src, dest)
+      } catch (err: any) {
+        if (err.code !== 'EXDEV') throw err
+        // Distinto disco/partición: copia y luego borra el original
+        fs.cpSync(src, dest, { recursive: true })
+        fs.rmSync(src, { recursive: true, force: true })
+      }
+    }
+    return this._registerImported(opts.name, folderName, opts.ramMb, opts.createdBy)
+  }
+
+  // Importa un .zip ya subido (lo extrae y aplana una carpeta raíz única)
+  async importZip(opts: {
+    name: string; zipPath: string; ramMb?: number; createdBy?: number
+  }): Promise<InstanceRow> {
+    const folderName = this._folderName(opts.name)
+    const dest = path.join(MC_CONFIG.serversDir, folderName)
+    fs.mkdirSync(dest, { recursive: true })
+    try {
+      new AdmZip(opts.zipPath).extractAllTo(dest, true)
+      const items = fs.readdirSync(dest)
+      if (items.length === 1 && fs.statSync(path.join(dest, items[0])).isDirectory()) {
+        const inner = path.join(dest, items[0])
+        for (const it of fs.readdirSync(inner)) fs.renameSync(path.join(inner, it), path.join(dest, it))
+        fs.rmdirSync(inner)
+      }
+    } catch (err) {
+      fs.rmSync(dest, { recursive: true, force: true })
+      throw err
+    }
+    return this._registerImported(opts.name, folderName, opts.ramMb, opts.createdBy)
+  }
+
+  private _folderName(name: string): string {
+    return (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'server')
+      + '-' + Date.now()
+  }
+
+  private async _registerImported(
+    name: string, folderName: string, ramMb?: number, createdBy?: number,
+  ): Promise<InstanceRow> {
+    const dir = path.join(MC_CONFIG.serversDir, folderName)
+    const layout = detectServerLayout(dir)
+    const port = await this._nextAvailablePort()
+
+    // Respeta el server.properties del pack, solo cambia el puerto
+    const props: Record<string, string> = {}
+    try {
+      for (const line of fs.readFileSync(path.join(dir, 'server.properties'), 'utf8').split('\n')) {
+        const t = line.trim()
+        if (!t || t.startsWith('#')) continue
+        const i = t.indexOf('=')
+        if (i > 0) props[t.slice(0, i).trim()] = t.slice(i + 1).trim()
+      }
+    } catch { /* el pack no trae server.properties */ }
+    const properties: Record<string, unknown> = Object.keys(props).length
+      ? { ...props, 'server-port': port }
+      : { ...MC_CONFIG.defaultProperties, 'server-port': port }
+    this._writeServerProperties(dir, properties)
+
+    const { rows } = await this.db.query<InstanceRow>(
+      `INSERT INTO minecraft_instances
+        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name,
+         properties, created_by, launch_type, launch_target, loader_version, source)
+       VALUES ($1, $2, $3, $4, 'java', $5, $5, $6, $7, $8, $9, $10, $11, $12, 'import')
+       RETURNING *`,
+      [
+        name,
+        layout.notes.join(' · ') || null,
+        layout.loader,
+        layout.mcVersion || 'desconocida',
+        port,
+        ramMb || 4096,
+        folderName,
+        JSON.stringify(properties),
+        createdBy || null,
+        layout.launchType || 'jar',
+        layout.launchTarget,
+        layout.loaderVersion,
+      ],
+    )
+    const row = rows[0]
+    this._track(row.id, folderName)
+    return row
+  }
+
   async stopInstance(id: number): Promise<void> {
+    this.crashGuard.reset(id)
     const instance = this.getInstance_mem(id)
     await instance.stop()
     await this.db.query(
@@ -430,11 +731,19 @@ export class MinecraftManager {
   }
 
   async restartInstance(id: number): Promise<void> {
+    const instance = this.getInstance_mem(id)
     await this.stopInstance(id)
+    // Espera a que el proceso termine de verdad antes de volver a encender
+    await instance.waitForStatus('offline', MC_CONFIG.stopTimeoutMs + 15_000)
     await this.startInstance(id)
   }
 
   // ── Acceso en memoria ─────────────────────────────────
+
+  // Estado en memoria de todas las instancias (para el monitor)
+  memStats(): { id: number; status: InstanceStatus; players: number }[] {
+    return [...this.instances.entries()].map(([id, i]) => ({ id, status: i.status, players: i.playerCount }))
+  }
 
   getInstance_mem(id: number): MinecraftInstance {
     const instance = this.instances.get(id)
@@ -636,4 +945,13 @@ export class MinecraftManager {
 function formatBytes(b: number): string {
   if (b < 1024 ** 2) return `${(b / 1024).toFixed(0)} KB`
   return `${(b / 1024 ** 2).toFixed(1)} MB`
+}
+// Tamaño aproximado de una carpeta en MB (du es mucho más rápido que recorrerla en JS)
+function dirSizeMb(dir: string): number | null {
+  try {
+    const out = execFileSync('du', ['-sm', dir], { encoding: 'utf8', timeout: 15_000 })
+    return parseInt(out.split(/\s/)[0], 10) || 0
+  } catch {
+    return null
+  }
 }

@@ -5,7 +5,10 @@
 // =========================================================
 
 import type { FastifyInstance } from "fastify";
-import { getSystemMetrics, getDiskUsage, getDisks } from "../services/system";
+import { getSystemMetrics, getDiskUsage, getDisks, type NetState } from "../services/system";
+
+// Lectura de red para el endpoint REST (entre una llamada y la siguiente)
+const restNet: { state: NetState } = { state: null };
 
 export default async function metricsRoutes(fastify: FastifyInstance) {
   // ── GET /api/metrics — snapshot único ──────────────────
@@ -14,7 +17,7 @@ export default async function metricsRoutes(fastify: FastifyInstance) {
   }, async (request, reply) => {
     try {
       const [system, disk, disks] = await Promise.all([
-        getSystemMetrics(),
+        getSystemMetrics(restNet),
         getDiskUsage(),
         getDisks(),
       ]);
@@ -35,7 +38,8 @@ export default async function metricsRoutes(fastify: FastifyInstance) {
     const token = (request.query as { token?: string }).token
     try {
       if (!token) throw new Error("no token")
-      fastify.jwt.verify(token)
+      // Un enlace de descarga firmado no sirve como sesión
+      if (fastify.jwt.verify<{ dl?: string }>(token).dl) throw new Error("download token")
     } catch {
       socket.socket.send(JSON.stringify({ error: "unauthorized" }))
       socket.socket.close()
@@ -48,10 +52,12 @@ export default async function metricsRoutes(fastify: FastifyInstance) {
     const ws = socket.socket;
 
     // Envía métricas inmediatamente al conectar
+    // Lectura de red propia de esta conexión
+    const net: { state: NetState } = { state: null };
     const sendMetrics = async () => {
       try {
         const [system, disk, disks] = await Promise.all([
-          getSystemMetrics(),
+          getSystemMetrics(net),
           getDiskUsage(),
           getDisks(),
         ]);

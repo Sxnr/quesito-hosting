@@ -1,0 +1,83 @@
+/* Terraria: reutiliza la base de minecraft.css y agrega lo propio */
+
+.tr-console { min-height: 0; }
+
+.tr-note {
+  margin: var(--space-2) 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+.tr-note code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-offset);
+}
+
+.tr-subtitle {
+  margin: var(--space-5) 0 var(--space-1);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.tr-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.tr-check input { width: 16px; height: 16px; accent-color: var(--color-primary); }
+
+.tr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.tr-world { align-items: center; justify-content: space-between; gap: var(--space-3); }
+.tr-world-meta { margin-top: 2px; font-size: 12px; color: var(--color-text-faint); }
+
+.tr-badge {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-success);
+  background: var(--color-success-highlight);
+}
+
+.tr-address {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-offset);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+.tr-address code {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+  word-break: break-all;
+}
+
+.tr-inline { display: flex; align-items: center; gap: var(--space-2); }
+.tr-inline input { flex: 1; min-width: 0; }
+.tr-suffix { font-size: 13px; color: var(--color-text-muted); white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .tr-inline { flex-direction: column; align-items: stretch; }
+  .tr-actions { justify-content: stretch; }
+  .tr-actions .mc-btn { flex: 1; }
+}

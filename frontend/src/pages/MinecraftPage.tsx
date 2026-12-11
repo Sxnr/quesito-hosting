@@ -2,16 +2,17 @@
 // MINECRAFT PAGE — Gestión de servidores Minecraft
 // =========================================================
 
+import { can, isAdmin, type Access } from "../utils/access";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { useMinecraftConsole } from "../hooks/useMinecraftConsole";
 import "../styles/minecraft.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
+import { ImportModpackModal } from "../components/ImportModpackModal";
 import ConsoleLine from "../components/ConsoleLine";
 import { toast } from "../components/Toast";
 
-const FALLBACK_HOST = "172.22.165.77";
 
 // ── Tipos ─────────────────────────────────────────────────
 
@@ -32,6 +33,7 @@ interface McInstance {
   fqdn?: string | null;
   network_address?: string;
   dns_created?: boolean;
+  access?: Access;
 }
 
 // ── Helpers ───────────────────────────────────────────────
@@ -80,7 +82,9 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Solo se desplaza la consola, no la página completa
+    const box = bottomRef.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [lines]);
 
   const handleSend = () => {
@@ -175,6 +179,7 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
         <div ref={bottomRef} />
       </div>
 
+      {can(instance.access, "operate") && (
       <div className="mc-console-input-row">
         <span className="mc-console-prompt">&gt;</span>
         <input
@@ -200,6 +205,7 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
           Enviar
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -228,6 +234,7 @@ function InstanceCard({
   actionLoading: string | null;
 }) {
   const busy = actionLoading !== null;
+  const canOperate = can(instance.access, "operate");
 
   return (
     <div
@@ -261,7 +268,7 @@ function InstanceCard({
           {instance.network_address ??
             instance.fqdn ??
             instance.tunnel_address ??
-            `${FALLBACK_HOST}:${instance.port}`}
+            `:${instance.port}`}
         </code>
         <button
           className="mc-btn mc-btn--ghost mc-btn--xs"
@@ -271,7 +278,7 @@ function InstanceCard({
               instance.network_address ??
                 instance.fqdn ??
                 instance.tunnel_address ??
-                `172.22.165.77:${instance.port}`,
+                `:${instance.port}`,
             );
           }}
           title="Copiar IP"
@@ -296,7 +303,7 @@ function InstanceCard({
 
       {/* Acciones */}
       <div className="mc-instance-actions" onClick={(e) => e.stopPropagation()}>
-        {instance.status === "offline" && (
+        {canOperate && instance.status === "offline" && (
           <button
             className="mc-btn mc-btn--success mc-btn--sm"
             onClick={onStart}
@@ -305,7 +312,7 @@ function InstanceCard({
             {actionLoading === "start" ? "..." : "▶ Iniciar"}
           </button>
         )}
-        {instance.status === "online" && (
+        {canOperate && instance.status === "online" && (
           <>
             <button
               className="mc-btn mc-btn--warning mc-btn--sm"
@@ -335,9 +342,10 @@ function InstanceCard({
           onClick={onDetail}
           title="Ver configuración y archivos"
         >
-          ⚙ Configurar
+          {can(instance.access, "manage") ? "⚙ Configurar" : "Ver detalles"}
         </button>
 
+        {instance.access === "admin" && (
         <button
           className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon"
           onClick={onDelete}
@@ -346,6 +354,7 @@ function InstanceCard({
         >
           🗑
         </button>
+        )}
       </div>
     </div>
   );
@@ -505,7 +514,7 @@ function CreateModal({
                 value={form.ramMb}
                 onChange={(e) => set("ramMb", parseInt(e.target.value) || 1024)}
               >
-                {[512, 1024, 2048, 4096, 8192].map((mb) => (
+                {[512, 1024, 2048, 4096, 6144, 8192, 12288, 16384].map((mb) => (
                   <option key={mb} value={mb}>
                     {mb} MB
                   </option>
@@ -542,11 +551,13 @@ function CreateModal({
 
 export default function MinecraftPage() {
   const navigate = useNavigate(); // ← nuevo
+  const admin = isAdmin();
 
   const [instances, setInstances] = useState<McInstance[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [actionLoading, setActionLoading] = useState<
     Record<number, string | null>
   >({});
@@ -662,12 +673,20 @@ export default function MinecraftPage() {
               Gestiona tus servidores de Minecraft
             </p>
           </div>
-          <button
-            className="mc-btn mc-btn--primary"
-            onClick={() => setShowCreate(true)}
-          >
-            + Nueva instancia
-          </button>
+          {admin && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              className="mc-btn mc-btn--ghost"
+              onClick={() => setShowImport(true)}
+            >
+              Importar modpack
+            </button>
+            <button
+              className="mc-btn mc-btn--primary"
+              onClick={() => setShowCreate(true)}
+            >
+              + Nueva instancia
+            </button>
+          </div>}
         </div>
 
         <div className="page-help">
@@ -718,14 +737,23 @@ export default function MinecraftPage() {
                 <line x1="12" y1="22" x2="12" y2="12" />
               </svg>
             </div>
-            <h3>No hay servidores todavía</h3>
-            <p>Crea tu primera instancia de Minecraft para empezar.</p>
-            <button
-              className="mc-btn mc-btn--primary"
-              onClick={() => setShowCreate(true)}
-            >
-              + Crear primer servidor
-            </button>
+            {admin ? (
+              <>
+                <h3>No hay servidores todavía</h3>
+                <p>Crea tu primera instancia de Minecraft para empezar.</p>
+                <button
+                  className="mc-btn mc-btn--primary"
+                  onClick={() => setShowCreate(true)}
+                >
+                  + Crear primer servidor
+                </button>
+              </>
+            ) : (
+              <>
+                <h3>Todavía no tienes servidores</h3>
+                <p>Pídele al admin que te dé acceso a un servidor de Minecraft.</p>
+              </>
+            )}
           </div>
         )}
 
@@ -768,6 +796,17 @@ export default function MinecraftPage() {
             setInstances((prev) => [...prev, inst]);
             setSelectedId(inst.id);
             notify(`Servidor "${inst.name}" creado`);
+          }}
+        />
+      )}
+
+      {showImport && (
+        <ImportModpackModal<McInstance>
+          onClose={() => setShowImport(false)}
+          onImported={(inst) => {
+            setInstances((prev) => [...prev, inst]);
+            setSelectedId(inst.id);
+            notify(`Modpack "${inst.name}" importado`);
           }}
         />
       )}

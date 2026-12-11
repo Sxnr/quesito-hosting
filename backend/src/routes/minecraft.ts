@@ -9,15 +9,12 @@ import axios from "axios";
 import { pipeline } from "stream/promises";
 import AdmZip from "adm-zip";
 import { MC_CONFIG } from "../config/minecraft";
+import { safeResolve } from "../utils/safePath";
+import { atLeast } from "../services/permissions";
 
-function safeResolve(baseDir: string, subPath = "") {
-  const resolved = path.resolve(baseDir, subPath);
-  const normalizedBase = path.resolve(baseDir);
-  if (!resolved.startsWith(normalizedBase)) {
-    throw new Error("Path no permitido");
-  }
-  return resolved;
-}
+
+// Propiedades que abren puertos o accesos remotos: solo un admin las toca
+const ADMIN_ONLY_PROPS = /^(server-port|server-ip|query\.port|enable-query|enable-rcon|rcon\.|management-server|enable-jmx-monitoring)/;
 
 function isTextFile(filePath: string) {
   return /\.(txt|properties|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|mcmeta)$/i.test(filePath);
@@ -29,9 +26,83 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     {
       preHandler: [fastify.authenticate],
     },
-    async () => {
-      const instances = await fastify.minecraft.listInstances();
+    async (request) => {
+      const all = await fastify.minecraft.listInstances();
+      const instances = await fastify.perms.filterList(request.user, "minecraft", all);
       return { instances };
+    },
+  );
+
+  // ── Importar modpacks / servidores ya armados ─────────────
+
+  // Java instalados en el host
+  fastify.get(
+    "/api/minecraft/java",
+    { preHandler: [fastify.authenticate] },
+    async () => ({ runtimes: fastify.minecraft.listJava(), default: MC_CONFIG.javaExecutable }),
+  );
+
+  // Carpetas del host que se pueden importar (MC_IMPORT_DIRS)
+  fastify.get(
+    "/api/minecraft/import/folders",
+    { preHandler: [fastify.requireAdmin] },
+    async () => ({ roots: MC_CONFIG.importDirs, folders: fastify.minecraft.listImportable() }),
+  );
+
+  fastify.post<{ Body: { name: string; path: string; ramMb?: number; copy?: boolean } }>(
+    "/api/minecraft/import/folder",
+    { preHandler: [fastify.requireAdmin] },
+    async (request, reply) => {
+      const user = request.user as { id: number };
+      const { name, path: srcPath, ramMb, copy } = request.body ?? ({} as any);
+      if (!name?.trim() || !srcPath) {
+        return reply.status(400).send({ error: "missing_fields", message: "name y path son requeridos" });
+      }
+      try {
+        const instance = await fastify.minecraft.importFolder({
+          name: name.trim(),
+          srcPath,
+          ramMb: parseInt(String(ramMb)) || undefined,
+          createdBy: user.id || undefined,
+          copy: !!copy,
+        });
+        return { success: true, instance };
+      } catch (err: any) {
+        fastify.log.error(err);
+        return reply.status(err.statusCode || 500).send({ error: "import_error", message: err.message });
+      }
+    },
+  );
+
+  // Subir un .zip con el servidor (campos name y ramMb ANTES del archivo)
+  fastify.post(
+    "/api/minecraft/import/zip",
+    { preHandler: [fastify.requireAdmin] },
+    async (request, reply) => {
+      const user = request.user as { id: number };
+      const data = await request.file();
+      if (!data) return reply.status(400).send({ error: "missing_file" });
+      const fields = data.fields as any;
+      const name = String(fields?.name?.value || data.filename.replace(/\.zip$/i, "")).trim();
+      const ramMb = parseInt(String(fields?.ramMb?.value)) || undefined;
+
+      fs.mkdirSync(MC_CONFIG.serversDir, { recursive: true });
+      const tempZip = path.join(MC_CONFIG.serversDir, `_import_${Date.now()}.zip`);
+      try {
+        await pipeline(data.file, fs.createWriteStream(tempZip));
+        if (data.file.truncated) {
+          return reply.status(413).send({ error: "too_large", message: "El archivo supera el límite de subida" });
+        }
+        const instance = await fastify.minecraft.importZip({
+          name, zipPath: tempZip, ramMb, createdBy: user.id || undefined,
+        });
+        return { success: true, instance };
+      } catch (err: any) {
+        fastify.log.error(err);
+        return reply.status(500).send({ error: "import_error", message: err.message });
+      } finally {
+        fs.rmSync(tempZip, { force: true });
+      }
     },
   );
 
@@ -48,15 +119,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   }>(
     "/api/minecraft",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireAdmin],
     },
     async (request, reply) => {
-      const user = request.user as { id: number; role: string };
-
-      if (user.role !== "admin") {
-        return reply.status(403).send({ error: "forbidden" });
-      }
-
+      const user = request.user as { id: number };
       const { name, description, software, version, edition } = request.body;
       const port = request.body.port
         ? parseInt(String(request.body.port)) || undefined
@@ -98,7 +164,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   fastify.get<{ Params: { id: string } }>(
     "/api/minecraft/:id",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "view")],
     },
     async (request, reply) => {
       const id = parseInt(request.params.id);
@@ -118,26 +184,25 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         players = mem.players;
       } catch {}
 
-      return { ...row, status, playerCount, players };
+      const access = (request as typeof request & { access?: string }).access;
+      return { ...row, status, playerCount, players, access };
     },
   );
 
   fastify.delete<{ Params: { id: string } }>(
     "/api/minecraft/:id",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireAdmin],
     },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") {
-        return reply.status(403).send({ error: "forbidden" });
-      }
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
 
       try {
         await fastify.minecraft.deleteInstance(id);
+        fastify.mcBackups.removeAllFiles(id); // las filas se borran en cascada
+        await fastify.perms.removeServer("minecraft", id);
         return { success: true };
       } catch (err: any) {
         return reply
@@ -150,7 +215,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { id: string } }>(
     "/api/minecraft/:id/start",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "operate")],
     },
     async (request, reply) => {
       const id = parseInt(request.params.id);
@@ -170,7 +235,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { id: string } }>(
     "/api/minecraft/:id/stop",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "operate")],
     },
     async (request, reply) => {
       const id = parseInt(request.params.id);
@@ -190,7 +255,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { id: string } }>(
     "/api/minecraft/:id/restart",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "operate")],
     },
     async (request, reply) => {
       const id = parseInt(request.params.id);
@@ -209,10 +274,28 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
 
   // ── Red y Dominio ──────────────────────────────────────
 
+  // Estado global de red: modo, IP pública detectada y DDNS
+  fastify.get(
+    "/api/minecraft/ddns",
+    { preHandler: [fastify.authenticate] },
+    async () => ({
+      ...fastify.ddns.getStatus(),
+      domain: MC_CONFIG.domain,
+      portRange: [MC_CONFIG.basePort, MC_CONFIG.basePort + MC_CONFIG.portScanLimit - 1],
+    }),
+  );
+
+  // Fuerza una revisión inmediata de la IP pública
+  fastify.post(
+    "/api/minecraft/ddns/check",
+    { preHandler: [fastify.requireAdmin] },
+    async () => fastify.ddns.check(),
+  );
+
   // Estado actual de red/dominio de la instancia (para el tab del frontend)
   fastify.get<{ Params: { id: string } }>(
     "/api/minecraft/:id/network",
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.requireServer("minecraft", "view")] },
     async (request, reply) => {
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -229,12 +312,8 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     Body: { subdomain?: string };
   }>(
     "/api/minecraft/:id/network",
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.requireAdmin] },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") {
-        return reply.status(403).send({ error: "forbidden" });
-      }
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -276,7 +355,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   }>(
     "/api/minecraft/:id/command",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "operate")],
     },
     async (request, reply) => {
       const id = parseInt(request.params.id);
@@ -309,7 +388,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   fastify.get<{ Params: { id: string } }>(
     "/api/minecraft/:id/console",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "view")],
     },
     async (request, reply) => {
       const id = parseInt(request.params.id);
@@ -330,22 +409,31 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       properties: Record<string, unknown>;
       ramMb?: number;
       javaFlags?: string;
+      javaPath?: string | null;
+      publicListed?: boolean;
+      autoRestart?: boolean;
     };
   }>(
     "/api/minecraft/:id/config",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "manage")],
     },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") {
-        return reply.status(403).send({ error: "forbidden" });
-      }
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
 
-      const { properties, ramMb, javaFlags } = request.body;
+      const isAdmin = request.user.role === "admin";
+      // RAM, Java y puertos afectan a todo el host: solo un admin los cambia
+      const { properties, publicListed, autoRestart } = request.body;
+      const ramMb = isAdmin ? request.body.ramMb : undefined;
+      const javaFlags = isAdmin ? request.body.javaFlags : undefined;
+      const javaPath = isAdmin ? request.body.javaPath : undefined;
+      // Solo se acepta un Java detectado en el host ("" = automático)
+      if (javaPath !== undefined && javaPath !== null && javaPath !== "") {
+        const known = fastify.minecraft.listJava().some((j) => j.path === javaPath);
+        if (!known) return reply.status(400).send({ error: "invalid_java", message: "Java no reconocido" });
+      }
       const row = await fastify.minecraft.getInstance(id);
       if (!row) return reply.status(404).send({ error: "not_found" });
 
@@ -367,7 +455,9 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       }
 
       const coerced = Object.fromEntries(
-        Object.entries(properties ?? {}).map(([k, v]) => [k, v == null ? "" : String(v)]),
+        Object.entries(properties ?? {})
+          .filter(([k]) => isAdmin || !ADMIN_ONLY_PROPS.test(k))
+          .map(([k, v]) => [k, v == null ? "" : String(v).replace(/[\r\n]/g, " ")]),
       );
       const merged = { ...existing, ...coerced };
 
@@ -375,9 +465,14 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         `UPDATE minecraft_instances
          SET properties = $1,
              ram_mb = COALESCE($2, ram_mb),
-             java_flags = COALESCE($3, java_flags)
+             java_flags = COALESCE($3, java_flags),
+             java_path = CASE WHEN $5::boolean THEN NULLIF($6, '') ELSE java_path END,
+             public_listed = COALESCE($7, public_listed),
+             auto_restart = COALESCE($8, auto_restart)
          WHERE id = $4`,
-        [JSON.stringify(merged), ramMb || null, javaFlags ?? null, id],
+        [JSON.stringify(merged), ramMb || null, javaFlags ?? null, id,
+         javaPath !== undefined, javaPath ?? "", typeof publicListed === "boolean" ? publicListed : null,
+         typeof autoRestart === "boolean" ? autoRestart : null],
       );
 
       const instanceDir = path.join(MC_CONFIG.serversDir, row.folder_name);
@@ -405,7 +500,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   }>(
     "/api/minecraft/:id/files",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "files")],
     },
     async (request, reply) => {
       const id = parseInt(request.params.id);
@@ -453,7 +548,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     Querystring: { path: string };
   }>(
     "/api/minecraft/:id/file",
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.requireServer("minecraft", "files")] },
     async (request, reply) => {
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -492,10 +587,8 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     Body: { path: string; content: string };
   }>(
     "/api/minecraft/:id/file",
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.requireServer("minecraft", "files")] },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") return reply.status(403).send({ error: "forbidden" });
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -521,10 +614,8 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     Querystring: { path: string };
   }>(
     "/api/minecraft/:id/file",
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.requireServer("minecraft", "files")] },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") return reply.status(403).send({ error: "forbidden" });
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -549,10 +640,8 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
 
   fastify.post<{ Params: { id: string } }>(
     "/api/minecraft/:id/upload",
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.requireServer("minecraft", "files")] },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") return reply.status(403).send({ error: "forbidden" });
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -576,10 +665,8 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
 
   fastify.post<{ Params: { id: string } }>(
     "/api/minecraft/:id/upload-world",
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.requireServer("minecraft", "manage")] },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") return reply.status(403).send({ error: "forbidden" });
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -685,13 +772,9 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   }>(
     "/api/minecraft/:id/download-jar",
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.requireServer("minecraft", "manage")],
     },
     async (request, reply) => {
-      const user = request.user as { role: string };
-      if (user.role !== "admin") {
-        return reply.status(403).send({ error: "forbidden" });
-      }
 
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
@@ -789,111 +872,112 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         return;
       }
 
-      try {
-        fastify.jwt.verify(token);
-      } catch {
-        ws.send(JSON.stringify({ type: "error", message: "Token inválido" }));
-        ws.close();
-        return;
-      }
-
       const id = parseInt(request.params.id);
-      if (isNaN(id)) {
-        ws.send(JSON.stringify({ type: "error", message: "ID inválido" }));
-        ws.close();
-        return;
-      }
+      void (async () => {
+        const user = await fastify.userFromToken(token);
+        const access = user && !isNaN(id) ? await fastify.perms.access(user, "minecraft", id) : null;
+        if (!access) {
+          ws.send(JSON.stringify({ type: "error", message: "No autorizado" }));
+          ws.close();
+          return;
+        }
+        attach(atLeast(access, "operate"));
+      })();
 
-      let instance: ReturnType<typeof fastify.minecraft.getInstance_mem> | null = null;
+      // Conecta la consola una vez verificado el acceso
+      function attach(canCommand: boolean) {
+        let instance: ReturnType<typeof fastify.minecraft.getInstance_mem> | null = null;
 
-      try {
-        instance = fastify.minecraft.getInstance_mem(id);
-      } catch {
-        ws.send(JSON.stringify({ type: "error", message: "Instancia no encontrada" }));
-        ws.close();
-        return;
-      }
+        try {
+          instance = fastify.minecraft.getInstance_mem(id);
+        } catch {
+          ws.send(JSON.stringify({ type: "error", message: "Instancia no encontrada" }));
+          ws.close();
+          return;
+        }
 
-      if (instance.consoleLog.length > 0) {
-        ws.send(JSON.stringify({ type: "history", lines: instance.consoleLog }));
-      }
+        if (instance.consoleLog.length > 0) {
+          ws.send(JSON.stringify({ type: "history", lines: instance.consoleLog }));
+        }
 
-      ws.send(
-        JSON.stringify({
-          type: "status",
-          status: instance.status,
-          playerCount: instance.playerCount,
-          players: instance.players,
-        }),
-      );
-
-      const onConsole = (msg: unknown) => {
-        if (ws.readyState !== ws.OPEN) return;
-        ws.send(JSON.stringify({ type: "console", line: msg }));
-      };
-
-      const onStatus = (status: string) => {
-        if (ws.readyState !== ws.OPEN) return;
         ws.send(
           JSON.stringify({
             type: "status",
-            status,
-            playerCount: instance!.playerCount,
-            players: instance!.players,
+            status: instance.status,
+            playerCount: instance.playerCount,
+            players: instance.players,
           }),
         );
-      };
 
-      const onPlayerJoin = (name: string) => {
-        if (ws.readyState !== ws.OPEN) return;
-        ws.send(
-          JSON.stringify({
-            type: "playerJoin",
-            player: name,
-            playerCount: instance!.playerCount,
-            players: instance!.players,
-          }),
-        );
-      };
+        const onConsole = (msg: unknown) => {
+          if (ws.readyState !== ws.OPEN) return;
+          ws.send(JSON.stringify({ type: "console", line: msg }));
+        };
 
-      const onPlayerLeave = (name: string) => {
-        if (ws.readyState !== ws.OPEN) return;
-        ws.send(
-          JSON.stringify({
-            type: "playerLeave",
-            player: name,
-            playerCount: instance!.playerCount,
-            players: instance!.players,
-          }),
-        );
-      };
+        const onStatus = (status: string) => {
+          if (ws.readyState !== ws.OPEN) return;
+          ws.send(
+            JSON.stringify({
+              type: "status",
+              status,
+              playerCount: instance!.playerCount,
+              players: instance!.players,
+            }),
+          );
+        };
 
-      instance.on("console", onConsole);
-      instance.on("status", onStatus);
-      instance.on("playerJoin", onPlayerJoin);
-      instance.on("playerLeave", onPlayerLeave);
+        const onPlayerJoin = (name: string) => {
+          if (ws.readyState !== ws.OPEN) return;
+          ws.send(
+            JSON.stringify({
+              type: "playerJoin",
+              player: name,
+              playerCount: instance!.playerCount,
+              players: instance!.players,
+            }),
+          );
+        };
 
-      socket.on("message", (raw: Buffer) => {
-        try {
-          const msg = JSON.parse(raw.toString());
-          if (msg.type === "command" && msg.command?.trim()) {
-            if (instance!.isRunning) instance!.sendCommand(msg.command.trim());
-          }
-          if (msg.type === "ping") {
-            ws.send(JSON.stringify({ type: "pong" }));
-          }
-        } catch {}
-      });
+        const onPlayerLeave = (name: string) => {
+          if (ws.readyState !== ws.OPEN) return;
+          ws.send(
+            JSON.stringify({
+              type: "playerLeave",
+              player: name,
+              playerCount: instance!.playerCount,
+              players: instance!.players,
+            }),
+          );
+        };
 
-      const cleanup = () => {
-        instance!.off("console", onConsole);
-        instance!.off("status", onStatus);
-        instance!.off("playerJoin", onPlayerJoin);
-        instance!.off("playerLeave", onPlayerLeave);
-      };
+        instance.on("console", onConsole);
+        instance.on("status", onStatus);
+        instance.on("playerJoin", onPlayerJoin);
+        instance.on("playerLeave", onPlayerLeave);
 
-      socket.on("close", cleanup);
-      socket.on("error", cleanup);
+        ws.on("message", (raw: Buffer) => {
+          try {
+            const msg = JSON.parse(raw.toString());
+            // Solo quien puede operar el servidor manda comandos
+            if (msg.type === "command" && canCommand && msg.command?.trim()) {
+              if (instance!.isRunning) instance!.sendCommand(msg.command.trim());
+            }
+            if (msg.type === "ping") {
+              ws.send(JSON.stringify({ type: "pong" }));
+            }
+          } catch {}
+        });
+
+        const cleanup = () => {
+          instance!.off("console", onConsole);
+          instance!.off("status", onStatus);
+          instance!.off("playerJoin", onPlayerJoin);
+          instance!.off("playerLeave", onPlayerLeave);
+        };
+
+        ws.on("close", cleanup);
+        ws.on("error", cleanup);
+      }
     },
   );
 }

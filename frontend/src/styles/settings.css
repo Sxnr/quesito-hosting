@@ -182,3 +182,41 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
 }
+/* ── Permisos de usuarios ───────────────────────────── */
+.user-row-actions { flex-wrap: wrap; justify-content: flex-end; }
+.user-perm-count { font-size: 12px; color: var(--color-text-muted); }
+.settings-hint { margin-top: var(--space-3); font-size: 12.5px; color: var(--color-text-muted); }
+
+.ua-modal { max-width: 620px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; overflow: hidden; }
+.ua-body { overflow-y: auto; padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+.ua-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.ua-muted { font-size: 12.5px; color: var(--color-text-muted); font-weight: 400; }
+.ua-note { font-size: 13px; color: var(--color-text-muted); }
+.ua-warn {
+  font-size: 12.5px; line-height: 1.5;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+}
+.ua-legend { font-size: 12.5px; color: var(--color-text-muted); }
+.ua-legend summary { cursor: pointer; color: var(--color-text); font-weight: 500; }
+.ua-legend ul { margin: var(--space-2) 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.ua-group-title { font-size: 13px; font-weight: 600; margin: var(--space-2) 0 var(--space-1); }
+.ua-server {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: 6px var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  margin-bottom: 6px;
+}
+.ua-server--on { border-color: var(--color-primary); background: var(--color-primary-highlight); }
+.ua-server-name { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ua-select { width: 150px; flex-shrink: 0; padding-top: 6px; padding-bottom: 6px; }
+.ua-modal .mc-modal-footer { justify-content: space-between; align-items: center; padding: var(--space-4) var(--space-6); border-top: 1px solid var(--color-border); }
+
+@media (max-width: 600px) {
+  .ua-row { grid-template-columns: 1fr; }
+  .ua-select { width: 120px; }
+  .ua-body, .ua-modal .mc-modal-footer { padding-left: var(--space-4); padding-right: var(--space-4); }
+}

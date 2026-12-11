@@ -11,6 +11,8 @@ export interface UserProfile {
   username:   string
   role:       'admin' | 'viewer'
   created_at: string
+  last_login?: string | null
+  permission_count?: number
 }
 
 export function useSettings() {

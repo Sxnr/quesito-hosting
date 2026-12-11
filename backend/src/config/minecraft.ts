@@ -17,6 +17,20 @@ export const MC_CONFIG = {
     || process.env.MINECRAFT_JARS_DIR
     || path.join(process.cwd(), '../../minecraft-jars'),
 
+  // Backups (.tar.gz): por defecto junto a la carpeta de servidores
+  backupsDir: process.env.MC_BACKUPS_DIR
+    || path.join(path.dirname(process.env.MC_SERVERS_DIR
+      || process.env.MINECRAFT_DIR
+      || path.join(process.cwd(), '../../minecraft-servers')), 'minecraft-backups'),
+
+  // Zona horaria de las tareas programadas
+  timezone: process.env.MC_TIMEZONE || process.env.TZ || 'America/Santiago',
+
+  // Carpetas del host desde donde se pueden importar modpacks/servidores
+  // ya armados (separadas por coma). Cada subcarpeta es un servidor.
+  importDirs: (process.env.MC_IMPORT_DIRS || '/mc')
+    .split(',').map((d) => d.trim()).filter(Boolean),
+
   // Java
   javaExecutable: process.env.JAVA_EXECUTABLE || 'java',
 
@@ -29,12 +43,29 @@ export const MC_CONFIG = {
 
   // Nube de resolución: hasta dónde escanear desde basePort buscando un
   // puerto libre (evita bucles infinitos).
-  portScanLimit: parseInt(process.env.MC_PORT_SCAN_LIMIT || '100'),
+  // Por defecto 36 puertos (25565–25600): debe coincidir con el rango
+  // abierto (port forwarding) en el router.
+  portScanLimit: parseInt(process.env.MC_PORT_SCAN_LIMIT || '36'),
 
-  // IP pública de respaldo. Si no se usa túnel (PUBLIC_IP vacía) el SRV
-  // apunta a esta IP; si no está definida y no hay túnel, solo se crea el
-  // CNAME y se advierte.
+  // ── Modo de publicación de Minecraft ──────────────────────
+  //  - "public_ip" (recomendado): registro A <sub> -> IP pública del host
+  //    (sin proxy) + SRV. Requiere IP pública y port forwarding.
+  //  - "tunnel": CNAME al túnel cloudflared. OJO: Cloudflare solo proxya
+  //    HTTP/HTTPS gratis; el cliente de Minecraft NO puede conectar así
+  //    salvo con Cloudflare Spectrum (de pago). Se conserva por compatibilidad.
+  networkMode: (process.env.MC_NETWORK_MODE === 'tunnel' ? 'tunnel' : 'public_ip') as
+    'public_ip' | 'tunnel',
+
+  // IP pública fija. Si está vacía, se detecta sola (y el DDNS la
+  // mantiene actualizada si cambia, como pasa con IP dinámica).
   publicIp: process.env.PUBLIC_IP || '',
+
+  // DDNS: cada cuántos minutos revisar si cambió la IP pública (0 = off)
+  ddnsIntervalMin: parseInt(process.env.MC_DDNS_INTERVAL_MIN || '5'),
+
+  // Registro base opcional que también sigue a la IP pública
+  // (ej. "mc" -> mc.quesitohosting.shop). Vacío = no se crea.
+  baseRecord: process.env.MC_BASE_RECORD || '',
 
   // ── Cloudflare (DNS + Tunnel) ─────────────────────────────
   // Token de la API con permisos de edición DNS y Zero Trust.

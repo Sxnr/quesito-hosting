@@ -5,6 +5,7 @@
 import DashboardLayout   from '../layouts/DashboardLayout'
 import MetricCard        from '../components/MetricCard'
 import MetricChart       from '../components/MetricChart'
+import { fmtRate }       from '../utils/format'
 import ServerInfoStrip   from '../components/ServerInfoStrip'
 import { useMetrics }    from '../hooks/useMetrics'
 import '../styles/dashboard.css'
@@ -166,9 +167,10 @@ export default function DashboardPage() {
 
               <MetricCard
                 title="Red"
-                value={`↓ ${metrics.network.rx.toFixed(1)} MB/s`}
-                percent={Math.min(Math.round((metrics.network.rx / 100) * 100), 100)}
-                subtitle={`↑ ${metrics.network.tx.toFixed(1)} MB/s enviados`}
+                value={`↓ ${fmtRate(metrics.network.rx)}`}
+                // % de una conexión de 100 Mbit/s (12,5 MB/s)
+                percent={Math.min(Math.round((Math.max(metrics.network.rx, metrics.network.tx) / 12.5) * 100), 100)}
+                subtitle={`↑ ${fmtRate(metrics.network.tx)} enviados`}
                 colorClass="cpu"
                 icon={
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -217,11 +219,11 @@ export default function DashboardPage() {
               <MetricChart
                 title="Red — Entrada"
                 data={history}
-                dataKey="rxMbps"
+                dataKey="rxKbps"
                 color={CHART_COLORS.net}
-                unit=" MB/s"
-                maxValue={100}
-                subtitle={`Salida actual: ${metrics.network.tx.toFixed(1)} MB/s`}
+                unit=" KB/s"
+                maxValue="auto"
+                subtitle={`Salida actual: ${fmtRate(metrics.network.tx)}`}
               />
 
             </div>

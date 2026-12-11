@@ -12,7 +12,7 @@ import { getPowerStatus, powerOn, powerOff } from '../services/power'
 export default async function powerRoutes(fastify: FastifyInstance) {
   // ── Estado ──────────────────────────────────────────────
   fastify.get('/api/power', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     const user = request.user as { role: string; username: string }
     if (user.role !== 'admin') {
@@ -23,7 +23,7 @@ export default async function powerRoutes(fastify: FastifyInstance) {
 
   // ── Encender ────────────────────────────────────────────
   fastify.post('/api/power/on', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     const user = request.user as { role: string; username: string }
     if (user.role !== 'admin') {
@@ -40,7 +40,7 @@ export default async function powerRoutes(fastify: FastifyInstance) {
 
   // ── Apagar ──────────────────────────────────────────────
   fastify.post('/api/power/off', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     const user = request.user as { role: string; username: string }
     if (user.role !== 'admin') {

@@ -4,7 +4,8 @@
 
 import { useState, type FormEvent } from 'react'
 import DashboardLayout from '../layouts/DashboardLayout'
-import { useSettings }  from '../hooks/useSettings'
+import { useSettings, type UserProfile }  from '../hooks/useSettings'
+import UserAccessModal from '../components/settings/UserAccessModal'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
 import '../styles/settings.css'
@@ -105,12 +106,15 @@ function UsersSection({
   currentUserId,
   onCreate,
   onDelete,
+  onChanged,
 }: {
   users:         ReturnType<typeof useSettings>['users']
   currentUserId: number
-  onCreate:      (u: string, p: string, r: 'admin' | 'viewer') => Promise<void>
+  onCreate:      (u: string, p: string, r: 'admin' | 'viewer') => Promise<{ user?: UserProfile }>
   onDelete:      (id: number) => Promise<void>
+  onChanged:     () => void
 }) {
+  const [editing, setEditing] = useState<UserProfile | null>(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [role,     setRole]     = useState<'admin' | 'viewer'>('viewer')
@@ -121,9 +125,11 @@ function UsersSection({
     e.preventDefault()
     setCreating(true)
     try {
-      await onCreate(username, password, role)
+      const res = await onCreate(username, password, role)
       toast.success(`Usuario '${username}' creado correctamente`)
       setUsername(''); setPassword('')
+      // A un amigo recién creado se le asignan sus servidores altiro
+      if (res?.user && res.user.role === 'viewer') setEditing(res.user)
     } catch (err) {
       toast.error(getApiError(err, 'Error al crear el usuario'))
     } finally {
@@ -175,8 +181,16 @@ function UsersSection({
             </div>
             <div className="user-row-actions">
               <span className={`badge ${u.role === 'admin' ? 'badge-online' : 'badge-info'}`}>
-                {u.role}
+                {u.role === 'admin' ? 'admin' : 'amigo'}
               </span>
+              {u.role === 'viewer' && (
+                <span className="user-perm-count">
+                  {u.permission_count ?? 0} servidor{u.permission_count === 1 ? '' : 'es'}
+                </span>
+              )}
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(u)}>
+                {u.role === 'viewer' ? 'Permisos' : 'Editar'}
+              </button>
               {/* Solo puede eliminar otros usuarios, no a sí mismo */}
               {u.id !== currentUserId && (
                 <button
@@ -212,7 +226,7 @@ function UsersSection({
           <input
             type="text"
             className="input"
-            placeholder="ej: viewer1"
+            placeholder="ej: juanito"
             value={username}
             onChange={e => setUsername(e.target.value)}
             required
@@ -239,8 +253,8 @@ function UsersSection({
             value={role}
             onChange={e => setRole(e.target.value as 'admin' | 'viewer')}
           >
-            <option value="viewer">viewer</option>
-            <option value="admin">admin</option>
+            <option value="viewer">Amigo</option>
+            <option value="admin">Admin</option>
           </select>
         </div>
 
@@ -258,13 +272,25 @@ function UsersSection({
           </button>
         </div>
       </form>
+      <p className="settings-hint">
+        Un <strong>amigo</strong> solo ve los servidores que le asignes en <strong>Permisos</strong>, con el nivel que elijas.
+      </p>
+
+      {editing && (
+        <UserAccessModal
+          user={editing}
+          isSelf={editing.id === currentUserId}
+          onClose={() => setEditing(null)}
+          onChanged={onChanged}
+        />
+      )}
     </div>
   )
 }
 
 // ── Página principal ─────────────────────────────────────
 export default function SettingsPage() {
-  const { profile, users, loading, changePassword, createUser, deleteUser } = useSettings()
+  const { profile, users, loading, changePassword, createUser, deleteUser, refetchUsers } = useSettings()
 
   return (
     <DashboardLayout>
@@ -284,7 +310,7 @@ export default function SettingsPage() {
               <div>
                 <span className="user-name">{profile.username}</span>
                 <span className={`badge ${profile.role === 'admin' ? 'badge-online' : 'badge-info'}`}>
-                  {profile.role}
+                  {profile.role === 'admin' ? 'admin' : 'amigo'}
                 </span>
               </div>
             </div>
@@ -312,6 +338,7 @@ export default function SettingsPage() {
                 currentUserId={profile.id}
                 onCreate={createUser}
                 onDelete={deleteUser}
+                onChanged={refetchUsers}
               />
             )}
           </div>

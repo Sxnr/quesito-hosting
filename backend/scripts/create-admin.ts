@@ -1,16 +1,24 @@
 // =========================================================
-// SCRIPT — Crea el usuario admin inicial
-// Ejecutar UNA sola vez: npx tsx scripts/create-admin.ts
+// SCRIPT — Crea (o resetea) un usuario admin
+//   npm run create-admin                 → usuario "admin", contraseña aleatoria
+//   npm run create-admin -- pancho       → usuario "pancho", contraseña aleatoria
+//   ADMIN_PASSWORD='...' npm run create-admin -- pancho   → contraseña propia
+// La contraseña se muestra UNA vez en pantalla: guárdala.
 // =========================================================
 
 import 'dotenv/config'
+import crypto from 'crypto'
 import bcrypt from 'bcrypt'
 import { Pool } from 'pg'
 import { getPoolConfig } from '../src/plugins/db'
 
-// Cambia estos valores antes de ejecutar
-const ADMIN_USERNAME = 'admin'
-const ADMIN_PASSWORD = 'admin123'  // ← Cámbialo por uno seguro
+const ADMIN_USERNAME = process.argv[2] || 'admin'
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || crypto.randomBytes(12).toString('base64url')
+
+if (ADMIN_PASSWORD.length < 10) {
+  console.error('❌ La contraseña debe tener al menos 10 caracteres')
+  process.exit(1)
+}
 
 async function createAdmin() {
   const pool = new Pool(getPoolConfig())
@@ -38,6 +46,7 @@ async function createAdmin() {
 
   } catch (err) {
     console.error('❌ Error creando admin:', err)
+    process.exitCode = 1
   } finally {
     await pool.end()
   }

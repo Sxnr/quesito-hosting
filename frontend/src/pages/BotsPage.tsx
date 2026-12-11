@@ -11,6 +11,7 @@ import { getApiError } from '../services/api'
 import Skeleton from '../components/Skeleton'
 import EmptyState from '../components/EmptyState'
 import '../styles/bots.css'
+import { can, isAdmin } from '../utils/access'
 
 type StatusKey = 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
 
@@ -61,12 +62,14 @@ function BotCard({ bot, onOpen, onAction }: {
       </div>
 
       <div className="bot-card-actions">
-        {status === 'online' || status === 'starting' ? (
+        {!can(bot.access, 'operate') ? null : status === 'online' || status === 'starting' ? (
           <button className="btn btn-ghost" onClick={() => onAction('stop')}>Detener</button>
         ) : (
           <button className="btn btn-primary" onClick={() => onAction('start')}>Iniciar</button>
         )}
-        <button className="btn btn-ghost" onClick={() => onAction('restart')}>Reiniciar</button>
+        {can(bot.access, 'operate') && (
+          <button className="btn btn-ghost" onClick={() => onAction('restart')}>Reiniciar</button>
+        )}
         <button className="btn btn-ghost" onClick={onOpen}>Abrir</button>
       </div>
     </div>
@@ -141,9 +144,11 @@ export default function BotsPage() {
             <h1 className="page-title">Bots</h1>
             <p className="page-subtitle">Hosting de bots 24/7 (Discord, automatizaciones y más)</p>
           </div>
-          <button className="btn btn-primary" onClick={() => setShowForm(v => !v)}>
-            {showForm ? 'Cancelar' : '+ Nuevo Bot'}
-          </button>
+          {isAdmin() && (
+            <button className="btn btn-primary" onClick={() => setShowForm(v => !v)}>
+              {showForm ? 'Cancelar' : '+ Nuevo Bot'}
+            </button>
+          )}
         </div>
 
         <div className="page-help">

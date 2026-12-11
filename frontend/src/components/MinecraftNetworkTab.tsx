@@ -1,7 +1,7 @@
 // =========================================================
 // MINECRAFT NETWORK TAB — Red y Dominio
 // Publica un subdominio amigable (<sub>.quesitohosting.shop)
-// con registro SRV (_minecraft._tcp) + CNAME al túnel Cloudflare.
+// con registro SRV (_minecraft._tcp) + registro A a la IP pública del host.
 // Permite a los jugadores conectar sin escribir el puerto.
 // =========================================================
 
@@ -138,7 +138,7 @@ export default function MinecraftNetworkTab({
           <p className="mcn-subtitle">
             Los jugadores conectan con un dominio sin escribir el puerto.
             El registro <span className="mcn-mono">SRV _minecraft</span> redirige
-            automáticamente al puerto real a través del túnel Cloudflare.
+            automáticamente al puerto real del servidor.
           </p>
         </div>
       </div>
@@ -244,7 +244,7 @@ export default function MinecraftNetworkTab({
         </div>
         <p className="mcn-form-hint">
           Se creará automáticamente el registro <span className="mcn-mono">SRV _minecraft._tcp</span>{' '}
-          y el <span className="mcn-mono">CNAME</span> hacia el túnel Cloudflare.
+          y el registro <span className="mcn-mono">A</span> hacia la IP pública del servidor.
         </p>
       </form>
     </motion.div>

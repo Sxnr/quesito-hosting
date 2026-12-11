@@ -3,6 +3,7 @@
 // =========================================================
 
 import { api } from './api'
+import type { Access } from '../utils/access'
 
 export interface Bot {
   id: number
@@ -15,6 +16,7 @@ export interface Bot {
   status?: 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
   startedAt?: string | null
   pid?: number | null
+  access?: Access
 }
 
 function buildQuery(params: Record<string, string | number | boolean>) {

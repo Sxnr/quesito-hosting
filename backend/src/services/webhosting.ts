@@ -11,6 +11,7 @@ import path from 'path'
 import fs from 'fs'
 import type { Pool } from 'pg'
 import { WEB_MODULE_CONFIG } from '../config/webhosting'
+import { safeResolve } from '../utils/safePath'
 
 interface SiteRow {
   id: number
@@ -24,11 +25,6 @@ interface SiteRow {
   created_by: number | null
 }
 
-function safeResolve(baseDir: string, subPath = ''): string {
-  const resolved = path.resolve(baseDir, subPath)
-  if (!resolved.startsWith(path.resolve(baseDir))) throw new Error('Path no permitido')
-  return resolved
-}
 
 function isTextFile(p: string): boolean {
   return /\.(txt|html|htm|css|js|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|md|php|env|lock|gitignore)$/i.test(p)

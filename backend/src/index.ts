@@ -8,6 +8,7 @@ import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
 import multipart from "@fastify/multipart";
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyRequest, FastifyReply } from "fastify";
 
 import dbPlugin from "./plugins/db";
@@ -21,10 +22,23 @@ import { MinecraftManager } from "./minecraft/MinecraftManager";
 import { DatabaseManager } from "./services/databases";
 import { WebHostingManager } from "./services/webhosting";
 import { BotManager } from "./bots/BotManager";
+import { DdnsService } from "./services/ddns";
+import { BackupService } from "./minecraft/backups";
+import { ScheduleService } from "./minecraft/scheduler";
+import { TerrariaBackupService } from "./terraria/backups";
+import { MonitorService } from "./services/monitor";
+import { TerrariaManager } from "./terraria/TerrariaManager";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
+import backupRoutes from "./routes/backups";
+import monitorRoutes from "./routes/monitor";
+import terrariaRoutes from "./routes/terraria";
+import publicRoutes from "./routes/public";
+import { ChangelogService } from "./services/changelog";
+import { registerActivityHooks } from "./services/activity";
+import { PermissionService, atLeast, type Access, type DbUser, type Game, type Level } from "./services/permissions";
 
 const fastify = Fastify({
   ignoreTrailingSlash: true,
@@ -42,7 +56,26 @@ declare module "fastify" {
       request: FastifyRequest,
       reply: FastifyReply,
     ) => Promise<void>;
+    requireAdmin: (
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ) => Promise<void>;
+    requireServer: (
+      game: Game,
+      need: Level,
+      resolve?: (request: FastifyRequest) => Promise<number | null>,
+    ) => (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    userFromToken: (token: string | undefined) => Promise<DbUser | null>;
+    perms: PermissionService;
     minecraft: MinecraftManager;
+    ddns: DdnsService;
+    mcBackups: BackupService;
+    mcSchedules: ScheduleService;
+    trBackups: TerrariaBackupService;
+    trSchedules: ScheduleService;
+    monitor: MonitorService;
+    changelog: ChangelogService;
+    terraria: TerrariaManager;
     databases: DatabaseManager;
     web: WebHostingManager;
     bots: BotManager;
@@ -53,13 +86,40 @@ async function bootstrap() {
   await fastify.register(cors, {
     origin:
       process.env.NODE_ENV === "production"
-        ? ["https://quesitohosting.shop"]
+        ? [
+            "https://dashboard.quesitohosting.shop",
+            "https://quesitohosting.shop",
+            ...(process.env.CORS_ORIGIN || "").split(",").map((o) => o.trim()).filter(Boolean),
+          ]
         : true,
     credentials: true,
   });
 
+  // Secreto JWT obligatorio: con un secreto por defecto cualquiera podría
+  // firmar tokens de admin. En producción se exige uno largo.
+  const jwtSecret = process.env.JWT_SECRET || "";
+  if (jwtSecret.length < 32 || jwtSecret.startsWith("cambia_esto")) {
+    if (process.env.NODE_ENV === "production") {
+      fastify.log.fatal(
+        "JWT_SECRET falta o es inseguro (mínimo 32 caracteres). Genera uno con: openssl rand -hex 48",
+      );
+      process.exit(1);
+    }
+    fastify.log.warn("⚠️ JWT_SECRET inseguro: solo se permite en desarrollo");
+  }
+
+  // Límite de peticiones: solo se aplica a las rutas que lo piden
+  // (login), para frenar ataques de fuerza bruta.
+  await fastify.register(rateLimit, {
+    global: false,
+    // Detrás de Cloudflare Tunnel + Nginx todas las peticiones llegan desde
+    // 127.0.0.1: se usa la IP real del visitante que envía Cloudflare.
+    keyGenerator: (req) =>
+      (req.headers["cf-connecting-ip"] as string | undefined) || req.ip,
+  });
+
   await fastify.register(jwt, {
-    secret: process.env.JWT_SECRET || "fallback-secret-cambiar",
+    secret: jwtSecret || "dev-only-secret-no-usar-en-produccion",
     sign: { expiresIn: process.env.JWT_EXPIRES_IN || "8h" },
   });
 
@@ -73,19 +133,77 @@ async function bootstrap() {
 
   await fastify.register(dbPlugin);
 
+  // Permisos por servidor + usuario vigente según la base de datos
+  const perms = new PermissionService(fastify.db);
+  fastify.decorate("perms", perms);
+
+  const unauthorized = (reply: FastifyReply) =>
+    reply.status(401).send({ error: "unauthorized", message: "Token inválido o expirado" });
+
+  // Verifica el JWT y que el usuario siga existiendo; el rol se toma de la
+  // base de datos (así un cambio de rol o un borrado aplica al instante)
+  const loadUser = async (request: FastifyRequest): Promise<DbUser | null> => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return null;
+    }
+    const payload = request.user as unknown as { id?: number; dl?: string };
+    // Los enlaces de descarga firmados no sirven como sesión
+    if (payload.dl || typeof payload.id !== "number") return null;
+    const user = await perms.user(payload.id);
+    if (!user) return null;
+    request.user = { id: user.id, username: user.username, role: user.role };
+    return user;
+  };
+
+  fastify.decorate("authenticate", async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!(await loadUser(request))) return unauthorized(reply);
+  });
+
+  // Igual que authenticate, pero además exige rol admin. Usar en toda
+  // acción que escriba archivos, ejecute procesos o reinicie servicios.
+  fastify.decorate("requireAdmin", async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await loadUser(request);
+    if (!user) return unauthorized(reply);
+    if (user.role !== "admin") {
+      return reply.status(403).send({ error: "forbidden", message: "Solo un administrador puede hacer esto" });
+    }
+  });
+
+  // Exige un nivel mínimo sobre un servidor. Por defecto el id sale de
+  // :id; `resolve` permite sacarlo de otra parte (p. ej. un backup).
   fastify.decorate(
-    "authenticate",
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      try {
-        await request.jwtVerify();
-      } catch {
-        reply.status(401).send({
-          error: "unauthorized",
-          message: "Token inválido o expirado",
-        });
-      }
-    },
+    "requireServer",
+    (game: Game, need: Level, resolve?: (request: FastifyRequest) => Promise<number | null>) =>
+      async (request: FastifyRequest, reply: FastifyReply) => {
+        const user = await loadUser(request);
+        if (!user) return unauthorized(reply);
+        const serverId = resolve
+          ? await resolve(request)
+          : parseInt((request.params as { id?: string }).id ?? "");
+        if (serverId === null || isNaN(serverId)) {
+          return reply.status(404).send({ error: "not_found", message: "No encontrado" });
+        }
+        const access = await perms.access(user, game, serverId);
+        if (!access) return reply.status(404).send({ error: "not_found", message: "No encontrado" });
+        if (!atLeast(access, need)) {
+          return reply.status(403).send({ error: "forbidden", message: "No tienes permiso para hacer esto en este servidor" });
+        }
+        (request as FastifyRequest & { access?: Access }).access = access;
+      },
   );
+
+  // Para WebSockets (el token llega por query string)
+  fastify.decorate("userFromToken", async (token: string | undefined): Promise<DbUser | null> => {
+    try {
+      const p = fastify.jwt.verify<{ id?: number; dl?: string }>(token ?? "");
+      if (p.dl || typeof p.id !== "number") return null;
+      return await perms.user(p.id);
+    } catch {
+      return null;
+    }
+  });
 
   const minecraft = new MinecraftManager(fastify.db);
   try {
@@ -97,6 +215,36 @@ async function bootstrap() {
     fastify.log.error(`⚠️ No se pudo inicializar MinecraftManager: ${(err as Error).message}`);
   }
   fastify.decorate("minecraft", minecraft);
+
+  // DDNS: mantiene los subdominios de Minecraft apuntando a la IP pública
+  const ddns = new DdnsService(fastify.db, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  minecraft.getPublicIp = () => ddns.getStatus().ip || process.env.PUBLIC_IP || null;
+  fastify.decorate("ddns", ddns);
+  ddns.start();
+
+  // Backups y tareas programadas de Minecraft
+  const mcBackups = new BackupService(fastify.db, minecraft);
+  const mcSchedules = new ScheduleService(fastify.db, {
+    table: "minecraft_schedules",
+    label: "Minecraft",
+    inst: (id) => minecraft.getInstance_mem(id),
+    start: (id) => minecraft.startInstance(id),
+    stop: (id) => minecraft.stopInstance(id),
+    restart: (id) => minecraft.restartInstance(id),
+  }, mcBackups, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await mcSchedules.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar las tareas programadas: ${(err as Error).message}`);
+  }
+  fastify.decorate("mcBackups", mcBackups);
+  fastify.decorate("mcSchedules", mcSchedules);
 
   const databases = new DatabaseManager(fastify.db);
   try {
@@ -124,12 +272,65 @@ async function bootstrap() {
   }
   fastify.decorate("bots", bots);
 
+  const terraria = new TerrariaManager(fastify.db);
+  try {
+    await terraria.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudo inicializar TerrariaManager: ${(err as Error).message}`);
+  }
+  fastify.decorate("terraria", terraria);
+
+  // Backups y tareas programadas de Terraria (mismo programador que Minecraft)
+  const trBackups = new TerrariaBackupService(fastify.db, terraria);
+  const trSchedules = new ScheduleService(fastify.db, {
+    table: "terraria_schedules",
+    label: "Terraria",
+    inst: (id) => terraria.mem(id),
+    start: (id) => terraria.start(id),
+    stop: (id) => terraria.stop(id),
+    restart: (id) => terraria.restart(id),
+  }, trBackups, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await trSchedules.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar las tareas de Terraria: ${(err as Error).message}`);
+  }
+  fastify.decorate("trBackups", trBackups);
+  fastify.decorate("trSchedules", trSchedules);
+
+  // Monitoreo: historial de métricas + alertas a Discord
+  const monitor = new MonitorService(fastify.db, minecraft, bots, terraria, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await monitor.start();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudo iniciar el monitor: ${(err as Error).message}`);
+  }
+  fastify.decorate("monitor", monitor);
+
+  // Avisos de cambios a Discord: actualizaciones del panel + actividad
+  const changelog = new ChangelogService(fastify.db, monitor, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  fastify.decorate("changelog", changelog);
+  registerActivityHooks(fastify);
+
   await fastify.register(authRoutes);
   await fastify.register(metricsRoutes);
   await fastify.register(processesRoutes);
   await fastify.register(settingsRoutes);
   await fastify.register(powerRoutes);
   await fastify.register(minecraftRoutes);
+  await fastify.register(backupRoutes);
+  await fastify.register(monitorRoutes);
+  await fastify.register(terrariaRoutes);
+  await fastify.register(publicRoutes);
   await fastify.register(databasesRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
@@ -142,6 +343,15 @@ async function bootstrap() {
   const shutdown = async (signal: string) => {
     fastify.log.info(`${signal} recibido — cerrando servidor...`);
     try { bots.stopAll(); } catch {}
+    ddns.stop();
+    mcSchedules.stopAll();
+    trSchedules.stopAll();
+    monitor.stop();
+    minecraft.stopAutoRestarts();
+    terraria.stopAutoRestarts();
+    terraria.stopAll();
+    // Manda los avisos de actividad que estaban en cola
+    await Promise.race([changelog.flush(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
     await fastify.close();
     process.exit(0);
   };
@@ -155,6 +365,10 @@ async function bootstrap() {
   try {
     await fastify.listen({ port, host });
     fastify.log.info(`🚀 Backend corriendo en http://${host}:${port}`);
+    // Avisa en Discord los commits nuevos desde la última actualización
+    setTimeout(() => {
+      changelog.announceUpdate().catch((err) => fastify.log.error(`Changelog: ${(err as Error).message}`));
+    }, 10_000);
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);

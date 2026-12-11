@@ -9,6 +9,7 @@
 
 import type { FastifyInstance } from 'fastify'
 import bcrypt from 'bcrypt'
+import { GAMES, LEVELS, type Game, type Level, type PermissionRow } from '../services/permissions'
 // ← Sin import de db
 
 export default async function settingsRoutes(fastify: FastifyInstance) {
@@ -70,7 +71,9 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
       return reply.status(403).send({ error: 'forbidden', message: 'Solo admins' })
 
     const rows = await fastify.db.query(
-      'SELECT id, username, role, created_at FROM users ORDER BY created_at ASC'
+      `SELECT u.id, u.username, u.role, u.created_at, u.last_login,
+              (SELECT COUNT(*)::int FROM server_permissions p WHERE p.user_id = u.id) AS permission_count
+         FROM users u ORDER BY u.created_at ASC`
     )
     return { users: rows.rows }
   })
@@ -133,6 +136,94 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
     if (!result.rows[0])
       return reply.status(404).send({ error: 'not_found' })
 
+    fastify.perms.invalidate(targetId)
     return { success: true }
+  })
+
+  // ── Editar usuario: rol y/o contraseña (solo admin) ───────
+  fastify.put<{
+    Params: { id: string }
+    Body: { role?: 'admin' | 'viewer'; password?: string }
+  }>('/api/settings/users/:id', {
+    preHandler: [fastify.requireAdmin],
+  }, async (request, reply) => {
+    const reqUser = request.user as { id: number }
+    const targetId = parseInt(request.params.id)
+    const { role, password } = request.body ?? {}
+
+    const { rows } = await fastify.db.query('SELECT id, role FROM users WHERE id = $1', [targetId])
+    if (!rows[0]) return reply.status(404).send({ error: 'not_found' })
+
+    if (role !== undefined) {
+      if (!['admin', 'viewer'].includes(role))
+        return reply.status(400).send({ error: 'invalid_role' })
+      if (targetId === reqUser.id && role !== 'admin')
+        return reply.status(400).send({ error: 'self_demote', message: 'No puedes quitarte el rol de admin a ti mismo' })
+      if (rows[0].role === 'admin' && role !== 'admin') {
+        const admins = await fastify.db.query("SELECT COUNT(*)::int AS n FROM users WHERE role = 'admin'")
+        if (admins.rows[0].n <= 1)
+          return reply.status(400).send({ error: 'last_admin', message: 'Tiene que quedar al menos un admin' })
+      }
+      await fastify.db.query('UPDATE users SET role = $1 WHERE id = $2', [role, targetId])
+    }
+    if (password !== undefined) {
+      if (typeof password !== 'string' || password.length < 8)
+        return reply.status(400).send({ error: 'weak_password', message: 'Contraseña mínima: 8 caracteres' })
+      await fastify.db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(password, 12), targetId])
+    }
+    fastify.perms.invalidate(targetId)
+    return { success: true }
+  })
+
+  // ── Catálogo de servidores (para asignar permisos) ────────
+  const catalog = async () => {
+    const mc = await fastify.db.query('SELECT id, name FROM minecraft_instances ORDER BY name')
+    const tr = await fastify.db.query('SELECT id, name FROM terraria_instances ORDER BY name')
+    const bots = fastify.bots.listBots().map((b) => ({ id: b.id, name: b.name }))
+    return {
+      minecraft: mc.rows as { id: number; name: string }[],
+      terraria: tr.rows as { id: number; name: string }[],
+      bot: bots,
+    }
+  }
+
+  fastify.get<{ Params: { id: string } }>('/api/settings/users/:id/permissions', {
+    preHandler: [fastify.requireAdmin],
+  }, async (request, reply) => {
+    const targetId = parseInt(request.params.id)
+    const { rows } = await fastify.db.query('SELECT id, username, role FROM users WHERE id = $1', [targetId])
+    if (!rows[0]) return reply.status(404).send({ error: 'not_found' })
+    return { user: rows[0], permissions: await fastify.perms.listForUser(targetId), servers: await catalog(), levels: LEVELS }
+  })
+
+  // Reemplaza todos los permisos del usuario
+  fastify.put<{
+    Params: { id: string }
+    Body: { permissions: { game: string; server_id: number; level: string }[] }
+  }>('/api/settings/users/:id/permissions', {
+    preHandler: [fastify.requireAdmin],
+  }, async (request, reply) => {
+    const reqUser = request.user as { id: number }
+    const targetId = parseInt(request.params.id)
+    const { rows } = await fastify.db.query('SELECT id, username, role FROM users WHERE id = $1', [targetId])
+    if (!rows[0]) return reply.status(404).send({ error: 'not_found' })
+
+    const list = Array.isArray(request.body?.permissions) ? request.body.permissions : null
+    if (!list || list.length > 500) return reply.status(400).send({ error: 'invalid_permissions' })
+
+    const servers = await catalog()
+    const clean: PermissionRow[] = []
+    for (const p of list) {
+      const game = p?.game as Game
+      const level = p?.level as Level
+      const id = Number(p?.server_id)
+      if (!GAMES.includes(game) || !LEVELS.includes(level) || !Number.isInteger(id))
+        return reply.status(400).send({ error: 'invalid_permissions', message: 'Permiso inválido' })
+      if (!servers[game].some((s) => s.id === id))
+        return reply.status(400).send({ error: 'unknown_server', message: `No existe el servidor ${game} #${id}` })
+      clean.push({ game, server_id: id, level })
+    }
+    await fastify.perms.setForUser(targetId, clean, reqUser.id)
+    return { success: true, permissions: await fastify.perms.listForUser(targetId) }
   })
 }

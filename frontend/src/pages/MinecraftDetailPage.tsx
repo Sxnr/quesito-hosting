@@ -3,13 +3,17 @@
 // Tabs: Info · Configuración · Archivos
 // =========================================================
 
+import { can, type Access, type Level } from "../utils/access";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
 import "../styles/minecraft-detail.css";
+import "../styles/terraria.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import MinecraftNetworkTab from "../components/MinecraftNetworkTab";
+import BackupsTab from "../components/minecraft/BackupsTab";
+import SchedulesTab from "../components/minecraft/SchedulesTab";
 import { toast } from "../components/Toast";
 
 // ── Tipos ─────────────────────────────────────────────────
@@ -26,6 +30,13 @@ interface McInstance {
   subdomain: string | null;
   ram_mb: number;
   java_flags: string | null;
+  java_path?: string | null;
+  public_listed?: boolean;
+  auto_restart?: boolean;
+  access?: Access;
+  launch_type?: string | null;
+  loader_version?: string | null;
+  source?: string;
   properties: Record<string, string> | null;
   status: string;
   playerCount: number;
@@ -76,7 +87,7 @@ const formatDate = (iso: string) =>
     timeStyle: "short",
   });
 
-type Tab = "info" | "config" | "files" | "network";
+type Tab = "info" | "config" | "files" | "network" | "backups" | "schedules";
 
 // =========================================================
 // SCHEMA DE PROPIEDADES CONOCIDAS
@@ -473,7 +484,7 @@ function TabInfo({
         </div>
 
         <div className="mcd-actions">
-          {instance.status === "offline" && (
+          {can(instance.access, "operate") && instance.status === "offline" && (
             <button
               className="mc-btn mc-btn--success"
               onClick={() => onAction("start")}
@@ -482,7 +493,7 @@ function TabInfo({
               {actionLoading === "start" ? "Iniciando..." : "▶ Iniciar servidor"}
             </button>
           )}
-          {instance.status === "online" && (
+          {can(instance.access, "operate") && instance.status === "online" && (
             <>
               <button
                 className="mc-btn mc-btn--warning"
@@ -714,6 +725,18 @@ function TabConfig({
   );
   const [ramMb, setRamMb] = useState(instance.ram_mb);
   const [javaFlags, setJavaFlags] = useState(instance.java_flags ?? "");
+  const [javaPath, setJavaPath] = useState(instance.java_path ?? "");
+  const [publicListed, setPublicListed] = useState(!!instance.public_listed);
+  const [autoRestart, setAutoRestart] = useState(!!instance.auto_restart);
+  const hostAdmin = instance.access === undefined || instance.access === "admin";
+  const [runtimes, setRuntimes] = useState<{ major: number; path: string; label: string }[]>([]);
+
+  useEffect(() => {
+    api
+      .get("/api/minecraft/java")
+      .then((r) => setRuntimes(r.data.runtimes ?? []))
+      .catch(() => setRuntimes([]));
+  }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -757,6 +780,9 @@ function TabConfig({
         properties: props,
         ramMb,
         javaFlags: javaFlags || null,
+        javaPath,
+        publicListed,
+        autoRestart,
       });
       setSaved(true);
       onSaved();
@@ -775,16 +801,33 @@ function TabConfig({
     <div className="mcd-tab-content">
       <div className="mcd-section">
         <h2 className="mcd-section-title">Recursos del servidor</h2>
+        {!hostAdmin && (
+          <p className="tr-note">La RAM, el Java y los puertos los cambia solo el admin, porque afectan a todo el servidor.</p>
+        )}
         <div className="mcd-config-grid">
           <div className="mcd-form-row">
             <label>RAM asignada</label>
             <select
               value={ramMb}
               onChange={(e) => setRamMb(parseInt(e.target.value))}
+              disabled={!hostAdmin}
             >
-              {[512, 1024, 2048, 4096, 8192].map((mb) => (
-                <option key={mb} value={mb}>
-                  {mb} MB
+              {[...new Set([512, 1024, 2048, 4096, 6144, 8192, 10240, 12288, 16384, ramMb])]
+                .sort((a, b) => a - b)
+                .map((mb) => (
+                  <option key={mb} value={mb}>
+                    {mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="mcd-form-row">
+            <label>Java</label>
+            <select value={javaPath} onChange={(e) => setJavaPath(e.target.value)} disabled={!hostAdmin}>
+              <option value="">Automático (según la versión)</option>
+              {runtimes.map((r) => (
+                <option key={r.path} value={r.path}>
+                  {r.label} — {r.path}
                 </option>
               ))}
             </select>
@@ -798,9 +841,22 @@ function TabConfig({
               className="mcd-mono-input"
               value={javaFlags}
               onChange={(e) => setJavaFlags(e.target.value)}
+              disabled={!hostAdmin}
               placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=50"
               spellCheck={false}
             />
+          </div>
+          <div className="mcd-form-row mcd-form-row--full">
+            <label className="tr-check">
+              <input type="checkbox" checked={publicListed} onChange={(e) => setPublicListed(e.target.checked)} />
+              Mostrar este servidor en la página pública (nombre, dirección y jugadores conectados)
+            </label>
+          </div>
+          <div className="mcd-form-row mcd-form-row--full">
+            <label className="tr-check">
+              <input type="checkbox" checked={autoRestart} onChange={(e) => setAutoRestart(e.target.checked)} />
+              Encenderlo solo si se cae (hasta 3 intentos en 10 minutos; después avisa y lo deja apagado)
+            </label>
           </div>
         </div>
       </div>
@@ -1445,12 +1501,19 @@ export default function MinecraftDetailPage() {
 
   if (!instance) return null;
 
-  const TABS: { id: Tab; label: string }[] = [
-    { id: "info", label: "Información" },
-    { id: "config", label: "Configuración" },
-    { id: "network", label: "Red y Dominio" },
-    { id: "files", label: "Archivos" },
+  // Cada pestaña exige un nivel de acceso (los admin ven todas)
+  const ALL_TABS: { id: Tab; label: string; need: Level | "admin" }[] = [
+    { id: "info", label: "Información", need: "view" },
+    { id: "config", label: "Configuración", need: "manage" },
+    { id: "network", label: "Red y Dominio", need: "admin" },
+    { id: "files", label: "Archivos", need: "files" },
+    { id: "backups", label: "Backups", need: "manage" },
+    { id: "schedules", label: "Tareas", need: "manage" },
   ];
+  const TABS = ALL_TABS.filter((t) =>
+    t.need === "admin" ? instance.access === "admin" : can(instance.access, t.need),
+  );
+  const tabOk = TABS.some((t) => t.id === activeTab);
 
   return (
     <DashboardLayout>
@@ -1490,23 +1553,25 @@ export default function MinecraftDetailPage() {
           ))}
         </div>
 
-        {activeTab === "info" && (
+        {tabOk && activeTab === "info" && (
           <TabInfo
             instance={instance}
             onAction={handleAction}
             actionLoading={actionLoading}
           />
         )}
-        {activeTab === "config" && (
+        {tabOk && activeTab === "config" && (
           <TabConfig instance={instance} onSaved={loadInstance} />
         )}
-        {activeTab === "network" && (
+        {tabOk && activeTab === "network" && (
           <MinecraftNetworkTab
             instanceId={instance.id}
             allocatedPort={instance.allocated_port ?? instance.port}
           />
         )}
-        {activeTab === "files" && <TabFiles instance={instance} />}
+        {tabOk && activeTab === "files" && <TabFiles instance={instance} />}
+        {tabOk && activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
+        {tabOk && activeTab === "schedules" && <SchedulesTab instanceId={instance.id} />}
       </div>
 
       {downloadModal && (

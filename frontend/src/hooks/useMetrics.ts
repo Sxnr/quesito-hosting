@@ -17,6 +17,8 @@ export interface HistoryPoint {
   disk:    number
   rxMbps:  number
   txMbps:  number
+  rxKbps:  number
+  txKbps:  number
 }
 
 // Máximo de puntos en el historial — 60 puntos = 2 minutos a 2s/punto
@@ -65,6 +67,8 @@ export function useMetrics() {
               disk:   data.disk.percent,
               rxMbps: data.network.rx,
               txMbps: data.network.tx,
+              rxKbps: Math.round(data.network.rx * 1024 * 10) / 10,
+              txKbps: Math.round(data.network.tx * 1024 * 10) / 10,
             }
             // slice(-MAX_HISTORY) mantiene solo los últimos 60 puntos
             return [...prev, point].slice(-MAX_HISTORY)
