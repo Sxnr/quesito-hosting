@@ -1,6 +1,6 @@
 # 🧀 Quesito Hosting — Roadmap
 
-> Última revisión: 11-12-2026 · Estado actual: **código listo para la casa nueva (Movistar)**; falta configurar router y servidor según [SERVIDOR.md](SERVIDOR.md).
+> Última revisión: 11-12-2026 · Estado actual: **funcionando en la casa nueva (Movistar)** — panel en `dashboard.quesitohosting.shop`, Minecraft por dominio propio con IP pública (`186.104.91.150`, sin CGNAT) y DDNS.
 >
 > Este roadmap reemplaza a la sección "Roadmap" del README como fuente de verdad.
 > Cada tarea tiene prioridad (**P0** bloqueante · **P1** importante · **P2** mejora) y
@@ -25,17 +25,21 @@
 
 No es código, pero sin esto nada de la fase 2 funciona.
 
-- [ ] **P0** Verificar que Movistar entrega **IP pública** (no CGNAT)
+- [x] **P0** Verificar que Movistar entrega **IP pública** (no CGNAT)
   - Comparar la **IP WAN** del router con `https://ifconfig.me`.
   - Si la WAN es `100.64.x.x`–`100.127.x.x`, `10.x`, `172.16–31.x` o `192.168.x` → hay CGNAT → llamar a Movistar y pedir salir del CGNAT / IP pública.
-- [ ] **P0** Reservar **IP local fija** para el servidor (reserva DHCP en el router, ej. `192.168.1.50`).
-- [ ] **P0** **Port forwarding** en el router: TCP `25565–25600` → IP local del servidor.
+- [x] **P0** Reservar **IP local fija** para el servidor (reserva DHCP en el router, ej. `192.168.1.50`).
+- [x] **P0** **Port forwarding** en el router: TCP `25565–25600` → IP local del servidor.
 - [ ] **P0** Abrir el firewall de Debian: `ufw allow 25565:25600/tcp`.
-- [ ] **P1** Reinstalar/verificar `cloudflared` para el **panel web** (el panel sigue por túnel, eso sí funciona bien con HTTP).
+- [x] **P1** Reinstalar/verificar `cloudflared` para el **panel web** (el panel sigue por túnel, eso sí funciona bien con HTTP).
 - [ ] **P1** Configurar Wake-on-LAN de nuevo (la MAC/broadcast puede cambiar con la red nueva) → `POWER_WOL_*` en `.env`.
 - [ ] **P2** UPS o al menos "encender tras corte de luz" en la BIOS.
 
 ---
+
+- [x] **P0** Desactivar la suspensión automática del servidor (GNOME lo dormía → error 522)
+- [ ] **P2** Limpieza de disco pendiente: `/mc` (37 GB de modpacks), Playit, Wine
+- [ ] **P2** El dominio raíz `quesitohosting.shop` apunta al parking de Namecheap: decidir si redirige al panel o a una landing
 
 ## 🔐 Fase 1 — Seguridad crítica (fixes)
 
@@ -103,6 +107,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
   `MinecraftDetailPage.tsx` (1525 líneas) → una carpeta con un componente por pestaña;
   `routes/minecraft.ts` (957) → `files`, `jars`, `network`, `console`;
   `BotManager.ts` (709) → supervisor / git / archivos.
+- [ ] **P2** `npm audit`: 24 vulnerabilidades en dependencias del backend (4 críticas) → actualizar paquetes
 - [ ] **P2** Eliminar los `err: any` del backend (ya se hizo en el frontend).
 - [ ] **P2** Purga de CSS legacy no usado (pendiente de v0.8).
 - [x] **P2** README: actualizar estructura, variables de red y apuntar a este ROADMAP.

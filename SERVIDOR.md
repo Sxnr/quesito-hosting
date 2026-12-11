@@ -31,15 +31,19 @@ Panel web (dashboard.quesitohosting.shop) ──► sigue por Cloudflare Tunnel 
      Llama a Movistar y pide *"salir del CGNAT"* o *"IP pública"*. No necesitas IP fija: el panel trae DDNS.
 
 ### 1.2 IP local fija para el servidor
-En el router: **LAN → DHCP → Reserva de IP / IP estática**. Asigna una IP fija a la MAC del servidor, por ejemplo `192.168.1.50`.
-(La IP actual se ve con `hostname -I`.)
+El DHCP del router Movistar reparte `192.168.1.81`–`192.168.1.198`, así que el servidor usa **`192.168.1.50`** (fuera del rango).
+Se fija en el propio Debian con NetworkManager (`enp6s0` es la tarjeta de red del servidor):
+```bash
+C=$(nmcli -g GENERAL.CONNECTION device show enp6s0) && nmcli con mod "$C" ipv4.method manual ipv4.addresses 192.168.1.50/24 ipv4.gateway 192.168.1.1 ipv4.dns "1.1.1.1 8.8.8.8" && nmcli con up "$C"
+```
+> Por SSH esto corta la conexión: vuelve a entrar con `ssh root@192.168.1.50`.
 
 ### 1.3 Abrir los puertos de Minecraft
-En el router: **NAT / Port Forwarding / Redirección de puertos**:
+En el router Movistar: **Menú → Puertos** (no necesita la clave de administrador):
 
 | Nombre | Protocolo | Puerto externo | Puerto interno | IP destino |
 |---|---|---|---|---|
-| minecraft | TCP | 25565–25600 | 25565–25600 | 192.168.1.50 |
+| minecraft | TCP | `25565:25600` | `25565` | 192.168.1.50 |
 
 > **No** abras el 80, el 443 ni el 22: el panel entra por Cloudflare Tunnel y no los necesita.
 
@@ -71,7 +75,13 @@ Java 21 (Minecraft 1.20.5 o superior lo necesita; Debian 12 solo trae Java 17):
 sudo apt install -y wget apt-transport-https gpg && wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | sudo gpg --dearmor -o /usr/share/keyrings/adoptium.gpg && echo "deb [signed-by=/usr/share/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb bookworm main" | sudo tee /etc/apt/sources.list.d/adoptium.list && sudo apt update && sudo apt install -y temurin-21-jre
 ```
 
-### 3.2 Firewall
+### 3.2 Que el servidor nunca se suspenda
+Debian con escritorio (GNOME) **suspende el equipo solo** a los minutos sin uso: el panel da error 522 y Minecraft se cae.
+```bash
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+```
+
+### 3.2b Firewall
 Solo si usas `ufw` (si no está activo, sáltalo):
 ```bash
 sudo ufw allow OpenSSH && sudo ufw allow 25565:25600/tcp && sudo ufw enable
@@ -153,7 +163,7 @@ pm2 logs completo-hosting-backend --lines 50
    ```bash
    bash /opt/completo-hosting/deploy/diagnostico-red.sh
    ```
-2. En el panel: **Minecraft → crear servidor → iniciarlo → pestaña "Red y Dominio"** → escribe `mi-server-survival` → *Generar IP de conexión*.
+2. Entra al panel en **https://dashboard.quesitohosting.shop** → **Minecraft → crear servidor → iniciarlo → pestaña "Red y Dominio"** → escribe `mi-server-survival` → *Generar IP de conexión*.
 3. Vuelve a correr el diagnóstico con el subdominio (revisa el A y el SRV):
    ```bash
    bash /opt/completo-hosting/deploy/diagnostico-red.sh mi-server-survival
@@ -169,6 +179,7 @@ pm2 logs completo-hosting-backend --lines 50
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
+| Panel con error **522** y el log de `cloudflared` con reconexiones | El servidor se suspendió | Paso 3.2 (`systemctl mask sleep.target ...`) |
 | El panel no levanta, log dice `JWT_SECRET falta o es inseguro` | `.env` sin secreto | `openssl rand -hex 48` y pegarlo en `JWT_SECRET` |
 | "No se pudo detectar la IP pública" | Sin internet o servicios bloqueados | Revisar conexión o fijar `PUBLIC_IP=` |
 | El dominio resuelve, pero Minecraft da *timeout* desde fuera | Puertos no abiertos o CGNAT | Revisar paso 1.3 y correr el diagnóstico (sección 3) |
