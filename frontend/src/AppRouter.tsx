@@ -1,6 +1,7 @@
 // Define todas las rutas con guard de autenticación real
 import { Routes, Route, Navigate } from 'react-router-dom'
 import LoginPage      from './pages/LoginPage'
+import LandingPage    from './pages/LandingPage'
 import DashboardPage  from './pages/DashboardPage'
 import ProcessesPage  from './pages/ProcessesPage'
 import SettingsPage from './pages/SettingsPage'
@@ -8,6 +9,7 @@ import MinecraftPage from './pages/MinecraftPage'
 import MinecraftDetailPage from './pages/MinecraftDetailPage'
 import BotsPage from './pages/BotsPage'
 import BotsDetailPage from './pages/BotsDetailPage'
+import TerrariaPage from './pages/TerrariaPage'
 import MonitoringPage from './pages/MonitoringPage'
 import PowerPage from './pages/PowerPage'
 import DatabasesPage from './pages/DatabasesPage'
@@ -24,7 +26,11 @@ export default function AppRouter() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
-      <Route path="/" element={
+      {/* Página pública de presentación */}
+      <Route path="/" element={<LandingPage />} />
+
+      {/* Panel (exige iniciar sesión) */}
+      <Route path="/panel" element={
         <PrivateRoute><DashboardPage /></PrivateRoute>
       } />
 
@@ -45,6 +51,10 @@ export default function AppRouter() {
       } />
       <Route path="/bots/:id" element={
         <PrivateRoute><BotsDetailPage /></PrivateRoute>
+      } />
+
+      <Route path="/terraria" element={
+        <PrivateRoute><TerrariaPage /></PrivateRoute>
       } />
 
       <Route path="/monitoring" element={

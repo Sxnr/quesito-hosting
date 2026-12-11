@@ -44,6 +44,7 @@ En el router Movistar: **Menú → Puertos** (no necesita la clave de administra
 | Nombre | Protocolo | Puerto externo | Puerto interno | IP destino |
 |---|---|---|---|---|
 | minecraft | TCP | `25565:25600` | `25565` | 192.168.1.50 |
+| terraria | TCP | `7777:7786` | `7777` | 192.168.1.50 |
 
 > **No** abras el 80, el 443 ni el 22: el panel entra por Cloudflare Tunnel y no los necesita.
 
@@ -84,7 +85,7 @@ systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 ### 3.2b Firewall
 Solo si usas `ufw` (si no está activo, sáltalo):
 ```bash
-sudo ufw allow OpenSSH && sudo ufw allow 25565:25600/tcp && sudo ufw enable
+sudo ufw allow OpenSSH && sudo ufw allow 25565:25600/tcp && sudo ufw allow 7777:7786/tcp && sudo ufw enable
 ```
 
 ### 3.3 Código
@@ -204,6 +205,30 @@ Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor �
 **Backups y tareas:** en cada servidor, la pestaña **Backups** crea copias `.tar.gz` (del mundo o del servidor completo) en `/opt/completo-hosting/minecraft/minecraft-backups/<id>/` y permite descargarlas o restaurarlas. Para cambiar la carpeta, usa `MC_BACKUPS_DIR`. En la pestaña **Tareas** se programan backups diarios (conservando los N últimos), reinicios con aviso en el chat, encendidos, apagados y comandos. Los horarios usan `MC_TIMEZONE` (por defecto `America/Santiago`). Ojo con el disco: un modpack grande puede ocupar varios GB por backup.
 
 ---
+
+## 6. Terraria
+
+- En el panel: **Terraria → + Nuevo servidor**. Elige *Vanilla* (servidor oficial) o *TShock* (con plugins y permisos).
+  El panel descarga el servidor, lo instala y el mundo se genera al primer arranque (1–3 min).
+- Puertos: `7777`–`7786` (uno por servidor). Tienen que estar abiertos en el router (ver 1.3).
+- Para entrar: Terraria → *Multijugador* → *Unirse por IP* → `subdominio.quesitohosting.shop` (o la IP pública) y el puerto.
+  Terraria no usa registros SRV, así que **siempre hay que poner el puerto**.
+- **TShock** suele ir unas semanas atrás de la última versión de Terraria: los jugadores necesitan exactamente la versión de Terraria que indica el panel.
+- Mundos: en la pestaña *Mundos* se descargan los `.wld` o se sube uno de un solo jugador
+  (en Windows: `Documentos\My Games\Terraria\Worlds`).
+
+## 7. Landing pública y dominio raíz
+
+`https://quesitohosting.shop/` muestra la página de presentación y el panel queda en `/panel` (siempre con usuario y contraseña).
+Hoy el dominio raíz apunta al parking de Namecheap. Para que muestre la landing:
+
+1. **Cloudflare → Zero Trust → Networks → Tunnels →** tu túnel → *Public Hostname* → **Add a public hostname**:
+   *Subdomain* vacío, *Domain* `quesitohosting.shop`, *Service* `HTTP` → `localhost:80`.
+   (Cloudflare crea solo el CNAME del dominio raíz al túnel.)
+2. Si aparece un error de registro existente, borra antes en **DNS → Records** los registros `A`/`CNAME` de `quesitohosting.shop` (los del parking), **no** los de los subdominios de Minecraft/Terraria.
+3. Nginx ya acepta `quesitohosting.shop` en `server_name`, así que no hay que tocarlo.
+
+> En la landing solo aparecen los servidores marcados con **"Mostrar en la página pública"** (en Ajustes de cada servidor).
 
 ## 🧯 Problemas comunes
 

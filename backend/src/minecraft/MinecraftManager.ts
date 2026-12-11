@@ -202,7 +202,8 @@ export class MinecraftManager {
 
     // Validación de unicidad: ¿alguien más usa este subdominio?
     const taken = await this.db.query<{ id: number }>(
-      'SELECT id FROM minecraft_instances WHERE subdomain = $1 AND id <> $2',
+      `SELECT id FROM minecraft_instances WHERE subdomain = $1 AND id <> $2
+       UNION ALL SELECT id FROM terraria_instances WHERE subdomain = $1`,
       [subdomain, id],
     )
     if (taken.rows[0]) {

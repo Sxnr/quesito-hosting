@@ -102,6 +102,9 @@ export class DdnsService {
   private async managedFqdns(): Promise<string[]> {
     const { rows } = await this.db.query<{ subdomain: string }>(
       `SELECT subdomain FROM minecraft_instances
+        WHERE dns_created = true AND subdomain IS NOT NULL
+       UNION
+       SELECT subdomain FROM terraria_instances
         WHERE dns_created = true AND subdomain IS NOT NULL`,
     )
     const list = rows.map((r) => `${r.subdomain}.${MC_CONFIG.domain}`)

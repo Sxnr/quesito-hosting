@@ -1,0 +1,118 @@
+/* =========================================================
+   LANDING — Página pública
+   ========================================================= */
+
+.lp {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 500px at 85% -10%, var(--color-primary-dim), transparent 60%),
+    var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+}
+
+.lp main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
+
+/* ── Barra superior ───────────────────────────────────── */
+.lp-nav {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  max-width: 1120px; width: 100%; margin: 0 auto; padding: 20px 24px; box-sizing: border-box;
+}
+.lp-brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 600; font-size: 18px; }
+.lp-logo {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--color-primary); color: #1a1200;
+}
+.lp-logo svg { width: 20px; height: 20px; }
+.lp-nav-actions { display: flex; align-items: center; gap: 8px; }
+.lp-icon-btn {
+  width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--color-border);
+  background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 16px;
+}
+.lp-icon-btn:hover { color: var(--color-text); }
+
+/* ── Botones ──────────────────────────────────────────── */
+.lp-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 44px; padding: 0 20px; border-radius: 12px; font-size: 15px; font-weight: 600;
+  border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: transform 0.15s ease, filter 0.15s ease, background 0.15s ease;
+}
+.lp-btn:hover { transform: translateY(-1px); }
+.lp-btn--primary { background: var(--color-primary); color: #1a1200; box-shadow: var(--glow-primary); }
+.lp-btn--primary:hover { filter: brightness(1.06); }
+.lp-btn--ghost { border-color: var(--color-border); color: var(--color-text); background: transparent; }
+.lp-btn--ghost:hover { background: var(--color-surface-offset); }
+.lp-nav .lp-btn { height: 38px; padding: 0 14px; font-size: 14px; }
+
+/* ── Hero ─────────────────────────────────────────────── */
+.lp-hero { padding: 72px 0 56px; max-width: 760px; }
+.lp-eyebrow {
+  display: inline-block; margin: 0 0 18px; padding: 6px 12px; border-radius: 999px;
+  background: var(--color-primary-dim); color: var(--color-primary); font-size: 13px; font-weight: 600;
+}
+.lp-title {
+  font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em;
+  font-size: clamp(36px, 6vw, 64px); line-height: 1.05; margin: 0 0 20px;
+}
+.lp-title span { color: var(--color-primary); }
+.lp-lead { font-size: clamp(16px, 2vw, 19px); line-height: 1.6; color: var(--color-text-muted); margin: 0 0 32px; max-width: 620px; }
+.lp-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* ── Secciones ────────────────────────────────────────── */
+.lp-section { padding: 40px 0; scroll-margin-top: 20px; }
+.lp-h2 { font-family: var(--font-display); font-weight: 600; font-size: 26px; margin: 0 0 20px; }
+.lp-muted { color: var(--color-text-faint); margin: 0; }
+
+.lp-servers, .lp-services {
+  display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.lp-server, .lp-service {
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; padding: 20px;
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+}
+.lp-server-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lp-game { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.lp-game--minecraft { background: rgba(34, 197, 94, 0.14); color: #22c55e; }
+.lp-game--terraria { background: rgba(56, 189, 248, 0.14); color: #38bdf8; }
+.lp-dot { font-size: 12px; color: var(--color-text-faint); display: inline-flex; align-items: center; gap: 6px; }
+.lp-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--color-text-faint); }
+.lp-dot--on { color: #22c55e; }
+.lp-dot--on::before { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+.lp-server-name { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.lp-server-desc { margin: 0; font-size: 14px; color: var(--color-text-muted); line-height: 1.5; }
+.lp-server-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--color-text-faint); }
+.lp-address {
+  margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--color-border);
+  background: var(--color-surface-offset); color: var(--color-text); cursor: pointer; text-align: left; min-width: 0;
+}
+.lp-address code { font-family: var(--font-mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-address span { font-size: 12px; color: var(--color-primary); flex-shrink: 0; }
+
+.lp-service-icon {
+  width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--color-primary-dim); color: var(--color-primary);
+}
+.lp-service-icon svg { width: 22px; height: 22px; }
+.lp-service h3 { margin: 4px 0 0; font-size: 17px; }
+.lp-service p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--color-text-muted); }
+
+/* ── Pie ──────────────────────────────────────────────── */
+.lp-footer {
+  max-width: 1120px; width: 100%; margin: 40px auto 0; padding: 24px; box-sizing: border-box;
+  border-top: 1px solid var(--color-border); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font-size: 13px; color: var(--color-text-faint);
+}
+.lp-link { background: none; border: none; color: var(--color-text-muted); cursor: pointer; font-size: 13px; padding: 0; }
+.lp-link:hover { color: var(--color-primary); }
+
+@media (max-width: 600px) {
+  .lp main, .lp-nav, .lp-footer { padding-left: 16px; padding-right: 16px; }
+  .lp-hero { padding: 40px 0 32px; }
+  .lp-brand { font-size: 16px; }
+  .lp-cta .lp-btn { flex: 1; }
+}

@@ -26,12 +26,15 @@ import { DdnsService } from "./services/ddns";
 import { BackupService } from "./minecraft/backups";
 import { ScheduleService } from "./minecraft/scheduler";
 import { MonitorService } from "./services/monitor";
+import { TerrariaManager } from "./terraria/TerrariaManager";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
 import minecraftBackupRoutes from "./routes/minecraftBackups";
 import monitorRoutes from "./routes/monitor";
+import terrariaRoutes from "./routes/terraria";
+import publicRoutes from "./routes/public";
 
 const fastify = Fastify({
   ignoreTrailingSlash: true,
@@ -58,6 +61,7 @@ declare module "fastify" {
     mcBackups: BackupService;
     mcSchedules: ScheduleService;
     monitor: MonitorService;
+    terraria: TerrariaManager;
     databases: DatabaseManager;
     web: WebHostingManager;
     bots: BotManager;
@@ -214,8 +218,16 @@ async function bootstrap() {
   }
   fastify.decorate("bots", bots);
 
+  const terraria = new TerrariaManager(fastify.db);
+  try {
+    await terraria.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudo inicializar TerrariaManager: ${(err as Error).message}`);
+  }
+  fastify.decorate("terraria", terraria);
+
   // Monitoreo: historial de métricas + alertas a Discord
-  const monitor = new MonitorService(fastify.db, minecraft, bots, {
+  const monitor = new MonitorService(fastify.db, minecraft, bots, terraria, {
     info: (m) => fastify.log.info(m),
     error: (m) => fastify.log.error(m),
   });
@@ -234,6 +246,8 @@ async function bootstrap() {
   await fastify.register(minecraftRoutes);
   await fastify.register(minecraftBackupRoutes);
   await fastify.register(monitorRoutes);
+  await fastify.register(terrariaRoutes);
+  await fastify.register(publicRoutes);
   await fastify.register(databasesRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
@@ -249,6 +263,7 @@ async function bootstrap() {
     ddns.stop();
     mcSchedules.stopAll();
     monitor.stop();
+    terraria.stopAll();
     await fastify.close();
     process.exit(0);
   };

@@ -8,6 +8,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
 import "../styles/minecraft-detail.css";
+import "../styles/terraria.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import MinecraftNetworkTab from "../components/MinecraftNetworkTab";
 import BackupsTab from "../components/minecraft/BackupsTab";
@@ -29,6 +30,7 @@ interface McInstance {
   ram_mb: number;
   java_flags: string | null;
   java_path?: string | null;
+  public_listed?: boolean;
   launch_type?: string | null;
   loader_version?: string | null;
   source?: string;
@@ -721,6 +723,7 @@ function TabConfig({
   const [ramMb, setRamMb] = useState(instance.ram_mb);
   const [javaFlags, setJavaFlags] = useState(instance.java_flags ?? "");
   const [javaPath, setJavaPath] = useState(instance.java_path ?? "");
+  const [publicListed, setPublicListed] = useState(!!instance.public_listed);
   const [runtimes, setRuntimes] = useState<{ major: number; path: string; label: string }[]>([]);
 
   useEffect(() => {
@@ -773,6 +776,7 @@ function TabConfig({
         ramMb,
         javaFlags: javaFlags || null,
         javaPath,
+        publicListed,
       });
       setSaved(true);
       onSaved();
@@ -830,6 +834,12 @@ function TabConfig({
               placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=50"
               spellCheck={false}
             />
+          </div>
+          <div className="mcd-form-row mcd-form-row--full">
+            <label className="tr-check">
+              <input type="checkbox" checked={publicListed} onChange={(e) => setPublicListed(e.target.checked)} />
+              Mostrar este servidor en la página pública (nombre, dirección y jugadores conectados)
+            </label>
           </div>
         </div>
       </div>

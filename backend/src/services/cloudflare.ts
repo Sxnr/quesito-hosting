@@ -141,6 +141,16 @@ class CloudflareServiceClass {
     }
   }
 
+  // ── Solo un registro A (para juegos sin SRV, como Terraria) ──
+  async ensureARecord(subdomain: string): Promise<string> {
+    this.api()
+    const fqdn = `${subdomain}.${MC_CONFIG.domain}`
+    const ip = await this.getPublicIp()
+    await this.deleteRecords('CNAME', fqdn)
+    await this.upsertRecord({ type: 'A', name: fqdn, content: ip, proxied: false })
+    return fqdn
+  }
+
   // ── Borrar todos los registros de un subdominio ────────
   // Se usa al eliminar una instancia o al cambiarle el subdominio.
   async deleteDns(subdomain: string): Promise<void> {

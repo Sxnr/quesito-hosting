@@ -207,7 +207,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       rt.on('console', onConsole)
       rt.on('status', onStatus)
 
-      socket.on('message', (raw: Buffer) => {
+      ws.on('message', (raw: Buffer) => {
         try {
           const msg = JSON.parse(raw.toString())
           if (msg.type === 'command' && msg.command?.trim()) fastify.bots.sendCommand(id, msg.command.trim())
@@ -216,8 +216,8 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       })
 
       const cleanup = () => { rt.off('console', onConsole); rt.off('status', onStatus) }
-      socket.on('close', cleanup)
-      socket.on('error', cleanup)
+      ws.on('close', cleanup)
+      ws.on('error', cleanup)
     })
 
   // ── File manager ─────────────────────────────────────

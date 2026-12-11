@@ -39,7 +39,7 @@ No es código, pero sin esto nada de la fase 2 funciona.
 
 - [x] **P0** Desactivar la suspensión automática del servidor (GNOME lo dormía → error 522)
 - [ ] **P2** Limpieza de disco pendiente: `/mc` (37 GB de modpacks), Playit, Wine
-- [ ] **P2** El dominio raíz `quesitohosting.shop` apunta al parking de Namecheap: decidir si redirige al panel o a una landing
+- [x] **P2** El dominio raíz `quesitohosting.shop` apunta al parking de Namecheap: decidir si redirige al panel o a una landing ✅ *landing pública en `/`, panel en `/panel`; falta apuntar el dominio al túnel (SERVIDOR.md §7)*
 
 ## 🔐 Fase 1 — Seguridad crítica (fixes)
 
@@ -139,6 +139,11 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [ ] **P2** Tareas programadas (reinicio diario, avisos en el chat antes de reiniciar).
 - [ ] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia.
 - [ ] **P2** Gráfica de TPS/RAM por instancia.
+
+### Terraria
+- [x] **P1** Servidores Vanilla y TShock: crear, consola en vivo, contraseña, subir/bajar mundos, dominio propio. ✅
+- [ ] **P2** Backups y tareas programadas para Terraria (reusar el sistema de Minecraft).
+- [ ] **P2** Instalar plugins de TShock desde el panel.
 
 ### Bots
 - [ ] **P1** **Auto-deploy por webhook de GitHub** (push → redeploy).

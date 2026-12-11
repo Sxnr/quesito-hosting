@@ -416,6 +416,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       ramMb?: number;
       javaFlags?: string;
       javaPath?: string | null;
+      publicListed?: boolean;
     };
   }>(
     "/api/minecraft/:id/config",
@@ -431,7 +432,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
 
-      const { properties, ramMb, javaFlags, javaPath } = request.body;
+      const { properties, ramMb, javaFlags, javaPath, publicListed } = request.body;
       // Solo se acepta un Java detectado en el host ("" = automático)
       if (javaPath !== undefined && javaPath !== null && javaPath !== "") {
         const known = fastify.minecraft.listJava().some((j) => j.path === javaPath);
@@ -467,10 +468,11 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
          SET properties = $1,
              ram_mb = COALESCE($2, ram_mb),
              java_flags = COALESCE($3, java_flags),
-             java_path = CASE WHEN $5::boolean THEN NULLIF($6, '') ELSE java_path END
+             java_path = CASE WHEN $5::boolean THEN NULLIF($6, '') ELSE java_path END,
+             public_listed = COALESCE($7, public_listed)
          WHERE id = $4`,
         [JSON.stringify(merged), ramMb || null, javaFlags ?? null, id,
-         javaPath !== undefined, javaPath ?? ""],
+         javaPath !== undefined, javaPath ?? "", typeof publicListed === "boolean" ? publicListed : null],
       );
 
       const instanceDir = path.join(MC_CONFIG.serversDir, row.folder_name);
@@ -882,8 +884,11 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         return;
       }
 
+      let role = "viewer";
       try {
-        fastify.jwt.verify(token);
+        const payload = fastify.jwt.verify<{ role?: string; dl?: string }>(token);
+        if (payload.dl) throw new Error("download token");
+        role = payload.role ?? "viewer";
       } catch {
         ws.send(JSON.stringify({ type: "error", message: "Token inválido" }));
         ws.close();
@@ -966,10 +971,11 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       instance.on("playerJoin", onPlayerJoin);
       instance.on("playerLeave", onPlayerLeave);
 
-      socket.on("message", (raw: Buffer) => {
+      ws.on("message", (raw: Buffer) => {
         try {
           const msg = JSON.parse(raw.toString());
-          if (msg.type === "command" && msg.command?.trim()) {
+          // Solo un admin puede mandar comandos a la consola
+          if (msg.type === "command" && role === "admin" && msg.command?.trim()) {
             if (instance!.isRunning) instance!.sendCommand(msg.command.trim());
           }
           if (msg.type === "ping") {
@@ -985,8 +991,8 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         instance!.off("playerLeave", onPlayerLeave);
       };
 
-      socket.on("close", cleanup);
-      socket.on("error", cleanup);
+      ws.on("close", cleanup);
+      ws.on("error", cleanup);
     },
   );
 }

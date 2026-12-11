@@ -17,7 +17,7 @@ import useQuesiCatAlerts from '../hooks/useQuesiCatAlerts'
 // ── Definición de los módulos de navegación ──────────────
 const NAV_ITEMS = [
   {
-    id: 'overview', label: 'Overview', path: '/',
+    id: 'overview', label: 'Overview', path: '/panel',
     catMode: 'neutral' as const, available: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -48,6 +48,19 @@ const NAV_ITEMS = [
         <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
         <polyline points="3.29 7 12 12 20.71 7"/>
         <line x1="12" y1="22" x2="12" y2="12"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'terraria', label: 'Terraria', path: '/terraria',
+    catMode: 'neutral' as const, available: true,
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <path d="M12 2v20"/>
+        <path d="M5 9l7-7 7 7"/>
+        <path d="M4 22h16"/>
+        <path d="M8 15l4-4 4 4"/>
       </svg>
     ),
   },

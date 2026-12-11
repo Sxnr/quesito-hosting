@@ -14,6 +14,7 @@ import type { Pool } from 'pg'
 import { getCpuUsage, getCpuTemp, getDiskUsage, netRate, type NetState } from './system'
 import type { MinecraftManager } from '../minecraft/MinecraftManager'
 import type { BotManager } from '../bots/BotManager'
+import type { TerrariaManager } from '../terraria/TerrariaManager'
 
 export interface MonitorSettings {
   enabled: boolean
@@ -87,12 +88,14 @@ export class MonitorService {
     private db: Pool,
     private mc: MinecraftManager,
     private bots: BotManager,
+    private terraria: TerrariaManager,
     private logger: { info: (m: string) => void; error: (m: string) => void },
   ) {}
 
   async start(): Promise<void> {
     await this.loadSettings()
     this.mc.onCrash = (id, code) => { void this.onMcCrash(id, code) }
+    this.terraria.onCrash = (id, code) => { void this.onTerrariaCrash(id, code) }
     this.net = netRate(null).state
     this.sampleTimer = setInterval(() => { void this.sample() }, 10_000)
     this.minuteTimer = setInterval(() => { void this.flushMinute() }, 60_000)
@@ -259,6 +262,13 @@ export class MonitorService {
     const row = await this.mc.getInstance(id).catch(() => null)
     await this.alert('mc_crash', 'alert',
       `El servidor de Minecraft **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}). Revisa la consola.`)
+  }
+
+  private async onTerrariaCrash(id: number, code: number | string | null): Promise<void> {
+    if (!this.settings.mcCrash) return
+    const row = await this.terraria.get(id).catch(() => null)
+    await this.alert('terraria_crash', 'alert',
+      `El servidor de Terraria **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).`)
   }
 
   // ── Envío ─────────────────────────────────────────────
