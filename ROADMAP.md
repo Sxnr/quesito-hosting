@@ -159,7 +159,8 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P2** Backups programados. ✅ *con retención y reinicios con aviso en el chat*
 
 ### Panel / plataforma
-- [ ] **P1** **Alertas** de CPU/RAM/disco/temperatura y de procesos caídos (Discord webhook + Quesi-Cat).
+- [x] **P1** **Alertas** de CPU/RAM/disco/temperatura y de procesos caídos (Discord webhook + Quesi-Cat).
+- [x] **P2** Avisos de cambios en Discord: embed con los commits de cada actualización del panel + registro de actividad (quién creó/borró/cambió qué).
 - [ ] **P1** Conectar `reportError()` del Quesi-Cat a un feed de eventos en tiempo real (en lugar de sondear cada 5 s).
 - [x] **P2** **Roles granulares**: `admin`, `operator`, `viewer` + permisos por módulo e incluso por servidor ("este amigo solo gestiona su servidor"). ✅ *usuarios "amigo" con niveles Ver / Operar / Gestionar / Archivos por servidor (Minecraft, Terraria y bots)*
 - [ ] **P2** 2FA (TOTP) para admins.

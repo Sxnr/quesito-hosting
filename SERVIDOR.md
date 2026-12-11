@@ -230,6 +230,16 @@ Hoy el dominio raíz apunta al parking de Namecheap. Para que muestre la landing
 
 > En la landing solo aparecen los servidores marcados con **"Mostrar en la página pública"** (en Ajustes de cada servidor).
 
+## 8. Avisos en Discord
+
+En **Monitoreo → Alertas**:
+- **Webhook de Discord**: alertas de CPU/RAM/disco/temperatura y servidores caídos.
+- **Avisos de cambios**: cada vez que actualizas el panel (`git reset` + `pm2 restart`), unos 10 s después de arrancar
+  llega un embed por cada commit nuevo con la lista de mejoras. También se avisan los cambios hechos desde el panel
+  (servidores creados/borrados, permisos, usuarios, energía…) con el nombre de quien los hizo.
+  Se puede usar otro webhook para mandarlos a un canal aparte (p. ej. `#novedades`).
+- Las firmas de los commits y los valores de contraseñas o variables de entorno nunca se envían.
+
 ## 🧯 Problemas comunes
 
 | Síntoma | Causa probable | Solución |

@@ -73,3 +73,14 @@
 .mon-alert--info { border-left-color: var(--color-teal, #38bdf8); }
 .mon-alert-msg { font-size: 13px; color: var(--color-text); }
 .mon-alert-meta { font-size: 11px; color: var(--color-text-faint); margin-top: 2px; }
+
+/* Avisos de cambios */
+.mon-subsection {
+  display: flex; flex-direction: column; gap: 10px;
+  padding-top: 14px; margin-top: 4px;
+  border-top: 1px solid var(--color-border);
+}
+.mon-subsection h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-text); }
+.mon-hint { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--color-text-muted); }
+.mon-optional { color: var(--color-text-faint); font-weight: 400; }
+.mon-actions--left { justify-content: flex-start; }

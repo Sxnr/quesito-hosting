@@ -35,6 +35,8 @@ import minecraftBackupRoutes from "./routes/minecraftBackups";
 import monitorRoutes from "./routes/monitor";
 import terrariaRoutes from "./routes/terraria";
 import publicRoutes from "./routes/public";
+import { ChangelogService } from "./services/changelog";
+import { registerActivityHooks } from "./services/activity";
 import { PermissionService, atLeast, type Access, type DbUser, type Game, type Level } from "./services/permissions";
 
 const fastify = Fastify({
@@ -69,6 +71,7 @@ declare module "fastify" {
     mcBackups: BackupService;
     mcSchedules: ScheduleService;
     monitor: MonitorService;
+    changelog: ChangelogService;
     terraria: TerrariaManager;
     databases: DatabaseManager;
     web: WebHostingManager;
@@ -279,6 +282,14 @@ async function bootstrap() {
   }
   fastify.decorate("monitor", monitor);
 
+  // Avisos de cambios a Discord: actualizaciones del panel + actividad
+  const changelog = new ChangelogService(fastify.db, monitor, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  fastify.decorate("changelog", changelog);
+  registerActivityHooks(fastify);
+
   await fastify.register(authRoutes);
   await fastify.register(metricsRoutes);
   await fastify.register(processesRoutes);
@@ -305,6 +316,8 @@ async function bootstrap() {
     mcSchedules.stopAll();
     monitor.stop();
     terraria.stopAll();
+    // Manda los avisos de actividad que estaban en cola
+    await Promise.race([changelog.flush(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
     await fastify.close();
     process.exit(0);
   };
@@ -318,6 +331,10 @@ async function bootstrap() {
   try {
     await fastify.listen({ port, host });
     fastify.log.info(`🚀 Backend corriendo en http://${host}:${port}`);
+    // Avisa en Discord los commits nuevos desde la última actualización
+    setTimeout(() => {
+      changelog.announceUpdate().catch((err) => fastify.log.error(`Changelog: ${(err as Error).message}`));
+    }, 10_000);
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);

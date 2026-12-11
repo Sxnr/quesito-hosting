@@ -44,6 +44,10 @@ interface Settings {
   retentionDays: number;
   webhookSet: boolean;
   webhookHint: string;
+  changelogEnabled: boolean;
+  activityEnabled: boolean;
+  changelogWebhookSet: boolean;
+  changelogWebhookHint: string;
 }
 
 interface AlertRow {
@@ -173,6 +177,7 @@ function stats(data: Point[], key: keyof Point) {
 function AlertSettings() {
   const [s, setS] = useState<Settings | null>(null);
   const [webhook, setWebhook] = useState("");
+  const [changelogWebhook, setChangelogWebhook] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -188,10 +193,14 @@ function AlertSettings() {
       const body: Record<string, unknown> = { ...s };
       delete body.webhookSet;
       delete body.webhookHint;
+      delete body.changelogWebhookSet;
+      delete body.changelogWebhookHint;
       if (webhook.trim()) body.discordWebhook = webhook.trim();
+      if (changelogWebhook.trim()) body.changelogWebhook = changelogWebhook.trim();
       const r = await api.put("/api/monitor/settings", body);
       setS(r.data);
       setWebhook("");
+      setChangelogWebhook("");
       toast.success("Alertas guardadas");
     } catch (err) {
       toast.error(getApiError(err, "No se pudo guardar"));
@@ -207,6 +216,25 @@ function AlertSettings() {
       setS(r.data);
     } catch (err) {
       toast.error(getApiError(err));
+    }
+  };
+
+  const removeChangelogWebhook = async () => {
+    try {
+      const r = await api.put("/api/monitor/settings", { changelogWebhook: "" });
+      setS(r.data);
+      toast.success("Los avisos de cambios usarán el webhook de las alertas");
+    } catch (err) {
+      toast.error(getApiError(err));
+    }
+  };
+
+  const testChangelog = async () => {
+    try {
+      await api.post("/api/monitor/changelog/test");
+      toast.success("Ejemplo de actualización enviado a Discord");
+    } catch (err) {
+      toast.error(getApiError(err, "No se pudo enviar"));
     }
   };
 
@@ -275,6 +303,46 @@ function AlertSettings() {
           <input type="checkbox" checked={s.botCrash} onChange={(e) => set("botCrash", e.target.checked)} />
           Avisar si un bot se cae y no logra reiniciarse
         </label>
+      </div>
+
+      <div className="mon-subsection">
+        <h4>Avisos de cambios</h4>
+        <p className="mon-hint">
+          Manda a Discord un embed con las mejoras cada vez que se actualiza el panel, y avisa los cambios importantes
+          hechos desde aquí (servidores creados o borrados, permisos, usuarios, encendido/apagado…).
+        </p>
+        <div className="mon-checks">
+          <label className="mon-check">
+            <input type="checkbox" checked={s.changelogEnabled} onChange={(e) => set("changelogEnabled", e.target.checked)} />
+            Avisar las actualizaciones del panel (lista de cambios)
+          </label>
+          <label className="mon-check">
+            <input type="checkbox" checked={s.activityEnabled} onChange={(e) => set("activityEnabled", e.target.checked)} />
+            Avisar los cambios hechos desde el panel y quién los hizo
+          </label>
+        </div>
+        <label className="mon-field mon-field--full">
+          <span>
+            Webhook para los cambios <span className="mon-optional">(opcional)</span>{" "}
+            {s.changelogWebhookSet && <em className="mon-ok">configurado ({s.changelogWebhookHint})</em>}
+          </span>
+          <input
+            type="password"
+            autoComplete="off"
+            value={changelogWebhook}
+            onChange={(e) => setChangelogWebhook(e.target.value)}
+            placeholder={s.changelogWebhookSet ? "Pega otra URL para cambiarlo" : "Vacío = mismo canal que las alertas"}
+          />
+          <small>Útil para mandar los cambios a un canal #novedades distinto del de alertas.</small>
+        </label>
+        <div className="mon-actions mon-actions--left">
+          {s.changelogWebhookSet && (
+            <button className="mon-btn mon-btn--ghost" onClick={removeChangelogWebhook}>Usar el webhook de alertas</button>
+          )}
+          {(s.webhookSet || s.changelogWebhookSet) && (
+            <button className="mon-btn mon-btn--ghost" onClick={testChangelog}>Enviar ejemplo</button>
+          )}
+        </div>
       </div>
 
       <div className="mon-actions">

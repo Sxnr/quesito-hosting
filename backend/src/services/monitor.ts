@@ -28,6 +28,10 @@ export interface MonitorSettings {
   mcCrash: boolean
   botCrash: boolean
   retentionDays: number
+  // Avisos de cambios (services/changelog.ts)
+  changelogEnabled: boolean  // commits nuevos al actualizar el panel
+  activityEnabled: boolean   // cambios hechos desde el panel
+  changelogWebhook: string   // vacío = usa el webhook de las alertas
 }
 
 export const DEFAULT_SETTINGS: MonitorSettings = {
@@ -42,6 +46,9 @@ export const DEFAULT_SETTINGS: MonitorSettings = {
   mcCrash: true,
   botCrash: true,
   retentionDays: 30,
+  changelogEnabled: true,
+  activityEnabled: true,
+  changelogWebhook: '',
 }
 
 const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/
@@ -133,13 +140,18 @@ export class MonitorService {
     }
     num('cpuPct', 10, 100); num('ramPct', 10, 100); num('diskPct', 10, 100)
     num('tempC', 40, 110); num('sustainMin', 1, 60); num('retentionDays', 1, 365)
-    for (const k of ['enabled', 'mcCrash', 'botCrash'] as const) {
+    for (const k of ['enabled', 'mcCrash', 'botCrash', 'changelogEnabled', 'activityEnabled'] as const) {
       if (patch[k] !== undefined) next[k] = !!patch[k]
     }
     if (patch.discordWebhook !== undefined) {
       const url = String(patch.discordWebhook).trim()
       if (!isValidWebhook(url)) throw bad('La URL del webhook de Discord no es válida')
       next.discordWebhook = url
+    }
+    if (patch.changelogWebhook !== undefined) {
+      const url = String(patch.changelogWebhook).trim()
+      if (!isValidWebhook(url)) throw bad('La URL del webhook de cambios no es válida')
+      next.changelogWebhook = url
     }
     if (patch.mention !== undefined) {
       const m = String(patch.mention).trim().slice(0, 100)
