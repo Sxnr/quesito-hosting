@@ -9,15 +9,8 @@ import axios from "axios";
 import { pipeline } from "stream/promises";
 import AdmZip from "adm-zip";
 import { MC_CONFIG } from "../config/minecraft";
+import { safeResolve } from "../utils/safePath";
 
-function safeResolve(baseDir: string, subPath = "") {
-  const resolved = path.resolve(baseDir, subPath);
-  const normalizedBase = path.resolve(baseDir);
-  if (!resolved.startsWith(normalizedBase)) {
-    throw new Error("Path no permitido");
-  }
-  return resolved;
-}
 
 function isTextFile(filePath: string) {
   return /\.(txt|properties|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|mcmeta)$/i.test(filePath);
@@ -208,6 +201,24 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   );
 
   // ── Red y Dominio ──────────────────────────────────────
+
+  // Estado global de red: modo, IP pública detectada y DDNS
+  fastify.get(
+    "/api/minecraft/ddns",
+    { preHandler: [fastify.authenticate] },
+    async () => ({
+      ...fastify.ddns.getStatus(),
+      domain: MC_CONFIG.domain,
+      portRange: [MC_CONFIG.basePort, MC_CONFIG.basePort + MC_CONFIG.portScanLimit - 1],
+    }),
+  );
+
+  // Fuerza una revisión inmediata de la IP pública
+  fastify.post(
+    "/api/minecraft/ddns/check",
+    { preHandler: [fastify.requireAdmin] },
+    async () => fastify.ddns.check(),
+  );
 
   // Estado actual de red/dominio de la instancia (para el tab del frontend)
   fastify.get<{ Params: { id: string } }>(

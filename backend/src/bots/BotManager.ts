@@ -8,10 +8,18 @@
 // =========================================================
 
 import { EventEmitter } from 'events'
-import { spawn, execSync, type ChildProcess } from 'child_process'
+import { spawn, execSync, execFileSync, type ChildProcess } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { BOT_CONFIG } from '../config/bots'
+import { safeResolve } from '../utils/safePath'
+
+// URL de repositorio aceptada para clonar bots
+function isValidRepoUrl(url: string): boolean {
+  if (/[\s'"`$;&|<>\\]/.test(url) || url.startsWith('-')) return false
+  return /^https:\/\/([\w.%-]+(:[\w.%-]+)?@)?[\w.-]+(:\d+)?\/[\w./~-]+$/.test(url)
+    || /^git@[\w.-]+:[\w./~-]+$/.test(url)
+}
 
 export type BotStatus =
   | 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
@@ -38,12 +46,6 @@ interface BotRuntime extends EventEmitter {
   startedAt: number | null
 }
 
-function safeResolve(baseDir: string, subPath = ''): string {
-  const resolved = path.resolve(baseDir, subPath)
-  const normalizedBase = path.resolve(baseDir)
-  if (!resolved.startsWith(normalizedBase)) throw new Error('Path no permitido')
-  return resolved
-}
 
 function isTextFile(filePath: string): boolean {
   return /\.(txt|properties|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|env|mcmeta|js|ts|py|md|lock|gitignore|gitattributes)$/i.test(
@@ -145,8 +147,14 @@ export class BotManager {
 
     // Si es git, clona el repo directo a la carpeta destino (git crea la carpeta)
     if (meta.source === 'git' && meta.repo) {
+      // Solo URLs de repositorio reconocibles (https:// o git@host:ruta).
+      // Además se llama a git SIN shell y con "--" para que la URL nunca
+      // se interprete como comando ni como opción de git.
+      if (!isValidRepoUrl(meta.repo)) {
+        throw new Error('URL de repositorio no válida: usa https://... o git@host:usuario/repo.git')
+      }
       try {
-        execSync(`git clone --depth 1 "${meta.repo}" "${botDir}"`, {
+        execFileSync('git', ['clone', '--depth', '1', '--', meta.repo, botDir], {
           stdio: 'pipe',
         })
       } catch (err: any) {
@@ -501,7 +509,7 @@ export class BotManager {
       }
       // 3) Descarta cambios locales y limpia no rastreados
       execSync('git reset --hard', { cwd: botDir, stdio: 'pipe' })
-      execSync(`git reset --hard ${upstream}`, { cwd: botDir, stdio: 'pipe' }).toString().trim()
+      execFileSync('git', ['reset', '--hard', upstream], { cwd: botDir, stdio: 'pipe' }).toString().trim()
       execSync('git clean -fdx', { cwd: botDir, stdio: 'pipe' }).toString().trim()
       this.pushLog(id, `[${meta.name}] git pull forzado: repo actualizado a ${upstream} (cambios locales descartados)`)
     } catch (err: any) {

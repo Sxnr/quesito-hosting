@@ -41,7 +41,7 @@ export default async function processesRoutes(fastify: FastifyInstance) {
   fastify.post<{
     Body: { service: string }
   }>('/api/services/restart', {
-    preHandler: [fastify.authenticate],
+    preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     const { service } = request.body
 

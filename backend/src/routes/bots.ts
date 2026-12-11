@@ -23,7 +23,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       env?: Record<string, string>
       autostart?: boolean
     }
-  }>('/api/bots', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+  }>('/api/bots', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
 
     const { name, source, repo, runCommand, env, autostart } = request.body
     if (!name || !source) return reply.status(400).send({ error: 'missing_fields' })
@@ -33,6 +33,8 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const bot = await fastify.bots.createBot({ name, source, repo, runCommand, env, autostart })
       return { success: true, bot }
     } catch (err: any) {
+      if (String(err?.message).startsWith('URL de repositorio no válida'))
+        return reply.status(400).send({ error: 'invalid_repo', message: err.message })
       request.log.error({ err }, 'Error creando bot')
       return reply.status(500).send({ error: 'create_error', message: err.message })
     }
@@ -56,7 +58,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Eliminar (solo admin) ───────────────────────────
   fastify.delete<{ Params: { id: string } }>(
-    '/api/bots/:id', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
   
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
@@ -67,7 +69,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
   // ── Start / Stop / Restart ───────────────────────────
   for (const [verb, method] of [['start', 'startBot'], ['stop', 'stopBot'], ['restart', 'restartBot']] as const) {
     fastify.post<{ Params: { id: string } }>(
-      `/api/bots/:id/${verb}`, { preHandler: [fastify.authenticate] }, async (request, reply) => {
+      `/api/bots/:id/${verb}`, { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
         const id = parseInt(request.params.id)
         if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
         try { (fastify.bots as any)[method](id); return { success: true, message: `Bot ${verb}` } }
@@ -77,7 +79,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── git pull (solo git) ──────────────────────────────
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/pull', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/pull', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.pullRepo(id); return { success: true, message: 'git pull ejecutado' } }
@@ -86,7 +88,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── git pull forzado (sobreescribe cambios locales) ──
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/pull/force', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/pull/force', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.forcePullRepo(id); return { success: true, message: 'git pull forzado ejecutado' } }
@@ -95,7 +97,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Install dependencies ─────────────────────────────
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/install', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/install', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.installDependencies(id); return { success: true } }
@@ -104,7 +106,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Rebuild (npm run build) ──────────────────────────
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/rebuild', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/rebuild', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.rebuild(id); return { success: true } }
@@ -113,7 +115,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Restart and install ──────────────────────────────
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/restart-install', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/restart-install', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.restartAndInstall(id); return { success: true } }
@@ -122,7 +124,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Redeploy (pull + install + build + restart) ──────
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/redeploy', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/redeploy', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.redeploy(id); return { success: true } }
@@ -131,7 +133,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Leer contenido crudo del .env ────────────────────
   fastify.get<{ Params: { id: string } }>(
-    '/api/bots/:id/env', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/env', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return { content: fastify.bots.getEnvRaw(id) } }
@@ -140,7 +142,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Guardar .env (editor crudo) ──────────────────────
   fastify.put<{ Params: { id: string }; Body: { content: string } }>(
-    '/api/bots/:id/env', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/env', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.updateEnv(id, request.body.content || ''); return { success: true } }
@@ -149,7 +151,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Enviar comando a la consola ──────────────────────
   fastify.post<{ Params: { id: string }; Body: { command: string } }>(
-    '/api/bots/:id/command', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/command', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       const { command } = request.body
@@ -160,7 +162,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── Limpiar consola ───────────────────────────────────
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/console/clear', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/console/clear', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.clearConsole(id); return { success: true } }
@@ -220,7 +222,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
 
   // ── File manager ─────────────────────────────────────
   fastify.get<{ Params: { id: string }; Querystring: { dir?: string } }>(
-    '/api/bots/:id/files', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/files', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return fastify.bots.listFiles(id, request.query.dir || '') }
@@ -228,7 +230,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     })
 
   fastify.get<{ Params: { id: string }; Querystring: { path: string } }>(
-    '/api/bots/:id/file', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/file', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return fastify.bots.readFile(id, request.query.path) }
@@ -236,7 +238,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     })
 
   fastify.put<{ Params: { id: string }; Body: { path: string; content: string } }>(
-    '/api/bots/:id/file', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/file', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.writeFile(id, request.body.path, request.body.content); return { success: true } }
@@ -244,7 +246,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     })
 
   fastify.delete<{ Params: { id: string }; Querystring: { path: string } }>(
-    '/api/bots/:id/file', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/file', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.deletePath(id, request.query.path); return { success: true } }
@@ -252,7 +254,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     })
 
   fastify.post<{ Params: { id: string } }>(
-    '/api/bots/:id/upload', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    '/api/bots/:id/upload', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       const data = await request.file()

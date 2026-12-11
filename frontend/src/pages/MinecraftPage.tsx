@@ -11,7 +11,6 @@ import { DownloadJarModal } from "../components/DownloadJarModal";
 import ConsoleLine from "../components/ConsoleLine";
 import { toast } from "../components/Toast";
 
-const FALLBACK_HOST = "172.22.165.77";
 
 // ── Tipos ─────────────────────────────────────────────────
 
@@ -261,7 +260,7 @@ function InstanceCard({
           {instance.network_address ??
             instance.fqdn ??
             instance.tunnel_address ??
-            `${FALLBACK_HOST}:${instance.port}`}
+            `:${instance.port}`}
         </code>
         <button
           className="mc-btn mc-btn--ghost mc-btn--xs"
@@ -271,7 +270,7 @@ function InstanceCard({
               instance.network_address ??
                 instance.fqdn ??
                 instance.tunnel_address ??
-                `172.22.165.77:${instance.port}`,
+                `:${instance.port}`,
             );
           }}
           title="Copiar IP"

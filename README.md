@@ -6,6 +6,9 @@ Panel de administración **self-hosted** para gestionar servidores, instancias d
 
 **URL de producción:** [quesitohosting.shop](https://quesitohosting.shop)
 
+> 📋 **[ROADMAP.md](ROADMAP.md)** — qué falta arreglar y qué viene.
+> 🛠️ **[SERVIDOR.md](SERVIDOR.md)** — guía de puesta en marcha del servidor (router, Cloudflare, IP pública, deploy).
+
 ---
 
 ## 🧱 Stack tecnológico
@@ -263,11 +266,12 @@ cd backend
 cp .env.example .env
 # Edita .env (DB_*, JWT_SECRET, rutas de módulos)
 npm install
-# Crea la base de datos y tablas (una vez):
+# Crea la base de datos (una vez):
 #   psql -U postgres -c "CREATE DATABASE quesito_hosting;"
-#   psql -U postgres -d quesito_hosting -f sql/schema.sql
+# Crea/actualiza las tablas (aplica solo las migraciones pendientes):
+#   npm run migrate
 # Crea el usuario admin inicial:
-#   npm run create-admin
+#   npm run create-admin -- tu_usuario
 npm run dev
 ```
 
@@ -286,9 +290,9 @@ npm run dev
 
 ### 1. Clonar
 ```bash
-cd /opt
-git clone https://github.com/Sxnr/quesito-hosting.git
-cd quesito-hosting
+# PM2 y Nginx esperan el proyecto en /opt/completo-hosting
+sudo git clone https://github.com/Sxnr/quesito-hosting.git /opt/completo-hosting
+cd /opt/completo-hosting
 ```
 
 ### 2. Build
@@ -312,17 +316,24 @@ DB_NAME=quesito_hosting
 DB_USER=quesito
 DB_PASSWORD=tu_password
 
-JWT_SECRET=cambia_esto_por_un_secreto_largo_y_seguro
+JWT_SECRET=<openssl rand -hex 48>   # obligatorio, mín. 32 caracteres
 JWT_EXPIRES_IN=8h
 
 # Minecraft
-MC_SERVERS_DIR=/opt/quesito-hosting/minecraft/servers
-MC_JARS_DIR=/opt/quesito-hosting/minecraft/jars
+MC_SERVERS_DIR=/opt/completo-hosting/minecraft/servers
+MC_JARS_DIR=/opt/completo-hosting/minecraft/jars
 JAVA_EXECUTABLE=java
 MINECRAFT_BASE_PORT=25565
+MC_PORT_SCAN_LIMIT=36            # 25565–25600 (igual que en el router)
+MC_DOMAIN=quesitohosting.shop
+MC_NETWORK_MODE=public_ip
+PUBLIC_IP=                       # vacío = detección automática + DDNS
+MC_DDNS_INTERVAL_MIN=5
+CLOUDFLARE_API_TOKEN=
+CLOUDFLARE_ZONE_ID=
 
 # Bots
-BOTS_DIR=/opt/quesito-hosting/backend/bots
+BOTS_DIR=/opt/completo-hosting/backend/bots
 BOT_RUN_CMD=npm start
 
 # Power (Wake-on-LAN + apagado host)
@@ -333,7 +344,7 @@ POWER_WOL_PORT=9
 POWER_OFF_COMMAND=systemctl poweroff
 
 # Bases de datos (nativo)
-DB_INSTANCES_DIR=/opt/quesito-hosting/db
+DB_INSTANCES_DIR=/opt/completo-hosting/db
 DB_BASE_PORT=3306
 PG_INITDB=/usr/lib/postgresql/16/bin/initdb
 PG_SERVER=/usr/lib/postgresql/16/bin/postgres
@@ -341,7 +352,7 @@ MARIADB_SERVER=mariadbd
 MYSQL_SERVER=mysqld
 
 # Web Hosting (nativo)
-WEB_SITES_DIR=/opt/quesito-hosting/web
+WEB_SITES_DIR=/opt/completo-hosting/web
 NGINX_SITES_AVAILABLE=/etc/nginx/sites-available
 NGINX_SITES_ENABLED=/etc/nginx/sites-enabled
 NGINX_RELOAD_CMD=systemctl reload nginx
@@ -371,19 +382,20 @@ sudo nginx -t && sudo systemctl reload nginx
 ```
 
 ### 6. Cloudflare
-- Apunta `quesitohosting.shop` a la IP de tu servidor (o usa Cloudflare Tunnel si no tienes IPv4 público).
-- Activa el proxy (nube naranja) ✅ y SSL/TLS en modo **Full**.
+- El **panel** (`quesitohosting.shop`) entra por Cloudflare Tunnel con proxy (nube naranja) y SSL/TLS en modo **Full**.
+- Los **servidores de Minecraft** se publican con registros `A` + `SRV` **sin proxy** (nube gris) hacia la IP pública;
+  el panel los crea solo y el DDNS los actualiza si la IP cambia. Paso a paso en [SERVIDOR.md](SERVIDOR.md).
 
 ---
 
 ## 🔄 Actualizar en producción
 
 ```bash
-cd /opt/quesito-hosting
+cd /opt/completo-hosting
 git pull origin main
 
 # Backend
-cd backend && npm ci && npm run build && pm2 restart completo-hosting-backend
+cd backend && npm ci && npm run migrate && npm run build && pm2 restart completo-hosting-backend
 
 # Frontend (Nginx sirve el build estático)
 cd ../frontend && npm ci && npm run build
@@ -394,8 +406,10 @@ cd ../frontend && npm ci && npm run build
 ---
 
 ## 👤 Usuarios y roles
-- Roles: `admin` (acceso total) y `user`.
-- El admin inicial se crea con `npm run create-admin`.
+- Roles: `admin` (acceso total) y `viewer`.
+- Un `viewer` puede ver todo y encender/apagar servidores de Minecraft y bases de datos, pero **no** puede crear, borrar,
+  subir archivos, editar `.env`, gestionar bots ni reiniciar servicios del sistema.
+- Un admin se crea (o se resetea su contraseña) con `npm run create-admin -- <usuario>`; la contraseña se genera al azar y se muestra una vez.
 - Desde **Settings** un admin puede crear/eliminar usuarios y cambiar contraseñas.
 
 ---

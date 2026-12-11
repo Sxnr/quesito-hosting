@@ -1,0 +1,178 @@
+# 🛠️ Puesta en marcha del servidor (casa nueva · Movistar)
+
+Guía paso a paso para dejar Quesito Hosting funcionando con **IP pública**, de modo que los jugadores entren con
+`mi-server-survival.quesitohosting.shop` sin escribir puerto.
+
+```
+Jugador ──► mi-server-survival.quesitohosting.shop
+              │  DNS Cloudflare (nube GRIS):
+              │    SRV _minecraft._tcp.mi-server-survival → mi-server-survival.quesitohosting.shop:25566
+              │    A   mi-server-survival                 → IP pública de Movistar (la mantiene el DDNS)
+              ▼
+         Router Movistar  ── TCP 25565–25600 ──►  Servidor Debian (ej. 192.168.1.50) ──► instancia :25566
+
+Panel web (quesitohosting.shop) ──► sigue por Cloudflare Tunnel (no cambia)
+```
+
+> El orden importa: **1 → 2 → 3**. Si el paso 1 falla (CGNAT), Minecraft por dominio no funcionará hasta resolverlo con Movistar.
+
+---
+
+## 1. Router Movistar (10 min)
+
+### 1.1 Confirmar IP pública (sin CGNAT)
+1. Conecta el servidor por **cable** al router y enciéndelo.
+2. Entra al router desde un navegador: `http://192.168.1.1` (la clave suele venir en la etiqueta del router).
+3. Busca **IP WAN / IP de Internet** y anótala.
+4. En el servidor ejecuta: `curl https://api.ipify.org`
+5. Compara:
+   - **Son iguales** → tienes IP pública ✅, sigue.
+   - **La WAN empieza por** `100.64.`–`100.127.`, `10.`, `172.16.`–`172.31.` o `192.168.` → hay **CGNAT** ❌.
+     Llama a Movistar y pide *"salir del CGNAT"* o *"IP pública"*. No necesitas IP fija: el panel trae DDNS.
+
+### 1.2 IP local fija para el servidor
+En el router: **LAN → DHCP → Reserva de IP / IP estática**. Asigna una IP fija a la MAC del servidor, por ejemplo `192.168.1.50`.
+(La IP actual se ve con `hostname -I`.)
+
+### 1.3 Abrir los puertos de Minecraft
+En el router: **NAT / Port Forwarding / Redirección de puertos**:
+
+| Nombre | Protocolo | Puerto externo | Puerto interno | IP destino |
+|---|---|---|---|---|
+| minecraft | TCP | 25565–25600 | 25565–25600 | 192.168.1.50 |
+
+> **No** abras el 80, el 443 ni el 22: el panel entra por Cloudflare Tunnel y no los necesita.
+
+---
+
+## 2. Cloudflare (5 min)
+
+1. **Token de API:** Cloudflare → *My Profile* → *API Tokens* → *Create Token* → plantilla **"Edit zone DNS"** →
+   *Zone Resources*: `quesitohosting.shop` → crear y copiar el token.
+2. **Zone ID:** Cloudflare → `quesitohosting.shop` → *Overview* → columna derecha → **Zone ID**.
+3. Si en el pasado se crearon registros de prueba de Minecraft (CNAME a `cfargotunnel.com`), no hace falta borrarlos a mano:
+   al volver a publicar el subdominio el panel los reemplaza por el registro A correcto.
+
+> El túnel del **panel web** (`quesitohosting.shop` → `http://localhost:80`) se queda tal cual.
+
+---
+
+## 3. Servidor Debian 12
+
+### 3.1 Paquetes del sistema (si es una instalación nueva)
+```bash
+sudo apt update && sudo apt install -y git curl nginx postgresql build-essential python3 dnsutils iputils-tracepath ufw
+```
+```bash
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - && sudo apt install -y nodejs && sudo npm i -g pm2
+```
+Java 21 (Minecraft 1.20.5 o superior lo necesita; Debian 12 solo trae Java 17):
+```bash
+sudo apt install -y wget apt-transport-https gpg && wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | sudo gpg --dearmor -o /usr/share/keyrings/adoptium.gpg && echo "deb [signed-by=/usr/share/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb bookworm main" | sudo tee /etc/apt/sources.list.d/adoptium.list && sudo apt update && sudo apt install -y temurin-21-jre
+```
+
+### 3.2 Firewall
+Solo si usas `ufw` (si no está activo, sáltalo):
+```bash
+sudo ufw allow OpenSSH && sudo ufw allow 25565:25600/tcp && sudo ufw enable
+```
+
+### 3.3 Código
+El proyecto vive en `/opt/completo-hosting` (es la ruta que usan PM2 y Nginx). Si ya estaba instalado:
+```bash
+cd /opt/completo-hosting && git pull origin main
+```
+Si es una instalación nueva:
+```bash
+sudo git clone https://github.com/Sxnr/quesito-hosting.git /opt/completo-hosting
+```
+
+### 3.4 Variables de entorno (`backend/.env`)
+Parte de `backend/.env.example`. Lo **nuevo / obligatorio** es:
+
+```env
+NODE_ENV=production
+JWT_SECRET=          # obligatorio: genera uno con  openssl rand -hex 48
+
+# Red de Minecraft
+MC_DOMAIN=quesitohosting.shop
+MC_NETWORK_MODE=public_ip
+MC_PORT_SCAN_LIMIT=36          # 25565–25600, igual que en el router
+PUBLIC_IP=                     # vacío = se detecta sola (IP dinámica)
+MC_DDNS_INTERVAL_MIN=5
+CLOUDFLARE_API_TOKEN=<token del paso 2>
+CLOUDFLARE_ZONE_ID=<zone id del paso 2>
+```
+
+> Si ya tenías un `.env` con `CLOUDFLARE_TUNNEL=...` para Minecraft, puedes dejarlo: con `MC_NETWORK_MODE=public_ip` se ignora.
+> El backend **no arranca** en producción si `JWT_SECRET` falta o tiene menos de 32 caracteres (es a propósito).
+
+### 3.5 Instalar, migrar la base de datos y compilar
+```bash
+cd /opt/completo-hosting/backend && npm ci && npm run migrate && npm run build
+```
+`npm run migrate` es seguro sobre una base de datos que ya existe: los archivos son idempotentes y cada uno se aplica una sola vez.
+
+Si es una instalación nueva, crea tu usuario admin (la contraseña se muestra **una vez**):
+```bash
+npm run create-admin -- tu_usuario
+```
+
+Frontend:
+```bash
+cd /opt/completo-hosting/frontend && npm ci && npm run build
+```
+
+### 3.6 Nginx
+```bash
+sudo cp /opt/completo-hosting/nginx.conf /etc/nginx/sites-available/quesitohosting && sudo ln -sf /etc/nginx/sites-available/quesitohosting /etc/nginx/sites-enabled/quesitohosting
+```
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+> Si `nginx -t` reclama *"duplicate map $connection_upgrade"*, ya tienes ese `map` en otro archivo: borra el bloque `map` del principio de `quesitohosting`.
+
+### 3.7 PM2
+```bash
+cd /opt/completo-hosting && pm2 start ecosystem.config.js --env production && pm2 save && pm2 startup
+```
+Si ya estaba corriendo:
+```bash
+pm2 restart completo-hosting-backend
+```
+Revisa el log: no debe aparecer ninguna línea `DDNS:` con error (cuando la IP cambia verás `DDNS: N registro(s) actualizados`):
+```bash
+pm2 logs completo-hosting-backend --lines 50
+```
+
+---
+
+## 4. Prueba final
+
+1. Diagnóstico automático en el servidor:
+   ```bash
+   bash /opt/completo-hosting/deploy/diagnostico-red.sh
+   ```
+2. En el panel: **Minecraft → crear servidor → iniciarlo → pestaña "Red y Dominio"** → escribe `mi-server-survival` → *Generar IP de conexión*.
+3. Vuelve a correr el diagnóstico con el subdominio (revisa el A y el SRV):
+   ```bash
+   bash /opt/completo-hosting/deploy/diagnostico-red.sh mi-server-survival
+   ```
+4. Desde **fuera de la casa** (datos móviles) entra en Minecraft a `mi-server-survival.quesitohosting.shop`
+   o pruébalo en <https://mcsrvstat.us>.
+   > Desde dentro de la misma red de la casa a veces no conecta por dominio (el router no hace *NAT loopback*).
+   > Eso no es un fallo del servidor: dentro de la casa usa `192.168.1.50:25566`.
+
+---
+
+## 🧯 Problemas comunes
+
+| Síntoma | Causa probable | Solución |
+|---|---|---|
+| El panel no levanta, log dice `JWT_SECRET falta o es inseguro` | `.env` sin secreto | `openssl rand -hex 48` y pegarlo en `JWT_SECRET` |
+| "No se pudo detectar la IP pública" | Sin internet o servicios bloqueados | Revisar conexión o fijar `PUBLIC_IP=` |
+| El dominio resuelve, pero Minecraft da *timeout* desde fuera | Puertos no abiertos o CGNAT | Revisar paso 1.3 y correr el diagnóstico (sección 3) |
+| `dig` del subdominio devuelve IPs de Cloudflare (104.x / 172.67.x) | Registro con **nube naranja** | Cloudflare → DNS → poner el registro en **DNS only** (gris) |
+| Funciona y al día siguiente no | Movistar cambió la IP | El DDNS lo corrige en ≤5 min; revisa `pm2 logs` por errores de DDNS |
+| "Can't connect" solo desde la casa | Router sin NAT loopback | Normal: usa la IP local dentro de casa |
+| La consola en vivo de los bots no conecta | `nginx.conf` antiguo | Repetir el paso 3.6 |

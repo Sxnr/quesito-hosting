@@ -12,7 +12,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
   // ── POST /api/auth/login ────────────────────────────────
   fastify.post<{
     Body: { username: string; password: string }
-  }>('/api/auth/login', async (request, reply) => {
+  }>('/api/auth/login', {
+    // Máx. 10 intentos por minuto por IP (fuerza bruta)
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
 
     const { username, password } = request.body
 

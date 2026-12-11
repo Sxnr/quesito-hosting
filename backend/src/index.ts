@@ -8,6 +8,7 @@ import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
 import multipart from "@fastify/multipart";
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyRequest, FastifyReply } from "fastify";
 
 import dbPlugin from "./plugins/db";
@@ -21,6 +22,7 @@ import { MinecraftManager } from "./minecraft/MinecraftManager";
 import { DatabaseManager } from "./services/databases";
 import { WebHostingManager } from "./services/webhosting";
 import { BotManager } from "./bots/BotManager";
+import { DdnsService } from "./services/ddns";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
@@ -42,7 +44,12 @@ declare module "fastify" {
       request: FastifyRequest,
       reply: FastifyReply,
     ) => Promise<void>;
+    requireAdmin: (
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ) => Promise<void>;
     minecraft: MinecraftManager;
+    ddns: DdnsService;
     databases: DatabaseManager;
     web: WebHostingManager;
     bots: BotManager;
@@ -58,8 +65,31 @@ async function bootstrap() {
     credentials: true,
   });
 
+  // Secreto JWT obligatorio: con un secreto por defecto cualquiera podría
+  // firmar tokens de admin. En producción se exige uno largo.
+  const jwtSecret = process.env.JWT_SECRET || "";
+  if (jwtSecret.length < 32 || jwtSecret.startsWith("cambia_esto")) {
+    if (process.env.NODE_ENV === "production") {
+      fastify.log.fatal(
+        "JWT_SECRET falta o es inseguro (mínimo 32 caracteres). Genera uno con: openssl rand -hex 48",
+      );
+      process.exit(1);
+    }
+    fastify.log.warn("⚠️ JWT_SECRET inseguro: solo se permite en desarrollo");
+  }
+
+  // Límite de peticiones: solo se aplica a las rutas que lo piden
+  // (login), para frenar ataques de fuerza bruta.
+  await fastify.register(rateLimit, {
+    global: false,
+    // Detrás de Cloudflare Tunnel + Nginx todas las peticiones llegan desde
+    // 127.0.0.1: se usa la IP real del visitante que envía Cloudflare.
+    keyGenerator: (req) =>
+      (req.headers["cf-connecting-ip"] as string | undefined) || req.ip,
+  });
+
   await fastify.register(jwt, {
-    secret: process.env.JWT_SECRET || "fallback-secret-cambiar",
+    secret: jwtSecret || "dev-only-secret-no-usar-en-produccion",
     sign: { expiresIn: process.env.JWT_EXPIRES_IN || "8h" },
   });
 
@@ -87,6 +117,29 @@ async function bootstrap() {
     },
   );
 
+  // Igual que authenticate, pero además exige rol admin. Usar en toda
+  // acción que escriba archivos, ejecute procesos o reinicie servicios.
+  fastify.decorate(
+    "requireAdmin",
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        await request.jwtVerify();
+      } catch {
+        return reply.status(401).send({
+          error: "unauthorized",
+          message: "Token inválido o expirado",
+        });
+      }
+      const user = request.user as { role?: string };
+      if (user.role !== "admin") {
+        return reply.status(403).send({
+          error: "forbidden",
+          message: "Solo un administrador puede hacer esto",
+        });
+      }
+    },
+  );
+
   const minecraft = new MinecraftManager(fastify.db);
   try {
     await minecraft.init();
@@ -97,6 +150,15 @@ async function bootstrap() {
     fastify.log.error(`⚠️ No se pudo inicializar MinecraftManager: ${(err as Error).message}`);
   }
   fastify.decorate("minecraft", minecraft);
+
+  // DDNS: mantiene los subdominios de Minecraft apuntando a la IP pública
+  const ddns = new DdnsService(fastify.db, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  minecraft.getPublicIp = () => ddns.getStatus().ip || process.env.PUBLIC_IP || null;
+  fastify.decorate("ddns", ddns);
+  ddns.start();
 
   const databases = new DatabaseManager(fastify.db);
   try {
@@ -142,6 +204,7 @@ async function bootstrap() {
   const shutdown = async (signal: string) => {
     fastify.log.info(`${signal} recibido — cerrando servidor...`);
     try { bots.stopAll(); } catch {}
+    ddns.stop();
     await fastify.close();
     process.exit(0);
   };

@@ -6,7 +6,11 @@
 // el jugador tenga que escribir el puerto:
 //
 //   _minecraft._tcp.<sub>.<domain>  SRV  ->  <sub>.<domain> : <allocated_port>
-//   <sub>.<domain>                 CNAME ->  <tunnel-uuid>.cfargotunnel.com
+//   <sub>.<domain>                 A    ->  <IP pública del host> (sin proxy)
+//
+// Modo recomendado: MC_NETWORK_MODE=public_ip (IP pública + port
+// forwarding en el router). El modo "tunnel" (CNAME al túnel) se conserva
+// pero NO funciona con clientes de Minecraft sin Cloudflare Spectrum.
 //
 // Como el host normalmente NO tiene IP pública, el tráfico TCP
 // llega por un túnel cloudflared saliente. El target del SRV
@@ -56,60 +60,63 @@ class CloudflareServiceClass {
     return this.client
   }
 
-  // ── Target del registro (túnel o IP de respaldo) ───────
-  // Devuelve el valor al que debe apuntar el CNAME/SRV.
-  // Prioridad: túnel cloudflared > PUBLIC_IP.
-  async resolveTarget(): Promise<{ cnameTarget: string; srvTarget: string; viaTunnel: boolean }> {
-    const tunnelHost = await this.getTunnelPublicHost()
-    if (tunnelHost) {
-      return {
-        cnameTarget: tunnelHost,       // <uuid>.cfargotunnel.com
-        srvTarget:   tunnelHost,
-        viaTunnel:   true,
-      }
-    }
-    if (MC_CONFIG.publicIp) {
-      return {
-        cnameTarget: MC_CONFIG.publicIp,
-        srvTarget:   MC_CONFIG.publicIp,
-        viaTunnel:   false,
+  // ── IP pública del host ────────────────────────────────
+  // PUBLIC_IP fija si está definida; si no, se detecta consultando
+  // servicios públicos (varios por si uno falla). Solo se envía una
+  // petición GET anónima: no viaja ningún dato del panel.
+  async getPublicIp(): Promise<string> {
+    if (MC_CONFIG.publicIp) return MC_CONFIG.publicIp
+    const sources: Array<[string, (body: string) => string | undefined]> = [
+      ['https://api.ipify.org', (b) => b.trim()],
+      ['https://ifconfig.me/ip', (b) => b.trim()],
+      ['https://1.1.1.1/cdn-cgi/trace', (b) => b.match(/^ip=(.+)$/m)?.[1]?.trim()],
+    ]
+    for (const [url, parse] of sources) {
+      try {
+        const res = await axios.get<string>(url, { timeout: 8_000, responseType: 'text' })
+        const ip = parse(String(res.data))
+        if (ip && isPublicIPv4(ip)) return ip
+      } catch {
+        /* probar la siguiente fuente */
       }
     }
     throw new Error(
-      'Sin IP pública y sin túnel configurado: define CLOUDFLARE_TUNNEL o PUBLIC_IP',
+      'No se pudo detectar la IP pública. Revisa la conexión a internet o define PUBLIC_IP',
     )
   }
 
-  // ── Publicar CNAME + SRV ───────────────────────────────
+  // ── Publicar registros del subdominio ──────────────────
+  //  public_ip: A <sub> -> IP (sin proxy)          + SRV -> <sub>:puerto
+  //  tunnel:    CNAME <sub> -> <uuid>.cfargotunnel  + SRV -> <sub>:puerto
+  // En ambos casos el SRV apunta al propio subdominio, así el jugador
+  // solo escribe "<sub>.<dominio>" sin puerto.
   async ensureDns(subdomain: string, allocatedPort: number): Promise<{
     fqdn: string
     srv: string
     connection: string
     viaTunnel: boolean
   }> {
-    const api = this.api()
-    const domain = MC_CONFIG.domain
-    const fqdn = `${subdomain}.${domain}`
+    this.api()
+    const fqdn = `${subdomain}.${MC_CONFIG.domain}`
+    const viaTunnel = MC_CONFIG.networkMode === 'tunnel'
 
-    const { cnameTarget, viaTunnel } = await this.resolveTarget()
+    if (viaTunnel) {
+      const tunnelHost = await this.getTunnelPublicHost()
+      if (!tunnelHost) {
+        throw new Error('MC_NETWORK_MODE=tunnel pero CLOUDFLARE_TUNNEL no está configurado')
+      }
+      await this.deleteRecords('A', fqdn)
+      await this.upsertRecord({ type: 'CNAME', name: fqdn, content: tunnelHost, proxied: true })
+    } else {
+      const ip = await this.getPublicIp()
+      // Un nombre no puede tener CNAME y A a la vez: borra el CNAME que
+      // pudo quedar del modo túnel antiguo.
+      await this.deleteRecords('CNAME', fqdn)
+      // proxied: false es OBLIGATORIO: con la nube naranja Cloudflare solo
+      // deja pasar HTTP y Minecraft no conecta.
+      await this.upsertRecord({ type: 'A', name: fqdn, content: ip, proxied: false })
+    }
 
-    // 1) CNAME: <sub>.<domain> -> target (proxied al túnel / IP)
-    await this.upsertRecord({
-      type: 'CNAME',
-      name: fqdn,
-      content: cnameTarget,
-      proxied: viaTunnel, // solo proxied si hay túnel; una IP directa no se proxya
-    })
-
-    // 2) SRV: _minecraft._tcp.<sub>.<domain> -> target : allocatedPort
-    // Cloudflare guarda el SRV con service/proto separados.
-    // IMPORTANTE (enrutamiento TCP): cuando se usa túnel, el target del SRV
-    // debe ser el SUBDOMINIO (fqdn), NO el hostname del túnel. El jugador
-    // resuelve el SRV, se conecta al fqdn (que es CNAME proxied al túnel) y
-    // Cloudflare asocia la conexión al Public Hostname TCP de ese hostname.
-    // Si el target fuese <uuid>.cfargotunnel.com, Cloudflare no sabría a qué
-    // hostname enrutar y la conexión se quedaría colgada (timeout).
-    const srvTarget = viaTunnel ? fqdn : cnameTarget
     const srvName = `_minecraft._tcp.${fqdn}`
     await this.upsertRecord({
       type: 'SRV',
@@ -121,17 +128,45 @@ class CloudflareServiceClass {
         priority: 0,
         weight: 5,
         port: allocatedPort,
-        target: srvTarget,
+        target: fqdn,
       },
     })
 
     return {
       fqdn,
-      srv: `_minecraft._tcp.${fqdn}`,
-      // IP final de conexión que ve el jugador (Minecraft aplica SRV)
-      connection: `${fqdn}:${allocatedPort}`,
+      srv: srvName,
+      // Lo que escribe el jugador: Minecraft resuelve el SRV y obtiene el puerto
+      connection: fqdn,
       viaTunnel,
     }
+  }
+
+  // ── Borrar todos los registros de un subdominio ────────
+  // Se usa al eliminar una instancia o al cambiarle el subdominio.
+  async deleteDns(subdomain: string): Promise<void> {
+    this.api()
+    const fqdn = `${subdomain}.${MC_CONFIG.domain}`
+    await this.deleteRecords('SRV', `_minecraft._tcp.${fqdn}`)
+    await this.deleteRecords('A', fqdn)
+    await this.deleteRecords('CNAME', fqdn)
+  }
+
+  // ── Apuntar un registro A a una IP (usado por el DDNS) ──
+  async setARecord(fqdn: string, ip: string): Promise<void> {
+    await this.upsertRecord({ type: 'A', name: fqdn, content: ip, proxied: false })
+  }
+
+  // Lee el contenido actual de un registro A (null si no existe)
+  async getARecord(fqdn: string): Promise<string | null> {
+    const api = this.api()
+    const list = await api.get(`/zones/${MC_CONFIG.cfZoneId}/dns_records`, {
+      params: { type: 'A', name: fqdn },
+    })
+    return list.data.result?.[0]?.content ?? null
+  }
+
+  isConfigured(): boolean {
+    return Boolean(MC_CONFIG.cfToken && MC_CONFIG.cfZoneId)
   }
 
   // ── Public Hostname TCP del túnel (API Zero Trust) ────
@@ -286,6 +321,16 @@ class CloudflareServiceClass {
     }
   }
 
+  // Borra todos los registros de un tipo+nombre (no falla si no hay)
+  private async deleteRecords(type: string, name: string): Promise<void> {
+    const api = this.api()
+    const zone = MC_CONFIG.cfZoneId
+    const list = await api.get(`/zones/${zone}/dns_records`, { params: { type, name } })
+    for (const rec of list.data.result ?? []) {
+      await api.delete(`/zones/${zone}/dns_records/${rec.id}`)
+    }
+  }
+
   // Upsert idempotente: busca el registro por tipo+nombre y lo actualiza,
   // o lo crea si no existe.
   private async upsertRecord(body: {
@@ -369,6 +414,20 @@ export function normalizeSubdomain(input: string): string {
     .replace(/[^a-z0-9-]/g, '-')
     .replace(/^-+|-+$/g, '')
   return clean.slice(0, 63) // límite de etiqueta DNS
+}
+
+// true si es una IPv4 pública (no privada, no CGNAT, no loopback)
+export function isPublicIPv4(ip: string): boolean {
+  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (!m) return false
+  const [a, b] = [Number(m[1]), Number(m[2])]
+  if ([m[1], m[2], m[3], m[4]].some((o) => Number(o) > 255)) return false
+  if (a === 10 || a === 127 || a === 0 || a >= 224) return false
+  if (a === 172 && b >= 16 && b <= 31) return false
+  if (a === 192 && b === 168) return false
+  if (a === 169 && b === 254) return false
+  if (a === 100 && b >= 64 && b <= 127) return false // CGNAT
+  return true
 }
 
 export const cloudflareService = new CloudflareServiceClass()

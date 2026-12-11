@@ -10,7 +10,6 @@ import { execSync } from 'child_process'
 import type { Pool } from 'pg'
 import { MinecraftInstance, type InstanceStatus } from './MinecraftInstance'
 import { MC_CONFIG } from '../config/minecraft'
-import { playitManager } from '../services/PlayitManager'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
 
 // Fill v3 (PaperMC) exige un User-Agent identificable
@@ -38,6 +37,9 @@ interface InstanceRow {
 }
 
 export class MinecraftManager {
+  // Devuelve la IP pública conocida (la inyecta el servicio DDNS)
+  public getPublicIp: () => string | null = () => MC_CONFIG.publicIp || null
+
   private db:               Pool
   private instances:        Map<number, MinecraftInstance> = new Map()
   private downloadProgress: Map<string, {
@@ -62,10 +64,6 @@ export class MinecraftManager {
     for (const row of rows) {
       const instance = new MinecraftInstance(row.id, row.folder_name)
       this.instances.set(row.id, instance)
-      // Restaurar túnel en memoria si existe en DB
-      if (row.tunnel_address) {
-        playitManager.setTunnel(row.id, row.tunnel_address)
-      }
     }
 
     console.log(`✅ MinecraftManager: ${rows.length} instancias cargadas`)
@@ -82,7 +80,7 @@ export class MinecraftManager {
     port?:        number
     ramMb?:       number
     createdBy?:   number
-  }): Promise<InstanceRow & { tunnel_address: string }> {
+  }): Promise<InstanceRow> {
     const folderName = opts.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -99,16 +97,10 @@ export class MinecraftManager {
       'server-port': port,
     }
 
-    // Crear túnel playit para este puerto
-    const tunnelAddress = await playitManager.createTunnel(
-      -1, // ID temporal, se actualiza después
-      port
-    )
-
     const { rows } = await this.db.query<InstanceRow>(
       `INSERT INTO minecraft_instances
-        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name, properties, created_by, tunnel_address)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name, properties, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         opts.name,
@@ -122,14 +114,10 @@ export class MinecraftManager {
         folderName,
         JSON.stringify(properties),
         opts.createdBy || null,
-        tunnelAddress,
       ]
     )
 
     const row = rows[0]
-
-    // Actualizar el túnel con el ID real
-    playitManager.setTunnel(row.id, tunnelAddress)
 
     const instanceDir = path.join(MC_CONFIG.serversDir, folderName)
     fs.mkdirSync(instanceDir, { recursive: true })
@@ -138,7 +126,7 @@ export class MinecraftManager {
     const instance = new MinecraftInstance(row.id, folderName)
     this.instances.set(row.id, instance)
 
-    return { ...row, tunnel_address: tunnelAddress }
+    return row
   }
 
   // ── Red y Dominio ─────────────────────────────────────
@@ -164,7 +152,7 @@ export class MinecraftManager {
       dns_created: row.dns_created,
       fqdn,
       srv: fqdn ? `_minecraft._tcp.${fqdn}` : null,
-      connection: fqdn ? `${fqdn}:${port}` : null,
+      connection: fqdn,
     }
   }
 
@@ -201,12 +189,22 @@ export class MinecraftManager {
     // 1) Registros DNS en Cloudflare
     const dns = await cloudflareService.ensureDns(subdomain, allocatedPort)
 
+    // 1b) Si la instancia tenía otro subdominio publicado, borra sus
+    // registros para no dejar nombres huérfanos apuntando al servidor.
+    if (row.subdomain && row.subdomain !== subdomain && row.dns_created) {
+      try {
+        await cloudflareService.deleteDns(row.subdomain)
+      } catch (err) {
+        console.error(`No se pudieron borrar los DNS antiguos de ${row.subdomain}:`, (err as Error).message)
+      }
+    }
+
     // 2) Enrutamiento del tráfico hacia la instancia.
     // Con cloudflared en modo --token (remotely-managed) la config local
     // se ignora: el Public Hostname TCP se define en la config remota del
     // túnel vía la API de Zero Trust. Si el túnel está configurado, siempre
     // usamos esa vía remota.
-    if (dns.viaTunnel && MC_CONFIG.cfTunnel) {
+    if (dns.viaTunnel && MC_CONFIG.networkMode === 'tunnel' && MC_CONFIG.cfTunnel) {
       const all = await this.getAllProvisioned(id, subdomain, allocatedPort)
       try {
         await cloudflareService.ensureTunnelPublicHostname(all)
@@ -284,10 +282,24 @@ export class MinecraftManager {
     const instance = this.instances.get(id)
     if (instance?.isRunning) await instance.stop()
 
-    const { rows } = await this.db.query<{ folder_name: string }>(
-      'SELECT folder_name FROM minecraft_instances WHERE id = $1',
+    const { rows } = await this.db.query<{
+      folder_name: string
+      subdomain: string | null
+      dns_created: boolean
+    }>(
+      'SELECT folder_name, subdomain, dns_created FROM minecraft_instances WHERE id = $1',
       [id]
     )
+
+    // Borra los registros DNS del subdominio (best-effort: si Cloudflare
+    // falla, la instancia igual se elimina y se avisa en el log)
+    if (rows[0]?.subdomain && rows[0].dns_created) {
+      try {
+        await cloudflareService.deleteDns(rows[0].subdomain)
+      } catch (err) {
+        console.error(`No se pudieron borrar los DNS de ${rows[0].subdomain}:`, (err as Error).message)
+      }
+    }
 
     if (rows[0]) {
       const folderPath = path.join(MC_CONFIG.serversDir, rows[0].folder_name)
@@ -298,7 +310,6 @@ export class MinecraftManager {
 
     await this.db.query('DELETE FROM minecraft_instances WHERE id = $1', [id])
     this.instances.delete(id)
-    playitManager.removeTunnel(id)
   }
 
   async getInstance(id: number): Promise<InstanceRow | null> {
@@ -313,7 +324,7 @@ export class MinecraftManager {
     status:          InstanceStatus
     playerCount:     number
     players:         string[]
-    tunnel_address:  string
+    tunnel_address:  string | null
     fqdn:            string | null
     network_address: string
   })[]> {
@@ -326,20 +337,21 @@ export class MinecraftManager {
       const fqdn = row.subdomain && row.dns_created
         ? `${row.subdomain}.${MC_CONFIG.domain}`
         : null
-      const tunnelAddress =
-        playitManager.getTunnel(row.id) ??
-        row.tunnel_address ??
-        `172.22.165.77:${row.port}`
+      // Sin dominio publicado: IP pública + puerto (si se conoce)
+      const ip = this.getPublicIp()
+      const port = row.allocated_port ?? row.port
+      const ipAddress = ip ? `${ip}:${port}` : `:${port}`
       return {
         ...row,
         status:          instance?.status      || 'offline',
         playerCount:     instance?.playerCount || 0,
         players:         instance?.players     || [],
-        tunnel_address:  tunnelAddress,
+        // Se mantiene el campo por compatibilidad con el frontend
+        tunnel_address:  ipAddress,
         fqdn,
         // Dirección preferida para mostrar: el dominio cuando está
-        // publicado (dns_created), de lo contrario el túnel playit/fallback.
-        network_address: fqdn ?? tunnelAddress,
+        // publicado (dns_created), de lo contrario IP pública:puerto.
+        network_address: fqdn ?? ipAddress,
       }
     })
   }

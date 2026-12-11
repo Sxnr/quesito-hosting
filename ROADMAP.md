@@ -1,6 +1,6 @@
 # 🧀 Quesito Hosting — Roadmap
 
-> Última revisión: 27-11-2026 · Estado actual: **servidor apagado por mudanza** (Entel → Movistar).
+> Última revisión: 11-12-2026 · Estado actual: **código listo para la casa nueva (Movistar)**; falta configurar router y servidor según [SERVIDOR.md](SERVIDOR.md).
 >
 > Este roadmap reemplaza a la sección "Roadmap" del README como fuente de verdad.
 > Cada tarea tiene prioridad (**P0** bloqueante · **P1** importante · **P2** mejora) y
@@ -41,19 +41,19 @@ No es código, pero sin esto nada de la fase 2 funciona.
 
 Hallazgos reales del código. Son lo primero porque el panel controla todo el servidor.
 
-- [ ] **P0 · Inyección de comandos en `git clone`**
+- [x] **P0 · Inyección de comandos en `git clone`**
   `backend/src/bots/BotManager.ts:149` arma `git clone "${meta.repo}"` con `execSync` (pasa por shell). Una URL con `$(...)` ejecuta comandos como el usuario del backend.
   **Fix:** usar `spawn('git', ['clone', '--depth', '1', '--', repo, botDir])` sin shell y validar que la URL sea `https://` o `git@`.
-- [ ] **P0 · Escape de carpeta en `safeResolve`**
+- [x] **P0 · Escape de carpeta en `safeResolve`** ✅ *utils/safePath.ts*
   `backend/src/routes/minecraft.ts:13`, `backend/src/bots/BotManager.ts:41`, `backend/src/services/webhosting.ts:29` comparan con `startsWith(base)` sin separador: `/servers/mundo` deja pasar `/servers/mundo-otro/...`.
   **Fix:** `resolved === base || resolved.startsWith(base + path.sep)`; extraer a una utilidad común `utils/safePath.ts`.
-- [ ] **P0 · Permisos por rol incompletos**
+- [x] **P0 · Permisos por rol incompletos** ✅ *hook `requireAdmin`*
   `routes/bots.ts` tiene ~21 endpoints y solo 1 chequeo de admin; `routes/processes.ts` no tiene ninguno (un `viewer` puede reiniciar `ssh`/`nginx`). Un viewer que sube archivos o edita el `.env` de un bot = ejecución de código.
   **Fix:** hook `requireAdmin` reutilizable y aplicarlo a toda acción que escriba, ejecute o reinicie.
-- [ ] **P0 · Secreto JWT por defecto**
+- [x] **P0 · Secreto JWT por defecto**
   `backend/src/index.ts:62` usa `"fallback-secret-cambiar"` si falta `JWT_SECRET`.
   **Fix:** abortar el arranque si `JWT_SECRET` no existe o tiene < 32 caracteres en producción.
-- [ ] **P1 · Rate limit en login** — añadir `@fastify/rate-limit` en `/api/auth/login` (fuerza bruta).
+- [x] **P1 · Rate limit en login** — añadir `@fastify/rate-limit` en `/api/auth/login` (fuerza bruta). ✅ *usa la IP real de Cloudflare*
 - [ ] **P1 · Contraseñas de bases de datos en texto plano** en `database_instances.db_password` → cifrarlas (AES-GCM con clave en `.env`).
 - [ ] **P1 · Token en la URL del WebSocket** (`?token=`) queda en logs de Nginx → usar un ticket corto de un solo uso (`POST /api/ws-ticket`) o enviar el token en el primer mensaje.
 - [ ] **P1 · Ejecutar el backend sin root** con usuario `quesito` + reglas `sudoers` solo para `systemctl reload nginx`, `php-fpm`, `poweroff`.
@@ -73,18 +73,18 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 ```
 
 ### Fixes de lo actual
-- [ ] **P0** El modo túnel TCP **no sirve para Minecraft** (Cloudflare solo proxya HTTP salvo Spectrum de pago). Dejar de usarlo para Minecraft.
-- [ ] **P0** `services/cloudflare.ts` → `ensureDns`: con IP crea un **CNAME a una IP** (inválido). Debe crear un **registro A** `proxied: false`.
-- [ ] **P0** `resolveTarget()` prefiere siempre el túnel si existe `CLOUDFLARE_TUNNEL`. Como el panel seguirá con túnel, Minecraft también intentaría usarlo.
+- [x] **P0** El modo túnel TCP **no sirve para Minecraft** (Cloudflare solo proxya HTTP salvo Spectrum de pago). Dejar de usarlo para Minecraft.
+- [x] **P0** `services/cloudflare.ts` → `ensureDns`: con IP crea un **CNAME a una IP** (inválido). Debe crear un **registro A** `proxied: false`.
+- [x] **P0** `resolveTarget()` prefiere siempre el túnel si existe `CLOUDFLARE_TUNNEL`. Como el panel seguirá con túnel, Minecraft también intentaría usarlo.
   **Fix:** nueva variable `MC_NETWORK_MODE=public_ip | tunnel` (por defecto `public_ip`).
-- [ ] **P1** Eliminar `services/PlayitManager.ts` (IP `172.22.165.77` y direcciones playit hardcodeadas) o dejarlo como modo opcional `MC_NETWORK_MODE=playit`.
-- [ ] **P1** Al **borrar** una instancia, borrar también sus registros A + SRV en Cloudflare.
-- [ ] **P1** Al **cambiar** el subdominio, borrar los registros antiguos.
+- [x] **P1** Eliminar `services/PlayitManager.ts` (IP `172.22.165.77` y direcciones playit hardcodeadas) o dejarlo como modo opcional `MC_NETWORK_MODE=playit`. ✅ *eliminado*
+- [x] **P1** Al **borrar** una instancia, borrar también sus registros A + SRV en Cloudflare.
+- [x] **P1** Al **cambiar** el subdominio, borrar los registros antiguos.
 
 ### Nuevo
-- [ ] **P0 · Servicio DDNS** (`services/ddns.ts`): cada 5 min consulta la IP pública; si cambió, actualiza **todos** los registros A de Minecraft en Cloudflare. Mostrar en el dashboard "IP pública actual / última actualización".
-- [ ] **P1** Registro base `mc.quesitohosting.shop` como respaldo (`mc.quesitohosting.shop:25566`).
-- [ ] **P1** Rango de puertos configurable `MC_PORT_RANGE=25565-25600` y error claro cuando se agota.
+- [x] **P0 · Servicio DDNS** (`services/ddns.ts`): cada 5 min consulta la IP pública; si cambió, actualiza **todos** los registros A de Minecraft en Cloudflare. Mostrar en el dashboard "IP pública actual / última actualización". ✅ *backend + `GET /api/minecraft/ddns`; falta mostrarlo en el dashboard*
+- [x] **P1** Registro base `mc.quesitohosting.shop` como respaldo (`mc.quesitohosting.shop:25566`). ✅ *`MC_BASE_RECORD`*
+- [x] **P1** Rango de puertos configurable `MC_PORT_RANGE=25565-25600` y error claro cuando se agota. ✅ *`MC_PORT_SCAN_LIMIT=36`*
 - [ ] **P1** Botón **"Probar conexión"** en la pestaña Red y Dominio (resolver SRV + conectar al puerto desde fuera, o vía una API de comprobación).
 - [ ] **P2** Integración opcional con **TCPShield** (anti-DDoS) si algún servidor se vuelve público.
 - [ ] **P2** Migración SQL para limpiar columnas obsoletas (`tunnel_address`) cuando se elimine playit.
@@ -93,19 +93,19 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 
 ## 🧹 Fase 3 — Orden y consistencia (fixes)
 
-- [ ] **P1 · Nombres mezclados** "completo/completos" vs "quesito":
+- [ ] **P1 · Nombres mezclados** "completo/completos" vs "quesito": *(parcial: el README ya usa `/opt/completo-hosting`, igual que PM2 y Nginx; falta decidir si se migran carpetas y DB a "quesito")*
   `backend/package.json`, `ecosystem.config.js` (`/opt/completo-hosting`, logs), `nginx.conf` (`root`), `backend/.env.example` (`completos_hosting`), `sql/*.sql`, rutas de bots en el README.
   **Fix:** unificar en `quesito-hosting` y documentar la migración de carpetas/DB en el servidor.
-- [ ] **P1 · Roles inconsistentes:** README dice `admin/user`, el código y SQL usan `admin/viewer` → alinear el README (o definir los roles nuevos de la fase 5).
-- [ ] **P1 · Nginx sin WebSocket para bots:** `nginx.conf` no tiene `Upgrade` para `/api/bots/` → la consola en vivo de bots falla en producción. Mejor: un único `location` que haga upgrade para cualquier `/api/*/ws`.
-- [ ] **P1** Sistema de **migraciones SQL** ordenadas (`sql/migrations/001_...sql`) + script `npm run migrate`, en vez de ejecutar archivos sueltos a mano.
+- [x] **P1 · Roles inconsistentes:** README dice `admin/user`, el código y SQL usan `admin/viewer` → alinear el README (o definir los roles nuevos de la fase 5).
+- [x] **P1 · Nginx sin WebSocket para bots:** `nginx.conf` no tiene `Upgrade` para `/api/bots/` → la consola en vivo de bots falla en producción. Mejor: un único `location` que haga upgrade para cualquier `/api/*/ws`.
+- [x] **P1** Sistema de **migraciones SQL** ordenadas (`sql/migrations/001_...sql`) + script `npm run migrate`, en vez de ejecutar archivos sueltos a mano. ✅ *`npm run migrate`*
 - [ ] **P2** Partir archivos gigantes:
   `MinecraftDetailPage.tsx` (1525 líneas) → una carpeta con un componente por pestaña;
   `routes/minecraft.ts` (957) → `files`, `jars`, `network`, `console`;
   `BotManager.ts` (709) → supervisor / git / archivos.
 - [ ] **P2** Eliminar los `err: any` del backend (ya se hizo en el frontend).
 - [ ] **P2** Purga de CSS legacy no usado (pendiente de v0.8).
-- [ ] **P2** README: actualizar estructura, variables de red y apuntar a este ROADMAP.
+- [x] **P2** README: actualizar estructura, variables de red y apuntar a este ROADMAP.
 
 ---
 
@@ -117,7 +117,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [ ] **P1** **Logs persistentes con rotación** por bot y por servidor de Minecraft (hoy solo en memoria).
 - [ ] **P2** Endpoint `/api/health` + monitor externo (UptimeRobot / healthchecks.io).
 - [ ] **P2** Apagado limpio: al detener el backend, `stop` ordenado de los servidores de Minecraft (guardar mundo) antes de salir.
-- [ ] **P2** Script de instalación `install.sh` para Debian 12 (dependencias, usuario, carpetas, PM2, Nginx).
+- [ ] **P2** Script de instalación `install.sh` para Debian 12 (dependencias, usuario, carpetas, PM2, Nginx). *(por ahora: guía manual en [SERVIDOR.md](SERVIDOR.md) + `deploy/diagnostico-red.sh`)*
 
 ---
 
