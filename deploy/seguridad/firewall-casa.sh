@@ -30,7 +30,7 @@ MODE="directo"
 MC_PORTS="${MC_PORTS:-25565-25600}"        # Minecraft Java (TCP)
 TR_PORTS="${TR_PORTS:-7777-7786}"          # Terraria (TCP)
 TS_VOICE="${TS_VOICE:-9987-9996}"          # TeamSpeak voz (UDP)
-TS_FILES="${TS_FILES:-30033}"              # TeamSpeak archivos (TCP)
+TS_FILES="${TS_FILES:-30033-30042}"        # TeamSpeak archivos (TCP)
 LAN="${LAN:-10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16}"
 # Límites por IP (anti-flood). Un jugador normal abre 1-3 conexiones.
 NEW_PER_SEC="${NEW_PER_SEC:-10}"           # conexiones nuevas por segundo

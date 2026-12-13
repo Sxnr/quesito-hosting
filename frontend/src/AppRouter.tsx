@@ -11,6 +11,7 @@ import MinecraftDetailPage from './pages/MinecraftDetailPage'
 import BotsPage from './pages/BotsPage'
 import BotsDetailPage from './pages/BotsDetailPage'
 import TerrariaPage from './pages/TerrariaPage'
+import TeamSpeakPage from './pages/TeamSpeakPage'
 import MonitoringPage from './pages/MonitoringPage'
 import PowerPage from './pages/PowerPage'
 import DatabasesPage from './pages/DatabasesPage'
@@ -62,6 +63,9 @@ export default function AppRouter() {
 
       <Route path="/terraria" element={
         <PrivateRoute><TerrariaPage /></PrivateRoute>
+      } />
+      <Route path="/teamspeak" element={
+        <PrivateRoute><TeamSpeakPage /></PrivateRoute>
       } />
 
       <Route path="/monitoring" element={

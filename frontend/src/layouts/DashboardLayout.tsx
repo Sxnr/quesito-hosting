@@ -68,6 +68,19 @@ const NAV_ITEMS = [
     ),
   },
   {
+    id: 'teamspeak', label: 'TeamSpeak', path: '/teamspeak',
+    catMode: 'neutral' as const, available: true,
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 14v-2a9 9 0 0 1 18 0v2"/>
+        <path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"/>
+        <path d="M3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/>
+        <path d="M18 17v1a3 3 0 0 1-3 3h-3"/>
+      </svg>
+    ),
+  },
+  {
     id: 'bots', label: 'Bots', path: '/bots',
     catMode: 'bots' as const, available: true,
     icon: (

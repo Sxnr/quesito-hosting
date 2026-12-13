@@ -31,6 +31,7 @@ const nameFrom = (table: string, k = 'id') => async (f: FastifyInstance, r: Req)
 }
 const mcName = nameFrom('minecraft_instances')
 const trName = nameFrom('terraria_instances')
+const tsName = nameFrom('teamspeak_instances')
 const userName = async (f: FastifyInstance, r: Req) => {
   const { rows } = await f.db.query('SELECT username FROM users WHERE id = $1', [param(r, 'id')])
   return rows[0]?.username ?? null
@@ -100,6 +101,18 @@ export const ACTIVITY: Record<string, Rule> = {
   'POST /api/terraria/:id/schedules': { name: trName, build: (_r, b, n) => ({ kind: 'create', title: 'Tarea de Terraria creada', detail: `**${n ?? '?'}** · ${str(b.action)} · \`${str(b.cron)}\`` }) },
   'DELETE /api/terraria/schedules/:scheduleId': { name: trBySchedule, build: (_r, _b, n) => ({ kind: 'delete', title: 'Tarea de Terraria eliminada', detail: `**${n ?? '?'}**` }) },
   'POST /api/terraria/:id/reinstall': { name: trName, build: (_r, _b, n) => ({ title: 'Servidor de Terraria reinstalado', detail: `**${n ?? '?'}**` }) },
+
+  // TeamSpeak
+  'POST /api/teamspeak': { build: (_r, b) => ({ kind: 'create', title: 'Nuevo servidor de TeamSpeak', detail: `**${str(b.name)}**` }) },
+  'DELETE /api/teamspeak/:id': { name: tsName, build: (_r, _b, n) => ({ kind: 'delete', title: 'Servidor de TeamSpeak eliminado', detail: `**${n ?? '?'}**` }) },
+  'PUT /api/teamspeak/:id': { name: tsName, build: (_r, b, n) => ({ title: 'Ajustes de TeamSpeak cambiados', detail: `**${n ?? '?'}**${b.password !== undefined ? ' · contraseña cambiada' : ''}` }) },
+  'PUT /api/teamspeak/:id/subdomain': {
+    name: tsName,
+    build: (_r, b, n) => ({ title: b.subdomain ? 'Dominio de TeamSpeak publicado' : 'Dominio de TeamSpeak quitado', detail: `**${n ?? '?'}**${b.subdomain ? ` → \`${str(b.subdomain)}.${MC_CONFIG.domain}\`` : ''}` }),
+  },
+  'POST /api/teamspeak/:id/ban': { name: tsName, build: (_r, b, n) => ({ title: 'Usuario baneado en TeamSpeak', detail: `**${n ?? '?'}** · ${Number(b.minutes) || 0} min` }) },
+  'POST /api/teamspeak/:id/token': { name: tsName, build: (_r, _b, n) => ({ title: 'Nueva llave de admin de TeamSpeak', detail: `**${n ?? '?'}** (la llave no se muestra)` }) },
+  'POST /api/teamspeak/:id/reinstall': { name: tsName, build: (_r, _b, n) => ({ title: 'Servidor de TeamSpeak reinstalado', detail: `**${n ?? '?'}**` }) },
 
   // Bots
   'POST /api/bots': { build: (_r, b) => ({ kind: 'create', title: 'Nuevo bot', detail: `**${str(b.name)}**` }) },

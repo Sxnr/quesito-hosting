@@ -71,6 +71,20 @@ export default async function publicRoutes(fastify: FastifyInstance) {
         });
       }
 
+      for (const s of await fastify.teamspeak.list()) {
+        if (!s.public_listed) continue;
+        servers.push({
+          game: "teamspeak",
+          name: s.name,
+          description: s.description,
+          version: `TeamSpeak ${s.version}`,
+          address: s.fqdn || ip ? (s.voice_port === 9987 ? `${s.fqdn ?? ip}` : `${s.fqdn ?? ip}:${s.voice_port}`) : null,
+          online: s.status === "online",
+          players: s.playerCount,
+          maxPlayers: s.max_clients,
+        });
+      }
+
       const data = { servers };
       cache = { at: Date.now(), data };
       return data;

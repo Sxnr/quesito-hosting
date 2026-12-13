@@ -10,6 +10,8 @@
   height: calc(100vh - 140px);
   min-height: 500px;
 }
+/* Las columnas no deben crecer por contenido ancho (p. ej. las pestañas en celular) */
+.mc-layout > * { min-width: 0; }
 
 /* ── Lista de instancias ──────────────────────────────── */
 .mc-instances-list {

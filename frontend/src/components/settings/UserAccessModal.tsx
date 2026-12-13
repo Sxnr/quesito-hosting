@@ -9,12 +9,12 @@ import { toast } from '../Toast'
 import { LEVEL_HELP, LEVEL_LABEL, type Level } from '../../utils/access'
 import '../../styles/minecraft.css'
 
-type Game = 'minecraft' | 'terraria' | 'bot'
+type Game = 'minecraft' | 'terraria' | 'teamspeak' | 'bot'
 
 interface PermRow { game: Game; server_id: number; level: Level }
 interface ServerRef { id: number; name: string }
 
-const GAME_LABEL: Record<Game, string> = { minecraft: 'Minecraft', terraria: 'Terraria', bot: 'Bots' }
+const GAME_LABEL: Record<Game, string> = { minecraft: 'Minecraft', terraria: 'Terraria', teamspeak: 'TeamSpeak', bot: 'Bots' }
 const LEVELS: Level[] = ['view', 'operate', 'manage', 'files']
 const key = (g: Game, id: number) => `${g}:${id}`
 
@@ -135,7 +135,7 @@ export default function UserAccessModal({
                 (Object.keys(GAME_LABEL) as Game[]).map((g) => (
                   <div key={g} className="ua-group">
                     <h3 className="ua-group-title">{GAME_LABEL[g]}</h3>
-                    {servers[g].length === 0 ? (
+                    {!servers[g]?.length ? (
                       <p className="ua-muted">No hay servidores.</p>
                     ) : (
                       servers[g].map((srv) => {

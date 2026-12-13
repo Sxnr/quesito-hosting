@@ -33,7 +33,11 @@
   gap: var(--space-1);
   border-bottom: 1px solid var(--color-border);
   margin-bottom: var(--space-6);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.mcd-tabs::-webkit-scrollbar { display: none; }
+.mcd-tabs > * { flex: none; }
 
 .mcd-tab {
   background: none;

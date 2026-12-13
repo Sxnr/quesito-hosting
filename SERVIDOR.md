@@ -45,6 +45,8 @@ En el router Movistar: **Menú → Puertos** (no necesita la clave de administra
 |---|---|---|---|---|
 | minecraft | TCP | `25565:25600` | `25565` | 192.168.1.50 |
 | terraria | TCP | `7777:7786` | `7777` | 192.168.1.50 |
+| teamspeak-voz | UDP | `9987:9996` | `9987` | 192.168.1.50 |
+| teamspeak-archivos | TCP | `30033:30042` | `30033` | 192.168.1.50 |
 
 > **No** abras el 80, el 443 ni el 22: el panel entra por Cloudflare Tunnel y no los necesita.
 
@@ -219,6 +221,24 @@ Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor �
 - **Backups y Tareas**: igual que en Minecraft. Los backups quedan en `terraria/backups/<id>/` (o `TERRARIA_BACKUPS_DIR`);
   con el servidor encendido primero se manda `save`. Las tareas pueden hacer backups diarios (con cuántos conservar),
   reinicios con aviso en el chat, encender/apagar o mandar un comando.
+
+## 6.1 TeamSpeak
+
+- En el panel: **TeamSpeak → + Nuevo servidor** (nombre, slots, contraseña y bienvenida). Se descarga TeamSpeak 3
+  (se comprueba la huella oficial del archivo) y queda listo en segundos. Necesita `bzip2` (`apt install bzip2`, suele venir).
+- Puertos: voz **UDP** `9987`–`9996` y archivos **TCP** `30033`–`30042` (uno de cada por servidor). Ábrelos en el router
+  (ver 1.3) o, con el relay anti-DDoS (§9), ya van incluidos.
+- Para entrar: cliente de TeamSpeak → *Conexiones → Conectar* → `subdominio.quesitohosting.shop` (si el puerto no es 9987,
+  agrega `:puerto`). El botón **Conectarme** del panel abre el cliente directo.
+- **Llave de administrador**: pestaña *Administración → Mostrar*. En el cliente: *Permisos → Usar llave de privilegio*.
+  Sirve una vez; se pueden crear más.
+- En *Canales* se ve quién está conectado y en qué canal, se expulsa/banea y se crean o borran canales.
+  Ajustes como nombre, slots o contraseña se aplican al instante si está encendido.
+- El acceso de administración (ServerQuery) solo escucha en `127.0.0.1` con una contraseña que genera el panel:
+  no se abre a internet. En la consola los secretos que imprime TeamSpeak aparecen tapados.
+- **Licencia**: sin licencia, TeamSpeak permite 1 servidor virtual de hasta 32 slots por proceso, para uso no comercial.
+  Si algún día lo vendes como servicio, necesitas la licencia de proveedor (ATHP) de TeamSpeak.
+- Respaldo: pestaña *Archivos* → descarga la carpeta (incluye `ts3server.sqlitedb` con canales, permisos y baneos).
 
 ## 7. Landing pública y dominio raíz
 

@@ -1,0 +1,66 @@
+/* TeamSpeak: reutiliza minecraft.css / terraria.css y agrega el árbol de canales */
+
+.ts-offline p { margin: 0; font-size: 13.5px; color: var(--color-text-muted); }
+
+.ts-live-head { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
+.ts-stat {
+  display: flex; align-items: baseline; gap: 4px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface-offset);
+  font-size: 12.5px; color: var(--color-text-muted);
+}
+.ts-stat strong { font-size: 16px; color: var(--color-text); font-variant-numeric: tabular-nums; }
+
+.ts-tree {
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface-offset); padding: 6px 0; overflow: hidden;
+}
+.ts-channel, .ts-client {
+  display: flex; align-items: center; gap: var(--space-2);
+  min-height: 34px; padding-right: 12px; font-size: 13.5px; min-width: 0;
+}
+.ts-channel { font-weight: 600; color: var(--color-text); }
+.ts-channel:hover, .ts-client:hover { background: var(--color-surface-2, rgba(255, 255, 255, 0.03)); }
+.ts-channel-icon { color: var(--color-text-faint); font-weight: 700; }
+.ts-channel-name, .ts-client-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ts-channel-count { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--color-text-faint); font-variant-numeric: tabular-nums; }
+.ts-client { color: var(--color-text); }
+.ts-client-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--color-success); }
+.ts-client-dot--away { background: var(--color-warning, #f59e0b); }
+.ts-client-idle { margin-left: auto; font-size: 12px; color: var(--color-text-faint); white-space: nowrap; }
+.ts-client-actions { display: flex; gap: 6px; flex: none; }
+.ts-tag {
+  flex: none; padding: 1px 7px; border-radius: var(--radius-full);
+  font-size: 11px; font-weight: 500; color: var(--color-text-muted); background: var(--color-surface);
+}
+.ts-icon-btn {
+  flex: none; width: 24px; height: 24px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--color-text-faint); cursor: pointer;
+}
+.ts-icon-btn:hover { color: var(--color-error, #ef4444); background: var(--color-surface); }
+
+.ts-add-channel { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.ts-add-channel input { flex: 1; min-width: 0; }
+
+.ts-token {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-offset);
+}
+.ts-token code { flex: 1; min-width: 0; font-size: 13px; word-break: break-all; color: var(--color-text); }
+.ts-token-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+.ts-bans { display: flex; flex-direction: column; gap: var(--space-2); }
+.ts-ban {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .ts-client { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+  .ts-client-idle { margin-left: 0; }
+  .ts-client-actions { width: 100%; padding-left: 16px; }
+  .ts-add-channel { flex-direction: column; }
+}

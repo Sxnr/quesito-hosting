@@ -28,6 +28,7 @@ import { ScheduleService } from "./minecraft/scheduler";
 import { TerrariaBackupService } from "./terraria/backups";
 import { MonitorService } from "./services/monitor";
 import { TerrariaManager } from "./terraria/TerrariaManager";
+import { TeamSpeakManager } from "./teamspeak/TeamSpeakManager";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
@@ -36,6 +37,7 @@ import backupRoutes from "./routes/backups";
 import fileRoutes from "./routes/files";
 import monitorRoutes from "./routes/monitor";
 import terrariaRoutes from "./routes/terraria";
+import teamspeakRoutes from "./routes/teamspeak";
 import publicRoutes from "./routes/public";
 import { ChangelogService } from "./services/changelog";
 import { registerActivityHooks } from "./services/activity";
@@ -77,6 +79,7 @@ declare module "fastify" {
     monitor: MonitorService;
     changelog: ChangelogService;
     terraria: TerrariaManager;
+    teamspeak: TeamSpeakManager;
     databases: DatabaseManager;
     web: WebHostingManager;
     bots: BotManager;
@@ -285,6 +288,14 @@ async function bootstrap() {
   }
   fastify.decorate("terraria", terraria);
 
+  const teamspeak = new TeamSpeakManager(fastify.db);
+  try {
+    await teamspeak.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudo inicializar TeamSpeakManager: ${(err as Error).message}`);
+  }
+  fastify.decorate("teamspeak", teamspeak);
+
   // Backups y tareas programadas de Terraria (mismo programador que Minecraft)
   const trBackups = new TerrariaBackupService(fastify.db, terraria);
   const trSchedules = new ScheduleService(fastify.db, {
@@ -307,7 +318,7 @@ async function bootstrap() {
   fastify.decorate("trSchedules", trSchedules);
 
   // Monitoreo: historial de métricas + alertas a Discord
-  const monitor = new MonitorService(fastify.db, minecraft, bots, terraria, {
+  const monitor = new MonitorService(fastify.db, minecraft, bots, terraria, teamspeak, {
     info: (m) => fastify.log.info(m),
     error: (m) => fastify.log.error(m),
   });
@@ -336,6 +347,7 @@ async function bootstrap() {
   await fastify.register(fileRoutes);
   await fastify.register(monitorRoutes);
   await fastify.register(terrariaRoutes);
+  await fastify.register(teamspeakRoutes);
   await fastify.register(publicRoutes);
   await fastify.register(databasesRoutes);
   await fastify.register(webhostingRoutes);
@@ -356,6 +368,8 @@ async function bootstrap() {
     minecraft.stopAutoRestarts();
     terraria.stopAutoRestarts();
     terraria.stopAll();
+    teamspeak.stopAutoRestarts();
+    teamspeak.stopAll();
     // Manda los avisos de actividad que estaban en cola
     await Promise.race([changelog.flush(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
     await fastify.close();

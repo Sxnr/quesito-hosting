@@ -1,5 +1,5 @@
 // =========================================================
-// RUTAS — Administrador de archivos (Minecraft y Terraria)
+// RUTAS — Administrador de archivos (Minecraft, Terraria y TeamSpeak)
 // ---------------------------------------------------------
 //   /api/<juego>/:id/fs/...   (nivel "Archivos" sobre el servidor)
 // =========================================================
@@ -10,7 +10,7 @@ import path from "path";
 import { MC_CONFIG } from "../config/minecraft";
 import * as fm from "../utils/fileManager";
 
-type Game = "minecraft" | "terraria";
+type Game = "minecraft" | "terraria" | "teamspeak";
 type P = { Params: { id: string } };
 
 function fail(reply: FastifyReply, err: unknown) {
@@ -29,6 +29,11 @@ export default async function fileRoutes(fastify: FastifyInstance) {
   register(fastify, "terraria", async (id) => {
     const row = await fastify.terraria.get(id);
     return row ? fastify.terraria.dir(row) : null;
+  });
+  // TeamSpeak: la carpeta del servidor (base de datos, logs, iconos subidos)
+  register(fastify, "teamspeak", async (id) => {
+    const row = await fastify.teamspeak.get(id);
+    return row ? path.join(fastify.teamspeak.dir(row), "server") : null;
   });
 }
 
@@ -144,7 +149,8 @@ function register(fastify: FastifyInstance, game: Game, baseOf: (id: number) => 
     };
   type UploadQ = P & { Querystring: { id?: string; offset?: string; total?: string; path?: string; stage?: string } };
   fastify.post<UploadQ>(url("upload"), { ...pre, bodyLimit: fm.CHUNK_MAX_BYTES + 1024 }, uploadHandler(false));
-  fastify.post<UploadQ>(`/api/${game}/:id/world/upload`, {
+  // (TeamSpeak no tiene mundos)
+  if (game !== "teamspeak") fastify.post<UploadQ>(`/api/${game}/:id/world/upload`, {
     preHandler: [fastify.requireServer(game, "manage")],
     bodyLimit: fm.CHUNK_MAX_BYTES + 1024,
   }, uploadHandler(true));

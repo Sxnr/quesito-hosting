@@ -11,7 +11,7 @@ import { useThemeStore } from "../stores/themeStore";
 import "../styles/landing.css";
 
 interface PublicServer {
-  game: "minecraft" | "terraria";
+  game: "minecraft" | "terraria" | "teamspeak";
   name: string;
   description: string | null;
   version: string | null;
@@ -65,7 +65,7 @@ const SERVICES = [
   },
 ];
 
-const GAME_LABEL = { minecraft: "Minecraft", terraria: "Terraria" };
+const GAME_LABEL = { minecraft: "Minecraft", terraria: "Terraria", teamspeak: "TeamSpeak" };
 
 function ServerCard({ s }: { s: PublicServer }) {
   const [copied, setCopied] = useState(false);

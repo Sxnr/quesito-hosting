@@ -523,7 +523,8 @@ export class TerrariaManager {
     if (['www', 'dashboard', 'panel', 'api', 'mail', 'menu', MC_CONFIG.baseRecord].includes(sub)) throw bad('Ese subdominio está reservado')
     const taken = await this.db.query(
       `SELECT 1 FROM minecraft_instances WHERE subdomain = $1
-       UNION SELECT 1 FROM terraria_instances WHERE subdomain = $1 AND id <> $2`, [sub, id])
+       UNION SELECT 1 FROM terraria_instances WHERE subdomain = $1 AND id <> $2
+       UNION SELECT 1 FROM teamspeak_instances WHERE subdomain = $1`, [sub, id])
     if (taken.rowCount) throw bad('Ese subdominio ya lo usa otro servidor')
 
     if (row.subdomain && row.subdomain !== sub && row.dns_created) await cloudflareService.deleteDns(row.subdomain)

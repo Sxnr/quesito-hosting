@@ -11,11 +11,11 @@
 
 import type { Pool } from 'pg'
 
-export type Game = 'minecraft' | 'terraria' | 'bot'
+export type Game = 'minecraft' | 'terraria' | 'bot' | 'teamspeak'
 export type Level = 'view' | 'operate' | 'manage' | 'files'
 export type Access = Level | 'admin'
 
-export const GAMES: Game[] = ['minecraft', 'terraria', 'bot']
+export const GAMES: Game[] = ['minecraft', 'terraria', 'teamspeak', 'bot']
 export const LEVELS: Level[] = ['view', 'operate', 'manage', 'files']
 const RANK: Record<Access, number> = { view: 1, operate: 2, manage: 3, files: 4, admin: 99 }
 

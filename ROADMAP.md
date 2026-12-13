@@ -150,6 +150,11 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P2** Backups y tareas programadas para Terraria (reusar el sistema de Minecraft). ✅ *mismo programador; backup en caliente con `save`*
 - [ ] **P2** Instalar plugins de TShock desde el panel.
 
+### TeamSpeak
+- [x] **P1** Servidores de voz TeamSpeak 3: crear, encender/apagar, canales y usuarios en vivo, expulsar/banear, crear canales, llave de admin, archivos, dominio y permisos para amigos. ✅ *ServerQuery solo local, secretos tapados en la consola, huella sha256 de la descarga, auto-reinicio*
+- [ ] **P2** Backups programados de TeamSpeak (snapshot + `ts3server.sqlitedb`).
+- [ ] **P3** Soporte para el servidor de TeamSpeak 6 cuando salga de beta.
+
 ### Bots
 - [ ] **P1** **Auto-deploy por webhook de GitHub** (push → redeploy).
 - [ ] **P2** Plantillas de bots (Discord.js, mineflayer…).

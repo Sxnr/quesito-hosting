@@ -15,6 +15,7 @@ import { getCpuUsage, getCpuTemp, getDiskUsage, netRate, type NetState } from '.
 import type { MinecraftManager } from '../minecraft/MinecraftManager'
 import type { BotManager } from '../bots/BotManager'
 import type { TerrariaManager } from '../terraria/TerrariaManager'
+import type { TeamSpeakManager } from '../teamspeak/TeamSpeakManager'
 
 export interface MonitorSettings {
   enabled: boolean
@@ -96,6 +97,7 @@ export class MonitorService {
     private mc: MinecraftManager,
     private bots: BotManager,
     private terraria: TerrariaManager,
+    private teamspeak: TeamSpeakManager,
     private logger: { info: (m: string) => void; error: (m: string) => void },
   ) {}
 
@@ -105,6 +107,8 @@ export class MonitorService {
     this.terraria.onCrash = (id, code) => { void this.onTerrariaCrash(id, code) }
     this.mc.onAutoRestartGaveUp = (id, n, min) => { void this.onGaveUp('minecraft', id, n, min) }
     this.terraria.onAutoRestartGaveUp = (id, n, min) => { void this.onGaveUp('terraria', id, n, min) }
+    this.teamspeak.onCrash = (id, code) => { void this.onTeamSpeakCrash(id, code) }
+    this.teamspeak.onAutoRestartGaveUp = (id, n, min) => { void this.onGaveUp('teamspeak', id, n, min) }
     this.net = netRate(null).state
     this.sampleTimer = setInterval(() => { void this.sample() }, 10_000)
     this.minuteTimer = setInterval(() => { void this.flushMinute() }, 60_000)
@@ -279,12 +283,14 @@ export class MonitorService {
       (row?.auto_restart ? 'Se intentará encender solo.' : 'Revisa la consola.'))
   }
 
-  private async onGaveUp(game: 'minecraft' | 'terraria', id: number, crashes: number, windowMin: number): Promise<void> {
+  private async onGaveUp(game: 'minecraft' | 'terraria' | 'teamspeak', id: number, crashes: number, windowMin: number): Promise<void> {
     const row = game === 'minecraft'
       ? await this.mc.getInstance(id).catch(() => null)
-      : await this.terraria.get(id).catch(() => null)
-    const label = game === 'minecraft' ? 'Minecraft' : 'Terraria'
-    await this.alert(`${game === 'minecraft' ? 'mc' : 'terraria'}_crash`, 'alert',
+      : game === 'terraria'
+        ? await this.terraria.get(id).catch(() => null)
+        : await this.teamspeak.get(id).catch(() => null)
+    const label = game === 'minecraft' ? 'Minecraft' : game === 'terraria' ? 'Terraria' : 'TeamSpeak'
+    await this.alert(`${game === 'minecraft' ? 'mc' : game}_crash`, 'alert',
       `El servidor de ${label} **${row?.name ?? `#${id}`}** se cayó ${crashes} veces en ${windowMin} min. ` +
       'Se dejó apagado: revisa la consola antes de encenderlo de nuevo.')
   }
@@ -294,6 +300,14 @@ export class MonitorService {
     const row = await this.terraria.get(id).catch(() => null)
     await this.alert('terraria_crash', 'alert',
       `El servidor de Terraria **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).` +
+      (row?.auto_restart ? ' Se intentará encender solo.' : ''))
+  }
+
+  private async onTeamSpeakCrash(id: number, code: number | string | null): Promise<void> {
+    if (!this.settings.mcCrash) return
+    const row = await this.teamspeak.get(id).catch(() => null)
+    await this.alert('teamspeak_crash', 'alert',
+      `El servidor de TeamSpeak **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).` +
       (row?.auto_restart ? ' Se intentará encender solo.' : ''))
   }
 

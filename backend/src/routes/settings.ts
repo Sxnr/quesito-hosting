@@ -182,10 +182,12 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
   const catalog = async () => {
     const mc = await fastify.db.query('SELECT id, name FROM minecraft_instances ORDER BY name')
     const tr = await fastify.db.query('SELECT id, name FROM terraria_instances ORDER BY name')
+    const tsq = await fastify.db.query('SELECT id, name FROM teamspeak_instances ORDER BY name')
     const bots = fastify.bots.listBots().map((b) => ({ id: b.id, name: b.name }))
     return {
       minecraft: mc.rows as { id: number; name: string }[],
       terraria: tr.rows as { id: number; name: string }[],
+      teamspeak: tsq.rows as { id: number; name: string }[],
       bot: bots,
     }
   }
