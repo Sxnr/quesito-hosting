@@ -34,15 +34,35 @@ function resolver() {
 
 interface McStatus { online: boolean; players?: { online: number; max: number }; version?: string; debug?: { ping?: boolean; srv?: boolean } }
 
-async function external(address: string, bedrock = false): Promise<McStatus | null> {
+interface External { st: McStatus | null; error?: string }
+
+async function getJson(url: string): Promise<unknown> {
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+  if (!res.ok) throw new Error(`respondió ${res.status}`)
+  return res.json()
+}
+
+const why = (err: unknown) => {
+  const e = err as Error & { cause?: { code?: string } }
+  if (/timeout|aborted/i.test(e.message)) return 'no respondió a tiempo'
+  return e.cause?.code ?? e.message
+}
+
+// Prueba desde internet con dos servicios (si uno falla, el otro);
+// si fallan ambos, devuelve el motivo para mostrarlo
+async function external(address: string, bedrock = false): Promise<External> {
+  const errors: string[] = []
   try {
-    const url = `https://api.mcsrvstat.us/${bedrock ? 'bedrock/' : ''}3/${encodeURIComponent(address)}`
-    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(12_000) })
-    if (!res.ok) return null
-    return (await res.json()) as McStatus
-  } catch {
-    return null
-  }
+    const d = await getJson(`https://api.mcstatus.io/v2/status/${bedrock ? 'bedrock' : 'java'}/${encodeURIComponent(address)}?timeout=5`) as {
+      online: boolean; players?: { online: number; max: number }; version?: { name_clean?: string; name?: string }
+    }
+    return { st: { online: !!d.online, players: d.players, version: d.version?.name_clean ?? d.version?.name } }
+  } catch (err) { errors.push(`mcstatus.io ${why(err)}`) }
+  try {
+    const d = await getJson(`https://api.mcsrvstat.us/${bedrock ? 'bedrock/' : ''}3/${encodeURIComponent(address)}`) as McStatus
+    return { st: d }
+  } catch (err) { errors.push(`mcsrvstat.us ${why(err)}`) }
+  return { st: null, error: errors.join(' · ') }
 }
 
 export async function testMinecraft(i: TestInput): Promise<Step[]> {
@@ -92,9 +112,11 @@ export async function testMinecraft(i: TestInput): Promise<Step[]> {
   if (!i.online || !address) {
     steps.push({ id: 'internet', title: 'Se puede entrar desde internet', state: 'skip', detail: !address ? 'No se conoce la IP pública del servidor.' : 'Se revisa cuando el servidor esté en línea.' })
   } else {
-    const st = await external(address)
+    const { st, error } = await external(address)
     if (!st) {
-      steps.push({ id: 'internet', title: 'Se puede entrar desde internet', state: 'warn', detail: 'No se pudo consultar el servicio de prueba externo. Inténtalo en un rato.' })
+      steps.push({ id: 'internet', title: 'Se puede entrar desde internet', state: 'warn',
+        detail: `No se pudo consultar los servicios de prueba externos (${error}).`,
+        fix: 'Inténtalo en un rato. Mientras, prueba entrar desde el celular con datos móviles (sin Wi-Fi): si entra, el puerto está abierto.' })
     } else if (st.online) {
       steps.push({ id: 'internet', title: 'Se puede entrar desde internet', state: 'ok',
         detail: `Respondió desde afuera${st.version ? ` (${st.version})` : ''}${st.players ? ` · ${st.players.online}/${st.players.max} jugadores` : ''}. Comparte: ${address}` })
@@ -108,7 +130,7 @@ export async function testMinecraft(i: TestInput): Promise<Step[]> {
     // Bedrock por Geyser (UDP)
     if (i.bedrockPort) {
       const host = i.fqdn ?? i.expectedIp
-      const bs = host ? await external(`${host}:${i.bedrockPort}`, true) : null
+      const bs = host ? (await external(`${host}:${i.bedrockPort}`, true)).st : null
       steps.push(bs?.online
         ? { id: 'bedrock', title: 'Bedrock (celular/consola)', state: 'ok', detail: `Responde en ${host} puerto ${i.bedrockPort}.` }
         : { id: 'bedrock', title: 'Bedrock (celular/consola)', state: bs ? 'bad' : 'warn',
