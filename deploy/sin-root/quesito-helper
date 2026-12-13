@@ -52,7 +52,7 @@ cmd=${1:-}; shift || true
 case "$cmd" in
   reload)
     case "${1:-}" in
-      nginx) nginx -t -q && systemctl reload nginx ;;
+      nginx) nginx -t -q && { systemctl reload nginx 2>/dev/null || nginx -s reload; } ;;
       php)   systemctl reload "$PHP_SERVICE" ;;
       *) die "reload: usa nginx o php" ;;
     esac ;;
