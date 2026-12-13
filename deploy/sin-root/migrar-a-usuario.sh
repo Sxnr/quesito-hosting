@@ -35,10 +35,13 @@ fail() { printf '  \e[31m✘ %s\e[0m\n' "$*"; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || fail "Ejecuta como root: sudo bash $0"
 [ -d "$BACKEND" ] || fail "No existe $BACKEND"
-command -v pm2 >/dev/null || fail "PM2 no está instalado"
 command -v sudo >/dev/null || { apt-get install -y -qq sudo >/dev/null && ok "sudo instalado"; }
+# Con sudo el PATH queda sin Node (nvm): se busca solo
+# shellcheck source=deploy/node-env.sh
+. "$(dirname "$(readlink -f "$0")")/../node-env.sh"
+find_node
+command -v pm2 >/dev/null || fail "PM2 no está instalado: npm install -g pm2"
 PM2=$(command -v pm2)
-NODE_DIR=$(dirname "$(command -v node)")
 
 as_u() { sudo -u "$U" -H env PATH="$NODE_DIR:/usr/local/bin:/usr/bin:/bin" "$@"; }
 
@@ -113,6 +116,9 @@ else
   passwd -l "$U" >/dev/null
   ok "Creado (sin contraseña: solo se entra con sudo -iu $U)"
 fi
+# Si Node está en /root (nvm), $U no lo puede usar: se deja en /usr/local
+share_node "$U"
+PM2=$(command -v pm2)
 
 # ── 2. Helper + sudo ──────────────────────────────────────
 paso "2. Helper y sudo limitado"

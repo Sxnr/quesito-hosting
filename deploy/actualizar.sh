@@ -25,7 +25,11 @@ fail() { printf '  \e[31m✘ %s\e[0m\n' "$*"; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || fail "Ejecuta como root: sudo bash $0"
 OWNER=$(stat -c %U "$APP_DIR")
-NODE_DIR=$(dirname "$(command -v node)")
+# Con sudo el PATH queda sin Node (nvm): se busca solo
+# shellcheck source=deploy/node-env.sh
+. "$(dirname "$(readlink -f "$0")")/node-env.sh"
+find_node
+command -v pm2 >/dev/null || fail "PM2 no está instalado: npm install -g pm2"
 run() {  # corre un comando como el dueño del panel
   if [ "$OWNER" = root ]; then "$@"
   else sudo -u "$OWNER" -H env PATH="$NODE_DIR:/usr/local/bin:/usr/bin:/bin" "$@"; fi
