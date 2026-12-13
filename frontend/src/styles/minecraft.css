@@ -588,3 +588,10 @@
   padding: 1px 5px;
   font-size: 0.75rem;
 }
+/* Botones de la cabecera de la consola (Registro · Limpiar) */
+.mc-console-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.mc-console-header { flex-wrap: wrap; gap: 8px; }
+.mc-console-status, .mc-console-ws { white-space: nowrap; }
+@media (max-width: 520px) {
+  .mc-console-actions { margin-left: auto; }
+}

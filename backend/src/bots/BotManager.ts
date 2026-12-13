@@ -7,6 +7,7 @@
 // - Persistencia de metadata en JSON (sin migración de DB)
 // =========================================================
 
+import { diskLog, removeLogs } from '../utils/diskLog'
 import { EventEmitter } from 'events'
 import { spawn, execSync, execFileSync, type ChildProcess } from 'child_process'
 import fs from 'fs'
@@ -202,6 +203,7 @@ export class BotManager {
     fs.rmSync(botDir, { recursive: true, force: true })
     this.metas.delete(id)
     this.runtimes.delete(id)
+    removeLogs('bots', id)
     this.save()
   }
 
@@ -385,6 +387,7 @@ export class BotManager {
     if (!rt) return
     const text = `[${this.fmtTime()}] ${line}`
     rt.consoleLog.push(text)
+    diskLog('bots', id).write(text)
     if (rt.consoleLog.length > BOT_CONFIG.logRetention) {
       rt.consoleLog = rt.consoleLog.slice(-BOT_CONFIG.logRetention)
     }

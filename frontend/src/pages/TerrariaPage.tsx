@@ -16,6 +16,7 @@ import SchedulesTab from "../components/minecraft/SchedulesTab";
 import FileManager from "../components/files/FileManager";
 import { uploadChunked } from "../services/upload";
 import { wsUrl } from "../services/wsTicket";
+import LogDownloadButton from "../components/LogDownloadButton";
 import "../styles/terraria.css";
 
 type Status = "offline" | "installing" | "starting" | "online" | "stopping";
@@ -248,7 +249,10 @@ function Console({ server, canCommand }: { server: Server; canCommand: boolean }
             {connected ? "● Conectado" : "○ Desconectado"}
           </span>
         </div>
-        <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => setLines([])}>Limpiar</button>
+        <div className="mc-console-actions">
+          <LogDownloadButton prefix="terraria" id={server.id} />
+          <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => setLines([])}>Limpiar</button>
+        </div>
       </div>
       <div className="mc-console-output" ref={outRef}>
         {lines.length === 0 && <div className="mc-console-empty">Sin mensajes todavía.</div>}

@@ -12,6 +12,10 @@ import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import helmet from "@fastify/helmet";
 import { checkKey } from "./utils/secretBox";
+import { flushAllLogsSync } from "./utils/diskLog";
+import logsRoutes from "./routes/logs";
+import { HeartbeatService } from "./services/heartbeat";
+import { resumeRunning, saveRunning, shutdownAll, type Service } from "./services/lifecycle";
 import type { FastifyRequest, FastifyReply } from "fastify";
 
 import dbPlugin from "./plugins/db";
@@ -385,27 +389,53 @@ async function bootstrap() {
   await fastify.register(databasesRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
+  await fastify.register(logsRoutes);
 
-  fastify.get("/health", async () => ({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-  }));
+  // Salud del panel (sin datos privados): /health local y /api/health
+  // desde afuera (UptimeRobot u otro monitor, pasa por Nginx)
+  const health = async () => ({ status: "ok", timestamp: new Date().toISOString() });
+  fastify.get("/health", health);
+  fastify.get("/api/health", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, health);
 
+  const heartbeat = new HeartbeatService(undefined, undefined, (m) => fastify.log.info(m));
+
+  // Lo que se apaga/reenciende solo al reiniciar el panel
+  const gameServices: Service[] = [
+    { game: "minecraft", running: () => minecraft.runningIds(), shutdown: () => minecraft.shutdownAll(), start: (id) => minecraft.startInstance(id) },
+    { game: "terraria", running: () => terraria.runningIds(), shutdown: () => terraria.stopAll(), start: (id) => terraria.start(id) },
+    { game: "teamspeak", running: () => teamspeak.runningIds(), shutdown: () => teamspeak.stopAll(), start: (id) => teamspeak.start(id) },
+  ];
+  const dbServices: Service[] = [
+    { game: "database", running: () => databases.runningIds(), shutdown: () => databases.shutdownAll(), start: (id) => databases.startInstance(id) },
+  ];
+
+  let closing = false;
   const shutdown = async (signal: string) => {
-    fastify.log.info(`${signal} recibido — cerrando servidor...`);
-    try { bots.stopAll(); } catch {}
+    if (closing) return;
+    closing = true;
+    fastify.log.info(`${signal} recibido — apagando servidores y cerrando el panel...`);
+    heartbeat.stop();
     ddns.stop();
     mcSchedules.stopAll();
     trSchedules.stopAll();
     monitor.stop();
+    // Que nada se reencienda solo mientras se apaga
     minecraft.stopAutoRestarts();
     terraria.stopAutoRestarts();
-    terraria.stopAll();
     teamspeak.stopAutoRestarts();
-    teamspeak.stopAll();
+    try {
+      const n = await saveRunning(fastify.db, [...gameServices, ...dbServices]);
+      if (n) fastify.log.info(`Se reencenderán ${n} servidor(es) al volver`);
+    } catch (err) {
+      fastify.log.error(`No se pudo anotar qué estaba encendido: ${(err as Error).message}`);
+    }
+    try { bots.stopAll(); } catch {}
+    await shutdownAll(gameServices, dbServices, (m) => fastify.log.warn(m));
     // Manda los avisos de actividad que estaban en cola
     await Promise.race([changelog.flush(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+    flushAllLogsSync();
     await fastify.close();
+    fastify.log.info("Panel cerrado limpio");
     process.exit(0);
   };
 
@@ -418,6 +448,12 @@ async function bootstrap() {
   try {
     await fastify.listen({ port, host });
     fastify.log.info(`🚀 Backend corriendo en http://${host}:${port}`);
+    heartbeat.start();
+    // Prende lo que estaba encendido antes del último reinicio del panel
+    setTimeout(() => {
+      resumeRunning(fastify.db, [...dbServices, ...gameServices], (m) => fastify.log.info(m))
+        .catch((err) => fastify.log.error(`Reencendido: ${(err as Error).message}`));
+    }, 3_000);
     // Avisa en Discord los commits nuevos desde la última actualización
     setTimeout(() => {
       changelog.announceUpdate().catch((err) => fastify.log.error(`Changelog: ${(err as Error).message}`));

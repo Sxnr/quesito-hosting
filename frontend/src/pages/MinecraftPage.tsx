@@ -12,6 +12,7 @@ import { DownloadJarModal } from "../components/DownloadJarModal";
 import { ImportModpackModal } from "../components/ImportModpackModal";
 import ConsoleLine from "../components/ConsoleLine";
 import { toast } from "../components/Toast";
+import LogDownloadButton from "../components/LogDownloadButton";
 
 
 // ── Tipos ─────────────────────────────────────────────────
@@ -149,12 +150,15 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
             {connected ? "● Conectado" : "○ Desconectado"}
           </span>
         </div>
-        <button
-          className="mc-btn mc-btn--ghost mc-btn--sm"
-          onClick={clearConsole}
-        >
-          Limpiar
-        </button>
+        <div className="mc-console-actions">
+          <LogDownloadButton prefix="minecraft" id={instance.id} />
+          <button
+            className="mc-btn mc-btn--ghost mc-btn--sm"
+            onClick={clearConsole}
+          >
+            Limpiar
+          </button>
+        </div>
       </div>
 
       <div className="mc-console-output">

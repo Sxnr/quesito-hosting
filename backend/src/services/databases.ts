@@ -151,9 +151,13 @@ export class DatabaseInstance extends EventEmitter {
   async stop(): Promise<void> {
     if (!this.process) { this._setStatus('offline'); return }
     this._setStatus('stopping')
-    this.process.kill('SIGTERM')
-    const t = setTimeout(() => this.process?.kill('SIGKILL'), 15000)
-    this.process.once('close', () => clearTimeout(t))
+    const p = this.process
+    // Espera a que cierre de verdad (si no, reiniciar choca con el puerto)
+    const closed = new Promise<void>((resolve) => p.once('close', () => resolve()))
+    p.kill('SIGTERM')
+    const t = setTimeout(() => p.kill('SIGKILL'), 15000)
+    await closed
+    clearTimeout(t)
   }
 
   // ── Backup (dump) ───────────────────────────────────────
@@ -302,6 +306,15 @@ export class DatabaseManager {
   async stopInstance(id: number): Promise<void> {
     await this.getInstance(id).stop()
     await this.db.query("UPDATE database_instances SET status='offline' WHERE id=$1", [id])
+  }
+
+  // ── Apagado del panel ─────────────────────────────────
+  runningIds(): number[] {
+    return [...this.instances.entries()].filter(([, i]) => i.isRunning).map(([id]) => id)
+  }
+
+  async shutdownAll(): Promise<void> {
+    await Promise.all(this.runningIds().map((id) => this.getInstance(id).stop().catch(() => {})))
   }
 
   async restartInstance(id: number): Promise<void> {

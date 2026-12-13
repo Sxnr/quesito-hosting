@@ -3,6 +3,7 @@
 // Gestiona el proceso Java, consola y estado en tiempo real
 // =========================================================
 
+import { diskLog } from '../utils/diskLog'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { EventEmitter } from 'events'
 import path from 'path'
@@ -212,6 +213,16 @@ export class MinecraftInstance extends EventEmitter {
     this.process.once('close', () => clearTimeout(timeout))
   }
 
+  // Apagado del panel: manda "stop" y espera a que el proceso cierre
+  // (guarda el mundo). Si no responde, stop() lo mata al vencer el plazo.
+  async stopAndWait(): Promise<void> {
+    const p = this.process
+    if (!p || p.exitCode !== null) return
+    const closed = new Promise<void>((resolve) => p.once('close', () => resolve()))
+    if (this._status !== 'stopping') await this.stop()
+    await closed
+  }
+
   // ── Restart ───────────────────────────────────────────
   async restart(opts: Parameters<MinecraftInstance['start']>[0]): Promise<void> {
     if (this.isRunning) await this.stop()
@@ -316,6 +327,7 @@ export class MinecraftInstance extends EventEmitter {
 
   private _addConsole(msg: ConsoleMessage): void {
     this._console.push(msg)
+    diskLog('minecraft', this.id).write(`${msg.timestamp} [${msg.level}] ${msg.text}`)
 
     // Mantiene solo los últimos MAX_CONSOLE_LINES mensajes
     if (this._console.length > MC_CONFIG.maxConsoleLines) {

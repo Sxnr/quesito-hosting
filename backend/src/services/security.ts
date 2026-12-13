@@ -142,6 +142,13 @@ export class SecurityService {
         : { id: 'jwt', title: 'Secreto de sesiones robusto', state: 'bad', detail: 'JWT_SECRET es corto o no existe: alguien podría falsificar sesiones.', fix: 'openssl rand -hex 48 → JWT_SECRET en backend/.env' },
     )
 
+    // 9. Aviso externo si el equipo se cae
+    checks.push(
+      /^https:\/\//.test(process.env.HEARTBEAT_URL || '')
+        ? { id: 'heartbeat', title: 'Aviso externo si el servidor se cae', state: 'ok', detail: 'El panel manda un latido a un servicio externo: si deja de llegar, te avisa.' }
+        : { id: 'heartbeat', title: 'Aviso externo si el servidor se cae', state: 'warn', detail: 'Si se corta la luz o internet nadie te avisa (el servidor caído no puede avisar solo).', fix: 'Crea un check gratis en healthchecks.io y pon su URL en HEARTBEAT_URL (backend/.env)' },
+    )
+
     // 8. Usuario del proceso
     const uid = typeof process.getuid === 'function' ? process.getuid() : -1
     checks.push(

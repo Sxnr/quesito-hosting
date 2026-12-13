@@ -8,6 +8,10 @@ module.exports = {
       autorestart: true,
       watch:       false,
       max_memory_restart: '512M',
+      // Apagado limpio: PM2 avisa solo al panel (no a los servidores de juego)
+      // y le da 60 s para guardar los mundos y cerrar todo en orden
+      kill_timeout: 60000,
+      treekill:     false,
       env_production: {
         NODE_ENV: 'production',
         PORT:     3001,

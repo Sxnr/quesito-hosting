@@ -122,12 +122,13 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1 · Monitoreo**: historial de métricas (1 punto/min, 30 días) en la sección Monitoreo; red en KB/s; temperatura real del CPU (hwmon `coretemp`); alertas a Discord por CPU/RAM/disco/temperatura sostenidos y por caídas de Minecraft o bots. ✅
 - [x] **P1** Diseño móvil: la barra lateral no se colapsa en pantallas chicas (afecta a todas las páginas). ✅ *cajón con ☰*
 
-- [ ] **P1** **CI en GitHub Actions**: `tsc` + `eslint` + `build` de backend y frontend en cada push/PR.
-- [ ] **P1** **Tests** (Vitest) de lo más delicado: `safeResolve`, `normalizeSubdomain`, asignación de puertos, `cloudflare.ensureDns` (con la API mockeada), parseo de `.env`.
+- [x] **P1** **CI en GitHub Actions**: `tsc` + `eslint` + `build` de backend y frontend en cada push/PR. ✅ *además tests, `npm audit` y ShellCheck de los scripts de deploy*
+- [x] **P1** **Tests** de lo más delicado. ✅ *`npm test` (runner de Node, sin dependencias nuevas): rutas seguras y enlaces simbólicos, `normalizeSubdomain`, IPs públicas, cifrado, 2FA (vectores RFC 6238), registros con rotación y reencendido*
+- [ ] **P2** Tests de asignación de puertos y de `cloudflare.ensureDns` con la API simulada.
 - [ ] **P1** **Backups programados** de mundos de Minecraft y bots (zip diario con retención de N días, a otro disco).
-- [ ] **P1** **Logs persistentes con rotación** por bot y por servidor de Minecraft (hoy solo en memoria).
-- [ ] **P2** Endpoint `/api/health` + monitor externo (UptimeRobot / healthchecks.io).
-- [ ] **P2** Apagado limpio: al detener el backend, `stop` ordenado de los servidores de Minecraft (guardar mundo) antes de salir.
+- [x] **P1** **Logs persistentes con rotación** por bot y por servidor de Minecraft (hoy solo en memoria). ✅ *Minecraft, Terraria, TeamSpeak y bots en `logs/<tipo>/<id>.log` (10 MB × 5 por defecto) + botón **Descargar** en cada consola*
+- [x] **P2** Endpoint `/api/health` + monitor externo (UptimeRobot / healthchecks.io). ✅ *`HEARTBEAT_URL` + aparece en la nota de seguridad*
+- [x] **P2** Apagado limpio: al detener el backend, `stop` ordenado de los servidores de Minecraft (guardar mundo) antes de salir. ✅ *Minecraft, Terraria, TeamSpeak y bases de datos; y al volver se prenden solos los que estaban encendidos*
 - [ ] **P2** Script de instalación `install.sh` para Debian 12 (dependencias, usuario, carpetas, PM2, Nginx). *(por ahora: guía manual en [SERVIDOR.md](SERVIDOR.md) + `deploy/diagnostico-red.sh`)*
 
 ---

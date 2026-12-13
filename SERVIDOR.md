@@ -354,6 +354,31 @@ Si algo falla, deja todo como estaba. Después:
 - Los logs: `sudo -iu quesito pm2 logs completo-hosting-backend`.
 - Para volver atrás: `sudo bash /opt/completo-hosting/deploy/sin-root/migrar-a-usuario.sh --deshacer`.
 
+## 10. Estabilidad
+
+### 10.1 Reinicios y actualizaciones sin perder nada
+Cuando el panel se reinicia (actualización, `pm2 restart`, apagar el equipo desde el panel) primero le pide
+a cada servidor que guarde y se apague (Minecraft `stop`, Terraria `exit`/`off`, TeamSpeak y bases de datos),
+espera hasta 45 s, y al volver **prende solo los que estaban encendidos**. Los que habías apagado a mano siguen apagados.
+
+### 10.2 Registros guardados
+Todo lo que sale en la consola de cada servidor y bot se guarda en `/opt/completo-hosting/logs/` (10 MB por archivo,
+se conservan 5). Bájalo con el botón **Descargar** de cada consola.
+
+### 10.3 Que te avisen si el servidor se cae
+Un servidor apagado no puede avisar que se apagó: lo tiene que notar alguien de afuera.
+
+1. Crea una cuenta gratis en **healthchecks.io** → *Add Check* → período **5 minutos**, gracia **10 minutos**.
+2. Copia la URL de ping (`https://hc-ping.com/...`) en `backend/.env`:
+   ```
+   HEARTBEAT_URL=https://hc-ping.com/tu-codigo
+   ```
+3. En healthchecks.io → *Integrations* agrega dónde quieres el aviso (correo, Discord, Telegram…).
+4. Reinicia el panel. En **Ajustes → Seguridad** aparece en verde.
+
+Opcional, para revisar también que la página responda desde internet: en **UptimeRobot** crea un monitor HTTP(s) a
+`https://dashboard.quesitohosting.shop/api/health` cada 5 minutos.
+
 ## 🧯 Problemas comunes
 
 | Síntoma | Causa probable | Solución |

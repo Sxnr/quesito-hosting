@@ -12,6 +12,7 @@ import { can, isAdmin, type Access } from "../utils/access";
 import { toast } from "../components/Toast";
 import FileManager from "../components/files/FileManager";
 import { wsUrl } from "../services/wsTicket";
+import LogDownloadButton from "../components/LogDownloadButton";
 import "../styles/minecraft.css";
 import "../styles/minecraft-detail.css";
 import "../styles/terraria.css";
@@ -351,7 +352,10 @@ function Log({ server }: { server: Server }) {
             {connected ? "● Conectado" : "○ Desconectado"}
           </span>
         </div>
-        <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => setLines([])}>Limpiar</button>
+        <div className="mc-console-actions">
+          <LogDownloadButton prefix="teamspeak" id={server.id} />
+          <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => setLines([])}>Limpiar</button>
+        </div>
       </div>
       <div className="mc-console-output" ref={outRef}>
         {lines.length === 0 && <div className="mc-console-empty">Sin mensajes todavía.</div>}

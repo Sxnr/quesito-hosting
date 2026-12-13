@@ -9,6 +9,7 @@
 //   <serversDir>/<folder>/serverconfig.txt  (lo genera el panel al arrancar)
 // =========================================================
 
+import { removeLogs } from '../utils/diskLog'
 import fs from 'fs'
 import { CrashGuard } from '../utils/crashGuard'
 import { MC_CONFIG } from '../config/minecraft'
@@ -450,6 +451,7 @@ export class TerrariaManager {
 
   async remove(id: number): Promise<void> {
     this.crashGuard.reset(id)
+    removeLogs('terraria', id)
     const row = await this.get(id)
     if (!row) return
     const inst = this.instances.get(id)
@@ -539,8 +541,13 @@ export class TerrariaManager {
     this.crashGuard.stopAll()
   }
 
-  stopAll() {
-    for (const i of this.instances.values()) void i.stop()
+  runningIds(): number[] {
+    return [...this.instances.entries()].filter(([, i]) => i.isRunning).map(([id]) => id)
+  }
+
+  // Apagado del panel: espera a que cada servidor guarde y cierre
+  async stopAll(): Promise<void> {
+    await Promise.all([...this.instances.values()].map((i) => i.stop().catch(() => {})))
   }
 }
 

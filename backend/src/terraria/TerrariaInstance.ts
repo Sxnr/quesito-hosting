@@ -3,6 +3,7 @@
 // (Vanilla o TShock): consola, jugadores y estado.
 // =========================================================
 
+import { diskLog } from '../utils/diskLog'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { EventEmitter } from 'events'
 import { TR_CONFIG, type TerrariaFlavor } from '../config/terraria'
@@ -109,6 +110,7 @@ export class TerrariaInstance extends EventEmitter {
   log(text: string, level: TerrariaLine['level'] = 'INFO') {
     const line = { timestamp: new Date().toISOString(), level, text }
     this._console.push(line)
+    diskLog('terraria', this.id).write(`${line.timestamp} [${level}] ${text}`)
     if (this._console.length > TR_CONFIG.maxConsoleLines) this._console.shift()
     this.emit('console', line)
   }

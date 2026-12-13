@@ -3,6 +3,7 @@
 // estado, registro (con secretos tapados) y usuarios conectados.
 // =========================================================
 
+import { diskLog } from '../utils/diskLog'
 import { spawn, type ChildProcess } from 'child_process'
 import { EventEmitter } from 'events'
 import { TS_CONFIG } from '../config/teamspeak'
@@ -106,6 +107,7 @@ export class TeamSpeakInstance extends EventEmitter {
   log(text: string, level: TsLine['level'] = 'INFO') {
     const line = { timestamp: new Date().toISOString(), level, text }
     this._console.push(line)
+    diskLog('teamspeak', this.id).write(`${line.timestamp} [${level}] ${text}`)
     if (this._console.length > TS_CONFIG.maxConsoleLines) this._console.shift()
     this.emit('console', line)
   }

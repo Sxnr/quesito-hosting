@@ -3,6 +3,7 @@
 // instancias. Punto de entrada para el resto del backend.
 // =========================================================
 
+import { removeLogs } from '../utils/diskLog'
 import { CrashGuard } from '../utils/crashGuard'
 import path from 'path'
 import fs   from 'fs'
@@ -317,6 +318,7 @@ export class MinecraftManager {
 
   async deleteInstance(id: number): Promise<void> {
     this.crashGuard.reset(id)
+    removeLogs('minecraft', id)
     const instance = this.instances.get(id)
     if (instance?.isRunning) await instance.stop()
 
@@ -433,6 +435,15 @@ export class MinecraftManager {
 
   stopAutoRestarts() {
     this.crashGuard.stopAll()
+  }
+
+  // ── Apagado del panel ─────────────────────────────────
+  runningIds(): number[] {
+    return [...this.instances.entries()].filter(([, i]) => i.isRunning).map(([id]) => id)
+  }
+
+  async shutdownAll(): Promise<void> {
+    await Promise.all([...this.instances.values()].map((i) => i.stopAndWait().catch(() => {})))
   }
 
   // ── Start / Stop / Restart ────────────────────────────

@@ -87,7 +87,12 @@ else
 fi
 
 paso "5. Reiniciar el panel"
-run pm2 restart "$APP" --update-env >/dev/null
+# Se vuelve a crear desde ecosystem.config.js para que tome sus ajustes
+# (pm2 restart no relee el archivo: plazo de apagado, treekill…)
+cd "$APP_DIR"
+run pm2 delete "$APP" >/dev/null 2>&1 || true
+run pm2 start ecosystem.config.js --env production >/dev/null
+run pm2 save >/dev/null
 for _ in $(seq 1 30); do
   curl -fsS http://127.0.0.1:3001/health >/dev/null 2>&1 && break
   sleep 1

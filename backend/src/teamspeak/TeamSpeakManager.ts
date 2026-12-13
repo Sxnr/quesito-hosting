@@ -8,6 +8,7 @@
 // guardar con el servidor encendido.
 // =========================================================
 
+import { removeLogs } from '../utils/diskLog'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
@@ -301,21 +302,29 @@ export class TeamSpeakManager {
     if (inst.status === 'installing') throw bad('Todavía se está instalando')
     if (!row.installed) throw bad('El servidor no está instalado (usa "Reinstalar")')
     const cwd = path.join(this.dir(row), 'server')
+    // La configuración va en un .ini privado (0600) FUERA de la carpeta que
+    // ve el administrador de archivos: así la clave de ServerQuery no queda
+    // a la vista en la lista de procesos (ps) ni para los amigos.
+    const ini = path.join(this.dir(row), '.quesito.ini')
+    const conf = [
+      'license_accepted=1',
+      `default_voice_port=${row.voice_port}`,
+      'voice_ip=0.0.0.0',
+      `filetransfer_port=${row.file_port}`,
+      'filetransfer_ip=0.0.0.0',
+      `query_port=${row.query_port}`,
+      'query_ip=127.0.0.1',
+      'query_protocols=raw',
+      `serveradmin_password=${row.query_password}`,
+      'logappend=1',
+      '',
+    ].join('\n')
+    fs.writeFileSync(ini, conf, { mode: 0o600 })
+    fs.chmodSync(ini, 0o600)
     inst.start({
       bin: path.join(cwd, 'ts3server'),
       cwd,
-      args: [
-        'license_accepted=1',
-        `default_voice_port=${row.voice_port}`,
-        'voice_ip=0.0.0.0',
-        `filetransfer_port=${row.file_port}`,
-        'filetransfer_ip=0.0.0.0',
-        `query_port=${row.query_port}`,
-        'query_ip=127.0.0.1',
-        'query_protocols=raw',
-        `serveradmin_password=${row.query_password}`,
-        'logappend=1',
-      ],
+      args: [`inifile=${ini}`],
     })
   }
 
@@ -550,6 +559,7 @@ export class TeamSpeakManager {
 
   async remove(id: number): Promise<void> {
     this.crashGuard.reset(id)
+    removeLogs('teamspeak', id)
     this.stopPolling(id)
     const row = await this.get(id)
     if (!row) return
@@ -595,8 +605,13 @@ export class TeamSpeakManager {
     this.crashGuard.stopAll()
   }
 
-  stopAll() {
+  runningIds(): number[] {
+    return [...this.instances.entries()].filter(([, i]) => i.isRunning).map(([id]) => id)
+  }
+
+  // Apagado del panel: espera a que cada servidor guarde y cierre
+  async stopAll(): Promise<void> {
     for (const id of this.pollers.keys()) this.stopPolling(id)
-    for (const i of this.instances.values()) void i.stop()
+    await Promise.all([...this.instances.values()].map((i) => i.stop().catch(() => {})))
   }
 }

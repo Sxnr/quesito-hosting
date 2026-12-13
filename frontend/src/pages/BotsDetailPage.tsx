@@ -11,6 +11,7 @@ import { useBotsConsole, type BotStatus } from '../hooks/useBotsConsole'
 import ConsoleLine from '../components/ConsoleLine'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
+import LogDownloadButton from '../components/LogDownloadButton'
 import '../styles/bots.css'
 
 type Tab = 'console' | 'files' | 'config'
@@ -425,7 +426,10 @@ export default function BotsDetailPage() {
                     {connected ? 'WS conectado' : 'WS desconectado'}
                   </span>
                 </div>
-                {can(bot.access, 'operate') && <button className="btn btn-ghost btn-sm" onClick={doClear}>Limpiar</button>}
+                <div className="mc-console-actions">
+                  <LogDownloadButton prefix="bots" id={botId} className="btn btn-ghost btn-sm" />
+                  {can(bot.access, 'operate') && <button className="btn btn-ghost btn-sm" onClick={doClear}>Limpiar</button>}
+                </div>
               </div>
 
               <div className="mc-console-output" id="bot-console-output" ref={consoleOutRef}>

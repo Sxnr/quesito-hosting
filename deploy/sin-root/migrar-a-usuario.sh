@@ -100,7 +100,7 @@ done
 echo "    $LOGS"
 echo
 warn "El panel se reinicia: los servidores de Minecraft, Terraria, TeamSpeak y los bots se apagan"
-warn "un momento y vuelven a prender solos si tenían el auto-arranque activado."
+warn "un momento (guardando los mundos) y los que estaban encendidos vuelven a prender solos."
 read -r -p "  ¿Seguimos? [s/N] " r
 [[ "$r" =~ ^[sS]$ ]] || { echo "  Cancelado."; exit 0; }
 
