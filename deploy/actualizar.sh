@@ -76,7 +76,7 @@ else
     cp "$APP_DIR/nginx.conf" "$SITE_REAL"
     nginx -t >/dev/null 2>&1 || sed -i '/^map \$http_upgrade \$connection_upgrade {/,/^}/d' "$SITE_REAL"
     if nginx -t >/dev/null 2>&1; then
-      systemctl reload nginx
+      systemctl reload nginx 2>/dev/null || nginx -s reload || warn "No se pudo recargar Nginx: hazlo con systemctl reload nginx"
       ok "nginx.conf nuevo instalado (el anterior quedó en /root/respaldo-nginx-$FECHA.conf)"
     else
       cp "/root/respaldo-nginx-$FECHA.conf" "$SITE_REAL"
