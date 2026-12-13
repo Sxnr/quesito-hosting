@@ -13,6 +13,7 @@ export interface UserProfile {
   created_at: string
   last_login?: string | null
   permission_count?: number
+  totp_enabled?: boolean
 }
 
 export function useSettings() {

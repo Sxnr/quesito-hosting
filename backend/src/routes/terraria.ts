@@ -197,17 +197,18 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
 
   // ── Consola en vivo ───────────────────────────────────
 
-  fastify.get<Id & { Querystring: { token?: string } }>("/api/terraria/:id/console/ws", { websocket: true }, (socket, request) => {
-    const ws = socket.socket;
+  fastify.get<Id & { Querystring: { ticket?: string } }>("/api/terraria/:id/console/ws", { websocket: true }, (socket, request) => {
+    const ws = socket;
     const id = parseInt(request.params.id);
     void (async () => {
-      const user = await fastify.userFromToken(request.query.token);
+      const user = await fastify.userFromToken(request.query.ticket);
       const access = user && !Number.isNaN(id) ? await fastify.perms.access(user, "terraria", id) : null;
       if (!access) {
         ws.send(JSON.stringify({ type: "error", message: "No autorizado" }));
         ws.close();
         return;
       }
+      if (ws.readyState !== ws.OPEN) return; // cerró mientras se validaba
       attach(atLeast(access, "operate"));
     })();
 

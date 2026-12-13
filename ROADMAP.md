@@ -110,7 +110,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
   `MinecraftDetailPage.tsx` (1525 líneas) → una carpeta con un componente por pestaña;
   `routes/minecraft.ts` (957) → `files`, `jars`, `network`, `console`;
   `BotManager.ts` (709) → supervisor / git / archivos.
-- [ ] **P2** `npm audit`: 24 vulnerabilidades en dependencias del backend (4 críticas) → actualizar paquetes
+- [x] **P2** `npm audit`: 24 vulnerabilidades en dependencias del backend (4 críticas) → actualizar paquetes ✅ *Fastify 5, bcrypt 6; fuera `deasync` y `archiver` (ahora `yazl`); 0 vulnerabilidades*
 - [ ] **P2** Eliminar los `err: any` del backend (ya se hizo en el frontend).
 - [ ] **P2** Purga de CSS legacy no usado (pendiente de v0.8).
 - [x] **P2** README: actualizar estructura, variables de red y apuntar a este ROADMAP.
@@ -173,7 +173,8 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P2** Avisos de cambios en Discord: embed con los commits de cada actualización del panel + registro de actividad (quién creó/borró/cambió qué).
 - [ ] **P1** Conectar `reportError()` del Quesi-Cat a un feed de eventos en tiempo real (en lugar de sondear cada 5 s).
 - [x] **P2** **Roles granulares**: `admin`, `operator`, `viewer` + permisos por módulo e incluso por servidor ("este amigo solo gestiona su servidor"). ✅ *usuarios "amigo" con niveles Ver / Operar / Gestionar / Archivos por servidor (Minecraft, Terraria y bots)*
-- [ ] **P2** 2FA (TOTP) para admins.
+- [x] **P2** 2FA (TOTP) para admins. ✅ *para cualquier usuario: QR, 8 códigos de recuperación, sin reutilizar códigos, el admin puede quitárselo a otro y `npm run reset-2fa` por si te quedas fuera*
+- [x] **P1** Seguridad del panel: cabeceras Helmet + CSP, tickets de un solo uso para las consolas en vivo (el token de sesión ya no va en la URL) y contraseñas de bases de datos / TeamSpeak cifradas (AES-256-GCM). ✅
 - [ ] **P2** Historial de métricas (Prometheus + Grafana o retención en Postgres).
 - [ ] **P2** API documentada con Swagger (`@fastify/swagger`).
 - [ ] **P2** CLI `quesito`.

@@ -4,6 +4,7 @@
 // =========================================================
 
 import { useState, useEffect, useRef } from 'react'
+import { wsUrl } from '../services/wsTicket'
 
 export interface ConsoleLine {
   id: number
@@ -25,13 +26,13 @@ export function useBotsConsole(botId: number | null) {
     let destroyed = false
     idRef.current = botId
 
-    const connect = () => {
+    const connect = async () => {
       if (destroyed || idRef.current == null) return
       const id = idRef.current
-      const token = sessionStorage.getItem('token')
-      // Importamos el servicio de forma diferida para evitar ciclos
       const base = import.meta.env.VITE_WS_URL || 'ws://localhost:3001'
-      const ws = new WebSocket(`${base}/api/bots/${id}/console/ws?token=${token}`)
+      const url = await wsUrl(`/api/bots/${id}/console/ws`, base)
+      if (destroyed || idRef.current !== id) return
+      const ws = new WebSocket(url)
       wsRef.current = ws
 
       ws.onopen = () => { if (!destroyed) setConnected(true) }

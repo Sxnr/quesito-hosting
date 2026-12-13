@@ -619,7 +619,11 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   }>(
     "/api/minecraft/:id/download-progress",
     {
-      preHandler: [fastify.authenticate],
+      // EventSource no manda cabeceras: se usa un ticket de un solo uso
+      preHandler: [async (request, reply) => {
+        const user = await fastify.userFromToken((request.query as { ticket?: string }).ticket);
+        if (!user) return reply.status(401).send({ error: "unauthorized" });
+      }],
     },
     async (request, reply) => {
       const { software, version } = request.query;
@@ -671,15 +675,15 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
 
   fastify.get<{
     Params: { id: string };
-    Querystring: { token?: string };
+    Querystring: { ticket?: string };
   }>(
     "/api/minecraft/:id/console/ws",
     {
       websocket: true,
     },
     (socket, request) => {
-      const ws = socket.socket;
-      const token = (request.query as { token?: string }).token;
+      const ws = socket;
+      const token = (request.query as { ticket?: string }).ticket;
 
       if (!token) {
         ws.send(JSON.stringify({ type: "error", message: "No autorizado" }));
@@ -696,6 +700,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
           ws.close();
           return;
         }
+        if (ws.readyState !== ws.OPEN) return; // cerró mientras se validaba
         attach(atLeast(access, "operate"));
       })();
 

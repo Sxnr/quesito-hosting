@@ -36,3 +36,5 @@ desktop.ini
 # Minecraft — datos en producción, no en repo
 minecraft-servers/
 minecraft-jars/
+# ─── Llave de cifrado del panel (NUNCA subir) ───────────
+.secret.key

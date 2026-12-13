@@ -21,6 +21,7 @@ import { withQuery, cmd, type Exec, type TsRow } from './query'
 import { hostListeningPorts } from '../utils/ports'
 import { CrashGuard } from '../utils/crashGuard'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
+import { encrypt, decrypt, isEncrypted } from '../utils/secretBox'
 
 export interface TeamSpeakRow {
   id: number
@@ -87,7 +88,15 @@ export class TeamSpeakManager {
     fs.mkdirSync(TS_CONFIG.serversDir, { recursive: true })
     fs.mkdirSync(TS_CONFIG.cacheDir, { recursive: true })
     const { rows } = await this.db.query<TeamSpeakRow>('SELECT * FROM teamspeak_instances ORDER BY id')
-    for (const r of rows) this.track(r.id)
+    for (const r of rows) {
+      // Secretos antiguos en texto plano → se cifran una vez
+      if (!isEncrypted(r.query_password) || (r.admin_token && !isEncrypted(r.admin_token))) {
+        await this.db.query('UPDATE teamspeak_instances SET query_password = $1, admin_token = $2 WHERE id = $3', [
+          isEncrypted(r.query_password) ? r.query_password : encrypt(r.query_password),
+          r.admin_token && !isEncrypted(r.admin_token) ? encrypt(r.admin_token) : r.admin_token, r.id])
+      }
+      this.track(r.id)
+    }
     console.log(`✅ TeamSpeakManager: ${rows.length} servidores cargados`)
   }
 
@@ -102,7 +111,7 @@ export class TeamSpeakManager {
     })
     // Llave de administrador del primer arranque
     inst.on('token', (token: string) => {
-      this.db.query('UPDATE teamspeak_instances SET admin_token = $1 WHERE id = $2 AND admin_token IS NULL', [token, id]).catch(() => {})
+      this.db.query('UPDATE teamspeak_instances SET admin_token = $1 WHERE id = $2 AND admin_token IS NULL', [encrypt(token), id]).catch(() => {})
     })
     inst.on('crash', (code: number | string | null) => {
       this.onCrash(id, code)
@@ -128,7 +137,12 @@ export class TeamSpeakManager {
 
   async get(id: number): Promise<TeamSpeakRow | null> {
     const { rows } = await this.db.query<TeamSpeakRow>('SELECT * FROM teamspeak_instances WHERE id = $1', [id])
-    return rows[0] ?? null
+    return rows[0] ? this.open(rows[0]) : null
+  }
+
+  // Descifra los secretos de una fila leída de la base
+  private open(r: TeamSpeakRow): TeamSpeakRow {
+    return { ...r, query_password: decrypt(r.query_password), admin_token: decrypt(r.admin_token) }
   }
 
   async list() {
@@ -186,10 +200,10 @@ export class TeamSpeakManager {
         TS_CONFIG.voiceBase + slot, TS_CONFIG.fileBase + slot, TS_CONFIG.queryBase + slot,
         clamp(opts.maxClients ?? 32, 1, TS_CONFIG.maxSlots), clean(opts.password, 100) || null,
         clean(opts.welcome, 1000) || null,
-        crypto.randomBytes(18).toString('base64url'), folder, opts.createdBy ?? null,
+        encrypt(crypto.randomBytes(18).toString('base64url')), folder, opts.createdBy ?? null,
       ],
     )
-    const row = rows[0]
+    const row = this.open(rows[0])
     fs.mkdirSync(this.dir(row), { recursive: true })
     const inst = this.track(row.id)
     void this.install(row).catch((err) => inst.log(`[Panel] Falló la instalación: ${(err as Error).message}`, 'ERROR'))
@@ -499,7 +513,7 @@ export class TeamSpeakManager {
       return r[0]?.token
     })
     if (!token) throw bad('TeamSpeak no devolvió la llave')
-    await this.db.query('UPDATE teamspeak_instances SET admin_token = $1 WHERE id = $2', [token, id])
+    await this.db.query('UPDATE teamspeak_instances SET admin_token = $1 WHERE id = $2', [encrypt(token), id])
     return token
   }
 
@@ -525,7 +539,7 @@ export class TeamSpeakManager {
          public_listed=$6, auto_restart=$7, updated_at=NOW() WHERE id=$8 RETURNING *`,
       [v.name, v.description, v.max_clients, v.password, v.welcome, v.public_listed, v.auto_restart, id],
     )
-    const updated = rows[0]
+    const updated = this.open(rows[0])
     let applied = false
     if (this.mem(id).status === 'online') {
       await this.query(updated, (q) => this.applySettings(q, updated))

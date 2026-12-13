@@ -11,6 +11,7 @@ import { api, getApiError } from "../services/api";
 import { can, isAdmin, type Access } from "../utils/access";
 import { toast } from "../components/Toast";
 import FileManager from "../components/files/FileManager";
+import { wsUrl } from "../services/wsTicket";
 import "../styles/minecraft.css";
 import "../styles/minecraft-detail.css";
 import "../styles/terraria.css";
@@ -310,8 +311,10 @@ function Log({ server }: { server: Server }) {
     let closed = false;
     let retry: ReturnType<typeof setTimeout>;
     let ws: WebSocket | null = null;
-    const connect = () => {
-      ws = new WebSocket(`${WS}/api/teamspeak/${server.id}/console/ws?token=${sessionStorage.getItem("token")}`);
+    const connect = async () => {
+      const url = await wsUrl(`/api/teamspeak/${server.id}/console/ws`, WS);
+      if (closed) return;
+      ws = new WebSocket(url);
       ws.onopen = () => setConnected(true);
       ws.onclose = () => {
         setConnected(false);

@@ -136,6 +136,10 @@ Frontend:
 cd /opt/completo-hosting/frontend && npm ci && npm run build
 ```
 
+> **Respalda `backend/.secret.key`** (se crea sola en el primer arranque): con ella se cifran las
+> contraseñas de bases de datos y de TeamSpeak. Si la pierdes, esas contraseñas hay que regenerarlas.
+> Se necesita **Node 20 o más nuevo** (`node -v`).
+
 ### 3.6 Nginx
 ```bash
 sudo cp /opt/completo-hosting/nginx.conf /etc/nginx/sites-available/quesitohosting && sudo ln -sf /etc/nginx/sites-available/quesitohosting /etc/nginx/sites-enabled/quesitohosting
@@ -338,6 +342,8 @@ Debian 12 o Ubuntu en el VPS.
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | Panel con error **522** y el log de `cloudflared` con reconexiones | El servidor se suspendió | Paso 3.2 (`systemctl mask sleep.target ...`) |
+| Perdiste el celular con el 2FA y no tienes códigos de recuperación | — | En el servidor: `cd /opt/completo-hosting/backend && npm run reset-2fa -- tu_usuario` |
+| El panel no levanta, log dice `PANEL_SECRET_KEY` o `.secret.key` | Clave de cifrado dañada | Restaura `backend/.secret.key` desde tu respaldo |
 | El panel no levanta, log dice `JWT_SECRET falta o es inseguro` | `.env` sin secreto | `openssl rand -hex 48` y pegarlo en `JWT_SECRET` |
 | "No se pudo detectar la IP pública" | Sin internet o servicios bloqueados | Revisar conexión o fijar `PUBLIC_IP=` |
 | El dominio resuelve, pero Minecraft da *timeout* desde fuera | Puertos no abiertos o CGNAT | Revisar paso 1.3 y correr el diagnóstico (sección 3) |

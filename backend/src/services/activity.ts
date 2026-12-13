@@ -102,6 +102,10 @@ export const ACTIVITY: Record<string, Rule> = {
   'DELETE /api/terraria/schedules/:scheduleId': { name: trBySchedule, build: (_r, _b, n) => ({ kind: 'delete', title: 'Tarea de Terraria eliminada', detail: `**${n ?? '?'}**` }) },
   'POST /api/terraria/:id/reinstall': { name: trName, build: (_r, _b, n) => ({ title: 'Servidor de Terraria reinstalado', detail: `**${n ?? '?'}**` }) },
 
+  // Verificación en dos pasos
+  'POST /api/settings/2fa/enable': { build: () => ({ title: 'Verificación en dos pasos activada', detail: 'Ahora pide un código del celular al entrar' }) },
+  'POST /api/settings/2fa/disable': { build: () => ({ kind: 'delete', title: 'Verificación en dos pasos desactivada', detail: 'Se desactivó desde Ajustes' }) },
+
   // TeamSpeak
   'POST /api/teamspeak': { build: (_r, b) => ({ kind: 'create', title: 'Nuevo servidor de TeamSpeak', detail: `**${str(b.name)}**` }) },
   'DELETE /api/teamspeak/:id': { name: tsName, build: (_r, _b, n) => ({ kind: 'delete', title: 'Servidor de TeamSpeak eliminado', detail: `**${n ?? '?'}**` }) },

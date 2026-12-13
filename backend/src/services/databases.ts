@@ -12,6 +12,7 @@ import { execSync } from 'child_process'
 import crypto from 'crypto'
 import type { Pool } from 'pg'
 import { DB_MODULE_CONFIG } from '../config/databases'
+import { encrypt, decrypt, isEncrypted } from '../utils/secretBox'
 
 export type DBEngine = 'postgresql' | 'mariadb' | 'mysql'
 export type DBStatus =
@@ -220,12 +221,18 @@ export class DatabaseManager {
   async init(): Promise<void> {
     fs.mkdirSync(DB_MODULE_CONFIG.baseDir, { recursive: true })
     const { rows } = await this.db.query<InstanceRow>('SELECT * FROM database_instances ORDER BY id ASC')
+    let migrated = 0
     for (const r of rows) {
+      // Contraseñas antiguas en texto plano → se cifran una vez
+      if (!isEncrypted(r.db_password)) {
+        await this.db.query('UPDATE database_instances SET db_password=$1 WHERE id=$2', [encrypt(r.db_password), r.id])
+        migrated++
+      }
       const inst = new DatabaseInstance(r.id, r.engine, r.datadir, r.port,
-        { user: r.db_user, password: r.db_password }, r.version)
+        { user: r.db_user, password: decrypt(r.db_password) }, r.version)
       this.instances.set(r.id, inst)
     }
-    console.log(`✅ DatabaseManager: ${rows.length} instancias cargadas`)
+    console.log(`✅ DatabaseManager: ${rows.length} instancias cargadas${migrated ? ` (${migrated} contraseñas cifradas)` : ''}`)
   }
 
   private async _nextPort(): Promise<number> {
@@ -253,11 +260,11 @@ export class DatabaseManager {
       `INSERT INTO database_instances
         (name, engine, version, port, db_user, db_password, datadir, created_by, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'offline') RETURNING *`,
-      [opts.name, opts.engine, opts.version, port, dbUser, dbPassword, datadir, opts.createdBy ?? null],
+      [opts.name, opts.engine, opts.version, port, dbUser, encrypt(dbPassword), datadir, opts.createdBy ?? null],
     )
-    const row = rows[0]
+    const row = { ...rows[0], db_password: dbPassword }
     const realInst = new DatabaseInstance(row.id, row.engine, row.datadir, row.port,
-      { user: row.db_user, password: row.db_password }, row.version)
+      { user: row.db_user, password: dbPassword }, row.version)
     this.instances.set(row.id, realInst)
     return row
   }
@@ -270,12 +277,12 @@ export class DatabaseManager {
 
   async getRow(id: number): Promise<InstanceRow | null> {
     const { rows } = await this.db.query<InstanceRow>('SELECT * FROM database_instances WHERE id=$1', [id])
-    return rows[0] || null
+    return rows[0] ? { ...rows[0], db_password: decrypt(rows[0].db_password) } : null
   }
 
   async listInstances(): Promise<(InstanceRow & { status: DBStatus })[]> {
     const { rows } = await this.db.query<InstanceRow>('SELECT * FROM database_instances ORDER BY created_at DESC')
-    return rows.map(r => ({ ...r, status: this.instances.get(r.id)?.status || 'offline' }))
+    return rows.map(r => ({ ...r, db_password: decrypt(r.db_password), status: this.instances.get(r.id)?.status || 'offline' }))
   }
 
   async deleteInstance(id: number): Promise<void> {
@@ -326,7 +333,7 @@ export class DatabaseManager {
         '-c', `ALTER USER "${inst.creds.user}" WITH PASSWORD '${np}';`,
       ], { PGPASSWORD: inst.creds.password })
     }
-    await this.db.query('UPDATE database_instances SET db_password=$1 WHERE id=$2', [np, id])
+    await this.db.query('UPDATE database_instances SET db_password=$1 WHERE id=$2', [encrypt(np), id])
     inst.creds.password = np
     return np
   }

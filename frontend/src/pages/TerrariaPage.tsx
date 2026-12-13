@@ -15,6 +15,7 @@ import BackupsTab from "../components/minecraft/BackupsTab";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import FileManager from "../components/files/FileManager";
 import { uploadChunked } from "../services/upload";
+import { wsUrl } from "../services/wsTicket";
 import "../styles/terraria.css";
 
 type Status = "offline" | "installing" | "starting" | "online" | "stopping";
@@ -192,8 +193,10 @@ function Console({ server, canCommand }: { server: Server; canCommand: boolean }
   useEffect(() => {
     let closed = false;
     let retry: ReturnType<typeof setTimeout>;
-    const connect = () => {
-      const ws = new WebSocket(`${WS}/api/terraria/${server.id}/console/ws?token=${sessionStorage.getItem("token")}`);
+    const connect = async () => {
+      const url = await wsUrl(`/api/terraria/${server.id}/console/ws`, WS);
+      if (closed) return;
+      const ws = new WebSocket(url);
       wsRef.current = ws;
       ws.onopen = () => setConnected(true);
       ws.onclose = () => {

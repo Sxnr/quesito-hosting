@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import '../styles/download-jar.css'
+import { wsUrl } from '../services/wsTicket'
 
 interface Props {
   instanceId: number
@@ -34,13 +35,11 @@ export function DownloadJarModal({ instanceId, software, version, onDone, onClos
   useEffect(() => { onDoneRef.current  = onDone  }, [onDone])
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
 
-  const connect = useCallback(() => {
-    const token = sessionStorage.getItem('token')
+  const connect = useCallback(async () => {
     const base  = import.meta.env.VITE_API_URL ?? 'http://localhost:3001'
-    const url   = `${base}/api/minecraft/${instanceId}/download-progress`
+    const url   = await wsUrl(`/api/minecraft/${instanceId}/download-progress`
                 + `?software=${encodeURIComponent(software)}`
-                + `&version=${encodeURIComponent(version)}`
-                + `&token=${encodeURIComponent(token ?? '')}`
+                + `&version=${encodeURIComponent(version)}`, base)
 
     const es = new EventSource(url)
     esRef.current = es

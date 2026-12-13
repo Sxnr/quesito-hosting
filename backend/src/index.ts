@@ -1,3 +1,4 @@
+import crypto from "crypto";
 // =========================================================
 // INDEX — Punto de entrada del servidor Fastify
 // =========================================================
@@ -9,6 +10,8 @@ import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
+import helmet from "@fastify/helmet";
+import { checkKey } from "./utils/secretBox";
 import type { FastifyRequest, FastifyReply } from "fastify";
 
 import dbPlugin from "./plugins/db";
@@ -44,7 +47,7 @@ import { registerActivityHooks } from "./services/activity";
 import { PermissionService, atLeast, type Access, type DbUser, type Game, type Level } from "./services/permissions";
 
 const fastify = Fastify({
-  ignoreTrailingSlash: true,
+  routerOptions: { ignoreTrailingSlash: true },
   logger: {
     transport: {
       target: "pino-pretty",
@@ -87,6 +90,23 @@ declare module "fastify" {
 }
 
 async function bootstrap() {
+  // Llave de cifrado de secretos (se crea sola la primera vez)
+  try {
+    checkKey();
+  } catch (err) {
+    fastify.log.error(`❌ Llave de cifrado: ${(err as Error).message}`);
+    process.exit(1);
+  }
+
+  // Cabeceras de seguridad de la API (la CSP del panel la pone Nginx)
+  await fastify.register(helmet, {
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+    crossOriginResourcePolicy: { policy: "same-site" },
+    crossOriginEmbedderPolicy: false,
+    // HTTPS lo termina Cloudflare
+    strictTransportSecurity: false,
+  });
+
   await fastify.register(cors, {
     origin:
       process.env.NODE_ENV === "production"
@@ -202,15 +222,28 @@ async function bootstrap() {
       },
   );
 
-  // Para WebSockets (el token llega por query string)
-  fastify.decorate("userFromToken", async (token: string | undefined): Promise<DbUser | null> => {
-    try {
-      const p = fastify.jwt.verify<{ id?: number; dl?: string }>(token ?? "");
-      if (p.dl || typeof p.id !== "number") return null;
-      return await perms.user(p.id);
-    } catch {
-      return null;
-    }
+  // WebSockets: el navegador no puede mandar cabeceras, así que pide antes
+  // un ticket de un solo uso (30 s) y lo pone en la URL. La sesión (JWT)
+  // nunca viaja en la URL ni queda en los registros de Nginx/Cloudflare.
+  const wsTickets = new Map<string, { userId: number; exp: number }>();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of wsTickets) if (v.exp < now) wsTickets.delete(k);
+  }, 60_000).unref();
+
+  fastify.post("/api/ws-ticket", { preHandler: [fastify.authenticate] }, async (request) => {
+    const user = request.user as { id: number };
+    const ticket = crypto.randomBytes(24).toString("base64url");
+    wsTickets.set(ticket, { userId: user.id, exp: Date.now() + 30_000 });
+    return { ticket };
+  });
+
+  fastify.decorate("userFromToken", async (ticket: string | undefined): Promise<DbUser | null> => {
+    const t = ticket ? wsTickets.get(ticket) : undefined;
+    if (!t || !ticket) return null;
+    wsTickets.delete(ticket);
+    if (t.exp < Date.now()) return null;
+    return perms.user(t.userId);
   });
 
   const minecraft = new MinecraftManager(fastify.db);

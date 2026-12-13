@@ -15,7 +15,7 @@ import fs from 'fs'
 import path from 'path'
 import { spawn, spawnSync } from 'child_process'
 import type { Readable } from 'stream'
-import archiver from 'archiver'
+import yazl from 'yazl'
 import AdmZip from 'adm-zip'
 import { isInside } from './safePath'
 
@@ -196,15 +196,11 @@ export async function compress(base: string, rels: string[], destRel: string): P
   const out = path.join(destDir, name)
   await new Promise<void>((resolve, reject) => {
     const ws = fs.createWriteStream(out)
-    const zip = archiver('zip', { zlib: { level: 6 } })
+    const zip = zipOf(abs.map((a) => ({ abs: a, name: path.basename(a) })), 6)
     ws.on('close', () => resolve())
+    ws.on('error', reject)
     zip.on('error', reject)
     zip.pipe(ws)
-    for (const a of abs) {
-      if (fs.statSync(a).isDirectory()) zip.directory(a, path.basename(a))
-      else zip.file(a, { name: path.basename(a) })
-    }
-    void zip.finalize()
   }).catch((err) => { fs.rmSync(out, { force: true }); throw err })
   return relOf(base, out)
 }
@@ -216,10 +212,37 @@ export function downloadStream(base: string, rel: string): { stream: Readable; n
   const st = fs.statSync(target)
   const name = target === realBase(base) ? 'servidor' : path.basename(target)
   if (st.isFile()) return { stream: fs.createReadStream(target), name, size: st.size, zip: false }
-  const zip = archiver('zip', { zlib: { level: 5 } })
-  zip.directory(target, false, (e) => (e.name.split('/')[0] === TMP_DIR ? false : e))
-  void zip.finalize()
-  return { stream: zip, name: `${name}.zip`, zip: true }
+  // El contenido de la carpeta va a la raíz del zip (sin los temporales del panel)
+  const entries = fs.readdirSync(target).filter((n) => n !== TMP_DIR).map((n) => ({ abs: path.join(target, n), name: n }))
+  return { stream: zipOf(entries, 5), name: `${name}.zip`, zip: true }
+}
+
+// Arma un .zip en streaming. Los enlaces simbólicos y archivos especiales
+// se omiten (nunca se sigue un enlace fuera de la carpeta del servidor).
+function zipOf(entries: { abs: string; name: string }[], level: number): Readable {
+  const zip = new yazl.ZipFile()
+  const compress = level > 0
+  const add = (abs: string, name: string) => {
+    let st: fs.Stats
+    try { st = fs.lstatSync(abs) } catch { return }
+    if (st.isDirectory()) {
+      const kids = fs.readdirSync(abs)
+      if (!kids.length) zip.addEmptyDirectory(name, { mtime: st.mtime })
+      for (const k of kids) add(path.join(abs, k), `${name}/${k}`)
+    } else if (st.isFile()) {
+      zip.addFile(abs, name, { mtime: st.mtime, mode: st.mode, compress })
+    }
+  }
+  // Se arma en el siguiente tick para que quien lo usa alcance a escuchar 'error'
+  setImmediate(() => {
+    try {
+      for (const e of entries) add(e.abs, e.name)
+      zip.end()
+    } catch (err) {
+      zip.outputStream.emit('error', err)
+    }
+  })
+  return zip.outputStream as unknown as Readable
 }
 
 // ── Subida por partes ──────────────────────────────────────

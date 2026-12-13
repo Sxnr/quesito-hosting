@@ -10,6 +10,9 @@
 import { SecurityService } from '../services/security'
 import type { FastifyInstance } from 'fastify'
 import bcrypt from 'bcrypt'
+import QRCode from 'qrcode'
+import { encrypt, decrypt } from '../utils/secretBox'
+import { newSecret, otpauthUri, verify as verifyTotp, recoveryCodes, hashRecovery } from '../utils/totp'
 import { GAMES, LEVELS, type Game, type Level, type PermissionRow } from '../services/permissions'
 // ← Sin import de db
 
@@ -22,7 +25,7 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
   }, async (request, reply) => {
     const user = request.user as { id: number; username: string; role: string }
     const row = await fastify.db.query(
-      'SELECT id, username, role, created_at FROM users WHERE id = $1',
+      'SELECT id, username, role, created_at, totp_enabled FROM users WHERE id = $1',
       [user.id]
     )
     if (!row.rows[0]) return reply.status(404).send({ error: 'not_found' })
@@ -74,7 +77,7 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
       return reply.status(403).send({ error: 'forbidden', message: 'Solo admins' })
 
     const rows = await fastify.db.query(
-      `SELECT u.id, u.username, u.role, u.created_at, u.last_login,
+      `SELECT u.id, u.username, u.role, u.created_at, u.last_login, u.totp_enabled,
               (SELECT COUNT(*)::int FROM server_permissions p WHERE p.user_id = u.id) AS permission_count
          FROM users u ORDER BY u.created_at ASC`
     )
@@ -146,13 +149,13 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
   // ── Editar usuario: rol y/o contraseña (solo admin) ───────
   fastify.put<{
     Params: { id: string }
-    Body: { role?: 'admin' | 'viewer'; password?: string }
+    Body: { role?: 'admin' | 'viewer'; password?: string; reset2fa?: boolean }
   }>('/api/settings/users/:id', {
     preHandler: [fastify.requireAdmin],
   }, async (request, reply) => {
     const reqUser = request.user as { id: number }
     const targetId = parseInt(request.params.id)
-    const { role, password } = request.body ?? {}
+    const { role, password, reset2fa } = request.body ?? {}
 
     const { rows } = await fastify.db.query('SELECT id, role FROM users WHERE id = $1', [targetId])
     if (!rows[0]) return reply.status(404).send({ error: 'not_found' })
@@ -174,7 +177,72 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
         return reply.status(400).send({ error: 'weak_password', message: 'Contraseña mínima: 8 caracteres' })
       await fastify.db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(password, 12), targetId])
     }
+    // Un admin puede quitarle el 2FA a otro usuario (p. ej. perdió el celular)
+    if (reset2fa === true) {
+      await fastify.db.query(
+        'UPDATE users SET totp_enabled = FALSE, totp_secret = NULL, totp_recovery = NULL WHERE id = $1', [targetId])
+    }
     fastify.perms.invalidate(targetId)
+    return { success: true }
+  })
+
+  // ── Verificación en dos pasos (cada usuario la suya) ──────
+  const passwordOk = async (userId: number, password: unknown) => {
+    const { rows } = await fastify.db.query('SELECT password_hash FROM users WHERE id = $1', [userId])
+    return typeof password === 'string' && !!rows[0] && bcrypt.compare(password, rows[0].password_hash)
+  }
+
+  fastify.get('/api/settings/2fa', { preHandler: [fastify.authenticate] }, async (request) => {
+    const { id } = request.user as { id: number }
+    const { rows } = await fastify.db.query(
+      'SELECT totp_enabled, COALESCE(array_length(totp_recovery, 1), 0) AS left FROM users WHERE id = $1', [id])
+    return { enabled: !!rows[0]?.totp_enabled, recoveryLeft: Number(rows[0]?.left ?? 0) }
+  })
+
+  // Paso 1: genera el secreto (todavía no queda activo) y el QR
+  fastify.post<{ Body: { password?: string } }>('/api/settings/2fa/setup', {
+    preHandler: [fastify.authenticate],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    const { id, username } = request.user as { id: number; username: string }
+    if (!(await passwordOk(id, request.body?.password)))
+      return reply.status(401).send({ error: 'wrong_password', message: 'La contraseña es incorrecta' })
+    const { rows } = await fastify.db.query('SELECT totp_enabled FROM users WHERE id = $1', [id])
+    if (rows[0]?.totp_enabled) return reply.status(409).send({ error: 'already', message: 'Ya está activada' })
+    const secret = newSecret()
+    await fastify.db.query('UPDATE users SET totp_secret = $1, totp_last_step = 0 WHERE id = $2', [encrypt(secret), id])
+    const uri = otpauthUri(secret, username)
+    reply.header('Cache-Control', 'no-store')
+    return { secret, uri, qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }) }
+  })
+
+  // Paso 2: confirma con un código y entrega los códigos de recuperación
+  fastify.post<{ Body: { code?: string } }>('/api/settings/2fa/enable', {
+    preHandler: [fastify.authenticate],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    const { id } = request.user as { id: number }
+    const { rows } = await fastify.db.query('SELECT totp_secret, totp_enabled FROM users WHERE id = $1', [id])
+    if (!rows[0]?.totp_secret || rows[0].totp_enabled)
+      return reply.status(400).send({ error: 'no_setup', message: 'Primero genera el código QR' })
+    const step = verifyTotp(decrypt(rows[0].totp_secret), String(request.body?.code ?? ''))
+    if (step === null) return reply.status(400).send({ error: 'invalid_code', message: 'El código no coincide. Revisa la hora del celular.' })
+    const codes = recoveryCodes()
+    await fastify.db.query(
+      'UPDATE users SET totp_enabled = TRUE, totp_last_step = $1, totp_recovery = $2 WHERE id = $3',
+      [step, codes.map(hashRecovery), id])
+    reply.header('Cache-Control', 'no-store')
+    return { success: true, recoveryCodes: codes }
+  })
+
+  fastify.post<{ Body: { password?: string } }>('/api/settings/2fa/disable', {
+    preHandler: [fastify.authenticate],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    const { id } = request.user as { id: number }
+    if (!(await passwordOk(id, request.body?.password)))
+      return reply.status(401).send({ error: 'wrong_password', message: 'La contraseña es incorrecta' })
+    await fastify.db.query('UPDATE users SET totp_enabled = FALSE, totp_secret = NULL, totp_recovery = NULL WHERE id = $1', [id])
     return { success: true }
   })
 

@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react'
 import '../styles/connection.css'
+import { wsUrl } from '../services/wsTicket'
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:3001'
 
@@ -20,11 +21,12 @@ export default function ConnectionStatus({ collapsed = false }: { collapsed?: bo
     let retry = 0
     let timer: ReturnType<typeof setTimeout> | undefined
 
-    const connect = () => {
+    const connect = async () => {
       const token = sessionStorage.getItem('token')
       if (!token) { setStatus('offline'); return }
       setStatus('connecting')
-      const url = `${WS_URL}/api/metrics/live?token=${encodeURIComponent(token)}`
+      const url = await wsUrl('/api/metrics/live', WS_URL)
+      if (cancelled) return
       try {
         ws = new WebSocket(url)
       } catch {

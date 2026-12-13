@@ -40,7 +40,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // Las rutas de login y las que piden confirmar la contraseña devuelven 401
+    // por un dato mal escrito: ahí se muestra el error, sin cerrar la sesión.
+    const url: string = error.config?.url ?? ''
+    const isCredentialCheck = /^\/api\/(auth\/|settings\/(2fa|password))/.test(url)
+    if (error.response?.status === 401 && !isCredentialCheck) {
       sessionStorage.removeItem('token')
       sessionStorage.removeItem('user')
       // Redirige al login sin usar React Router (funciona desde cualquier contexto)

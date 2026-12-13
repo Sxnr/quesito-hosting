@@ -228,3 +228,12 @@
   color: var(--color-text-muted); font-size: 14px; padding: 6px 8px; border-radius: 8px;
 }
 .login-back:hover { color: var(--color-primary); }
+
+/* Segundo paso: código de verificación */
+.login-code { font-size: 20px; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; }
+.login-hint { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--color-text-muted); }
+.login-link {
+  margin-top: 8px; padding: 0; border: 0; background: none; cursor: pointer;
+  font-size: 13px; color: var(--color-primary);
+}
+.login-link:hover { text-decoration: underline; }

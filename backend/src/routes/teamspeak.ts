@@ -207,17 +207,18 @@ export default async function teamspeakRoutes(fastify: FastifyInstance) {
 
   // ── Registro en vivo (solo lectura: TeamSpeak no tiene consola) ──
 
-  fastify.get<Id & { Querystring: { token?: string } }>("/api/teamspeak/:id/console/ws", { websocket: true }, (socket, request) => {
-    const ws = socket.socket;
+  fastify.get<Id & { Querystring: { ticket?: string } }>("/api/teamspeak/:id/console/ws", { websocket: true }, (socket, request) => {
+    const ws = socket;
     const id = idOf(request.params.id);
     void (async () => {
-      const user = await fastify.userFromToken(request.query.token);
+      const user = await fastify.userFromToken(request.query.ticket);
       const access = user && !Number.isNaN(id) ? await fastify.perms.access(user, "teamspeak", id) : null;
       if (!access) {
         ws.send(JSON.stringify({ type: "error", message: "No autorizado" }));
         ws.close();
         return;
       }
+      if (ws.readyState !== ws.OPEN) return; // cerró mientras se validaba
       let inst;
       try {
         inst = ts().mem(id);

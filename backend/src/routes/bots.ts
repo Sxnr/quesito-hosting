@@ -187,16 +187,17 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     })
 
   // ── WebSocket de consola en vivo ─────────────────────
-  fastify.get<{ Params: { id: string }; Querystring: { token?: string } }>(
+  fastify.get<{ Params: { id: string }; Querystring: { ticket?: string } }>(
     '/api/bots/:id/console/ws', { websocket: true }, (socket, request) => {
-      const ws = socket.socket
-      const token = (request.query as { token?: string }).token
+      const ws = socket
+      const token = (request.query as { ticket?: string }).ticket
       const id = parseInt(request.params.id)
 
       void (async () => {
         const user = await fastify.userFromToken(token)
         const access = user && !isNaN(id) ? await fastify.perms.access(user, 'bot', id) : null
         if (!access) { ws.send(JSON.stringify({ type: 'error', message: 'No autorizado' })); ws.close(); return }
+        if (ws.readyState !== ws.OPEN) return; // cerró mientras se validaba
         attach(atLeast(access, 'operate'))
       })()
 

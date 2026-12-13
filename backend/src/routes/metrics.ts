@@ -33,23 +33,22 @@ export default async function metricsRoutes(fastify: FastifyInstance) {
   });
 
   // ── WS /api/metrics/live — stream cada 2 segundos ──────
-  fastify.get("/api/metrics/live", { websocket: true }, (socket, request) => {
-    // Verifica token JWT vía query string
-    const token = (request.query as { token?: string }).token
-    try {
-      if (!token) throw new Error("no token")
-      // Un enlace de descarga firmado no sirve como sesión
-      if (fastify.jwt.verify<{ dl?: string }>(token).dl) throw new Error("download token")
-    } catch {
-      socket.socket.send(JSON.stringify({ error: "unauthorized" }))
-      socket.socket.close()
-      return
-    }
+  fastify.get("/api/metrics/live", { websocket: true }, (ws, request) => {
+    const ticket = (request.query as { ticket?: string }).ticket
+    // Mientras se valida el ticket no se manda nada
+    void fastify.userFromToken(ticket).then((user) => {
+      if (!user) {
+        ws.send(JSON.stringify({ error: "unauthorized" }))
+        ws.close()
+        return
+      }
+      start()
+    })
 
+    function start() {
+    // El cliente pudo cerrar mientras se validaba el ticket
+    if (ws.readyState !== 1) return;
     fastify.log.info("Cliente WebSocket conectado");
-
-    // El socket real vive en socket.socket
-    const ws = socket.socket;
 
     // Envía métricas inmediatamente al conectar
     // Lectura de red propia de esta conexión
@@ -80,5 +79,6 @@ export default async function metricsRoutes(fastify: FastifyInstance) {
       clearInterval(interval);
       fastify.log.info("Cliente WebSocket desconectado");
     });
+    }
   });
 }

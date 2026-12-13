@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import type { SystemMetrics } from '../types/metrics'
+import { wsUrl } from '../services/wsTicket'
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:3001'
 
@@ -39,11 +40,12 @@ export function useMetrics() {
   useEffect(() => {
     let destroyed = false
 
-    const connect = () => {
+    const connect = async () => {
       if (destroyed) return
 
-      const token = sessionStorage.getItem('token')
-      const ws    = new WebSocket(`${WS_URL}/api/metrics/live?token=${token}`)
+      const url = await wsUrl('/api/metrics/live', WS_URL)
+      if (destroyed) return
+      const ws  = new WebSocket(url)
       wsRef.current = ws
 
       ws.onopen = () => {

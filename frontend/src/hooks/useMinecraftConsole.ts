@@ -6,6 +6,7 @@
 // =========================================================
 
 import { useEffect, useRef, useCallback, useState } from 'react'
+import { wsUrl } from '../services/wsTicket'
 
 // ── Tipos ─────────────────────────────────────────────────
 
@@ -77,19 +78,19 @@ export function useMinecraftConsole(
   // la identidad estable del callback ni la regla de inmutabilidad.
   const connectRef = useRef<() => void>(() => {})
 
-  const connect = useCallback(() => {
+  const connect = useCallback(async () => {
     if (!mountedRef.current || instanceId === null) return
 
     // Evita doble conexión
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return
 
-    const token = sessionStorage.getItem('token')
-    if (!token) {
+    if (!sessionStorage.getItem('token')) {
       addLine('[Sistema] No hay token de autenticación.')
       return
     }
 
-    const url = `${WS_BASE_URL}/api/minecraft/${instanceId}/console/ws?token=${token}`
+    const url = await wsUrl(`/api/minecraft/${instanceId}/console/ws`, WS_BASE_URL)
+    if (!mountedRef.current) return
     const ws  = new WebSocket(url)
     wsRef.current = ws
 

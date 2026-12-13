@@ -13,7 +13,7 @@ import {
 } from 'framer-motion'
 import '../styles/login.css'
 import axios from 'axios'
-import { login } from '../services/auth'
+import { login, verify2fa } from '../services/auth'
 import { toast } from '../components/Toast'
 import { useQuesiCatStore } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
@@ -24,6 +24,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [revealed, setRevealed] = useState(false)
+  // Segundo paso (verificación en dos pasos)
+  const [challenge, setChallenge] = useState<string | null>(null)
+  const [code, setCode] = useState('')
 
   const navigate = useNavigate()
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -73,7 +76,16 @@ export default function LoginPage() {
     setError('')
 
     try {
-      await login(username, password)
+      if (challenge) {
+        await verify2fa(challenge, code)
+      } else {
+        const r = await login(username, password)
+        if (r.kind === '2fa') {
+          setChallenge(r.challenge)
+          setLoading(false)
+          return
+        }
+      }
 
       // Marcamos que la mascota ya está revelada: el form
       // se expande y el gato viaja hacia el sidebar
@@ -89,7 +101,10 @@ export default function LoginPage() {
       setLoading(false)
       let msg = 'Usuario o contraseña incorrectos'
       if (axios.isAxiosError(err)) {
-        msg = err.response?.data?.message || msg
+        msg = err.response?.data?.message || (challenge ? 'Código incorrecto' : msg)
+        // El desafío venció (5 min): vuelve a pedir la contraseña
+        if (challenge && err.response?.data?.error === 'expired') { setChallenge(null); setCode('') }
+        if (err.response?.status === 429) msg = 'Demasiados intentos. Espera un minuto.'
       }
       setError(msg)
       toast.error(msg)
@@ -165,6 +180,30 @@ export default function LoginPage() {
             </div>
 
             <form className="login-form" onSubmit={handleSubmit}>
+              {challenge ? (
+                <div className="form-group">
+                  <label className="form-label" htmlFor="code">Código de verificación</label>
+                  <input
+                    id="code"
+                    type="text"
+                    className="input login-code"
+                    placeholder="123456"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={20}
+                    autoFocus
+                    required
+                  />
+                  <p className="login-hint">
+                    Escribe el código de 6 dígitos de tu app de autenticación. Si perdiste el celular, usa uno de tus códigos de recuperación.
+                  </p>
+                  <button type="button" className="login-link" onClick={() => { setChallenge(null); setCode(''); setError('') }}>
+                    ← Volver
+                  </button>
+                </div>
+              ) : (<>
               <div className="form-group">
                 <label className="form-label" htmlFor="username">Usuario</label>
                 <input
@@ -195,6 +234,7 @@ export default function LoginPage() {
                   required
                 />
               </div>
+              </>)}
 
               <AnimatePresence>
                 {error && (
@@ -213,10 +253,10 @@ export default function LoginPage() {
                 {loading ? (
                   <>
                     <span className="spinner" />
-                    Iniciando sesión…
+                    {challenge ? 'Verificando…' : 'Iniciando sesión…'}
                   </>
                 ) : (
-                  'Iniciar sesión'
+                  challenge ? 'Verificar' : 'Iniciar sesión'
                 )}
               </button>
             </form>

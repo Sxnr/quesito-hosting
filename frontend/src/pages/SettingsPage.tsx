@@ -7,8 +7,9 @@ import DashboardLayout from '../layouts/DashboardLayout'
 import { useSettings, type UserProfile }  from '../hooks/useSettings'
 import UserAccessModal from '../components/settings/UserAccessModal'
 import SecuritySection from '../components/settings/SecuritySection'
+import TwoFactorSection from '../components/settings/TwoFactorSection'
 import { toast } from '../components/Toast'
-import { getApiError } from '../services/api'
+import { api, getApiError } from '../services/api'
 import '../styles/settings.css'
 
 // ── Sub-componente: Cambio de contraseña ─────────────────
@@ -138,6 +139,18 @@ function UsersSection({
     }
   }
 
+  // Quita la verificación en dos pasos de otro usuario (si perdió el celular)
+  const handleReset2fa = async (id: number, name: string) => {
+    if (!confirm(`¿Quitar la verificación en dos pasos de "${name}"? Podrá entrar solo con su contraseña hasta que la vuelva a activar.`)) return
+    try {
+      await api.put(`/api/settings/users/${id}`, { reset2fa: true })
+      toast.success(`2FA de '${name}' desactivado`)
+      onChanged()
+    } catch (err) {
+      toast.error(getApiError(err, 'No se pudo quitar el 2FA'))
+    }
+  }
+
   const handleDelete = async (id: number, name: string) => {
     if (!confirm(`¿Eliminar al usuario "${name}"? Esta acción no se puede deshacer.`)) return
     setDeleting(id)
@@ -184,6 +197,7 @@ function UsersSection({
               <span className={`badge ${u.role === 'admin' ? 'badge-online' : 'badge-info'}`}>
                 {u.role === 'admin' ? 'admin' : 'amigo'}
               </span>
+              {u.totp_enabled && <span className="badge badge-online" title="Verificación en dos pasos activa">2FA</span>}
               {u.role === 'viewer' && (
                 <span className="user-perm-count">
                   {u.permission_count ?? 0} servidor{u.permission_count === 1 ? '' : 'es'}
@@ -192,6 +206,11 @@ function UsersSection({
               <button className="btn btn-ghost btn-sm" onClick={() => setEditing(u)}>
                 {u.role === 'viewer' ? 'Permisos' : 'Editar'}
               </button>
+              {u.totp_enabled && u.id !== currentUserId && (
+                <button className="btn btn-ghost btn-sm" onClick={() => handleReset2fa(u.id, u.username)}>
+                  Quitar 2FA
+                </button>
+              )}
               {/* Solo puede eliminar otros usuarios, no a sí mismo */}
               {u.id !== currentUserId && (
                 <button
@@ -331,6 +350,9 @@ export default function SettingsPage() {
           <div className="settings-grid">
             {/* Cambio de contraseña — siempre visible */}
             <PasswordSection onSave={changePassword} />
+
+            {/* Verificación en dos pasos — cada usuario la suya */}
+            <TwoFactorSection />
 
             {/* Seguridad del servidor — solo admin */}
             {profile?.role === 'admin' && <SecuritySection />}
