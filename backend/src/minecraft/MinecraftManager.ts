@@ -12,7 +12,7 @@ import type { Pool } from 'pg'
 import { MinecraftInstance, type InstanceStatus } from './MinecraftInstance'
 import { MC_CONFIG } from '../config/minecraft'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
-import AdmZip from 'adm-zip'
+import { extractToTemp } from '../utils/fileManager'
 import { isInside } from '../utils/safePath'
 import {
   detectServerLayout, listJavaRuntimes, pickJava, requiredJava,
@@ -651,18 +651,15 @@ export class MinecraftManager {
   }): Promise<InstanceRow> {
     const folderName = this._folderName(opts.name)
     const dest = path.join(MC_CONFIG.serversDir, folderName)
-    fs.mkdirSync(dest, { recursive: true })
+    // unzip/tar (zip64, Deflate64, .tar.gz…) y sin enlaces simbólicos
+    const tmp = await extractToTemp(MC_CONFIG.serversDir, opts.zipPath)
     try {
-      new AdmZip(opts.zipPath).extractAllTo(dest, true)
-      const items = fs.readdirSync(dest)
-      if (items.length === 1 && fs.statSync(path.join(dest, items[0])).isDirectory()) {
-        const inner = path.join(dest, items[0])
-        for (const it of fs.readdirSync(inner)) fs.renameSync(path.join(inner, it), path.join(dest, it))
-        fs.rmdirSync(inner)
-      }
-    } catch (err) {
-      fs.rmSync(dest, { recursive: true, force: true })
-      throw err
+      // Si todo viene dentro de una sola carpeta, se usa su contenido
+      const items = fs.readdirSync(tmp)
+      const root = items.length === 1 && fs.statSync(path.join(tmp, items[0])).isDirectory() ? path.join(tmp, items[0]) : tmp
+      fs.renameSync(root, dest)
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
     }
     return this._registerImported(opts.name, folderName, opts.ramMb, opts.createdBy)
   }

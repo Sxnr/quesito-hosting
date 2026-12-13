@@ -489,7 +489,9 @@ export class TerrariaManager {
   // Sube un .wld y lo deja como mundo activo (el anterior queda como .bak)
   async importWorld(row: TerrariaRow, tmpFile: string, originalName: string): Promise<void> {
     if (this.mem(row.id).isRunning) throw bad('Apaga el servidor antes de cambiar el mundo')
-    const buf = fs.readFileSync(tmpFile, { flag: 'r' }).subarray(0, 8)
+    const buf = Buffer.alloc(8)
+    const fd = fs.openSync(tmpFile, 'r')
+    try { fs.readSync(fd, buf, 0, 8, 0) } finally { fs.closeSync(fd) }
     // Los .wld empiezan con la versión del formato (int32 little-endian, ~200-300)
     const fmt = buf.length >= 4 ? buf.readInt32LE(0) : 0
     if (fmt < 100 || fmt > 1000) throw bad('El archivo no parece un mundo de Terraria (.wld)')

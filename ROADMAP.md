@@ -140,6 +140,10 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [ ] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia.
 - [ ] **P2** Gráfica de TPS/RAM por instancia.
 
+### Archivos de los servidores
+- [x] **P1** Administrador de archivos completo para Minecraft y Terraria. ✅ *subida por partes (sin el límite de 100 MB de Cloudflare), arrastrar y soltar, mover/copiar/renombrar, comprimir/descomprimir, descargar carpetas en .zip, editor con Ctrl+S, protección contra enlaces simbólicos*
+- [x] **P1** Subir mundos en .zip/.tar.gz/.rar (antes fallaba con "formato no soportado"). ✅ *busca el level.dat aunque venga en subcarpetas, soporta Paper/Spigot y avisa si es de Bedrock*
+
 ### Terraria
 - [x] **P1** Servidores Vanilla y TShock: crear, consola en vivo, contraseña, subir/bajar mundos, dominio propio. ✅
 - [x] **P2** Backups y tareas programadas para Terraria (reusar el sistema de Minecraft). ✅ *mismo programador; backup en caliente con `save`*

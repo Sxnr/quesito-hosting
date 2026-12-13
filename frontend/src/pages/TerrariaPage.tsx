@@ -13,6 +13,8 @@ import "../styles/minecraft.css";
 import "../styles/minecraft-detail.css";
 import BackupsTab from "../components/minecraft/BackupsTab";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
+import FileManager from "../components/files/FileManager";
+import { uploadChunked } from "../services/upload";
 import "../styles/terraria.css";
 
 type Status = "offline" | "installing" | "starting" | "online" | "stopping";
@@ -48,7 +50,6 @@ interface Version { id: string; label: string; terraria: string }
 interface World { file: string; size: number; modified: string; active: boolean }
 interface Line { timestamp: string; level: string; text: string }
 
-const API = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 const WS = import.meta.env.VITE_WS_URL ?? "ws://localhost:3001";
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -383,7 +384,7 @@ function Settings({ server, onSaved }: { server: Server; onSaved: (s: Server) =>
 
 function Worlds({ server }: { server: Server }) {
   const [worlds, setWorlds] = useState<World[] | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
@@ -407,21 +408,18 @@ function Worlds({ server }: { server: Server }) {
   };
 
   const upload = async (file: File) => {
-    setUploading(true);
+    setUploading(0);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const r = await fetch(`${API}/api/terraria/${server.id}/world/upload`, {
-        method: "POST", body: fd, headers: { Authorization: `Bearer ${sessionStorage.getItem("token")}` },
+      const up = await uploadChunked<{ staged?: string }>(`/api/terraria/${server.id}/world/upload`, file, {
+        onProgress: (sent, total) => setUploading(total ? Math.floor((sent / total) * 100) : 100),
       });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.message ?? `Error ${r.status}`);
-      toast.success(d.message);
+      const r = await api.post<{ message: string }>(`/api/terraria/${server.id}/world/import`, { upload: up.staged, fileName: file.name }, { timeout: 0 });
+      toast.success(r.data.message);
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo subir");
+      toast.error(getApiError(err, "No se pudo subir"));
     } finally {
-      setUploading(false);
+      setUploading(null);
       if (fileRef.current) fileRef.current.value = "";
     }
   };
@@ -431,14 +429,14 @@ function Worlds({ server }: { server: Server }) {
       <div className="mcd-section-header">
         <h2 className="mcd-section-title">Mundos</h2>
         <div>
-          <input ref={fileRef} type="file" accept=".wld" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <input ref={fileRef} type="file" accept=".wld,.zip,.rar,.7z,.tar.gz" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           <button
             className="mc-btn mc-btn--ghost"
             onClick={() => fileRef.current?.click()}
-            disabled={uploading || server.status !== "offline"}
+            disabled={uploading !== null || server.status !== "offline"}
             title={server.status !== "offline" ? "Apaga el servidor para subir un mundo" : ""}
           >
-            {uploading ? "Subiendo..." : "Subir mundo (.wld)"}
+            {uploading !== null ? (uploading < 100 ? `Subiendo... ${uploading}%` : "Cargando mundo...") : "Subir mundo (.wld o .zip)"}
           </button>
         </div>
       </div>
@@ -524,6 +522,7 @@ function Network({ server, onSaved, range }: { server: Server; onSaved: (s: Serv
 function tabAllowed(tab: string, s: Server): boolean {
   if (tab === "network") return s.access === "admin";
   if (tab === "settings" || tab === "worlds" || tab === "backups" || tab === "schedules") return can(s.access, "manage");
+  if (tab === "files") return can(s.access, "files");
   return true;
 }
 
@@ -534,7 +533,7 @@ export default function TerrariaPage() {
   const [servers, setServers] = useState<Server[] | null>(null);
   const [range, setRange] = useState<[number, number]>([7777, 7786]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [tab, setTab] = useState<"console" | "settings" | "worlds" | "backups" | "schedules" | "network">("console");
+  const [tab, setTab] = useState<"console" | "settings" | "worlds" | "files" | "backups" | "schedules" | "network">("console");
   const [showCreate, setShowCreate] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -676,6 +675,7 @@ export default function TerrariaPage() {
                     {([
                       ["console", "Consola"],
                       ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["worlds", "Mundos"], ["backups", "Backups"], ["schedules", "Tareas"]] : []),
+                      ...(can(selected.access, "files") ? [["files", "Archivos"]] : []),
                       ...(selected.access === "admin" ? [["network", "Dominio"]] : []),
                     ] as [typeof tab, string][]).map(([id, label]) => (
                       <button key={id} className={`mcd-tab ${tab === id ? "mcd-tab--active" : ""}`} onClick={() => setTab(id)}>
@@ -688,6 +688,11 @@ export default function TerrariaPage() {
                   )}
                   {tab === "settings" && tabAllowed(tab, selected) && <Settings key={selected.id} server={selected} onSaved={replace} />}
                   {tab === "worlds" && tabAllowed(tab, selected) && <Worlds key={selected.id} server={selected} />}
+                  {tab === "files" && tabAllowed(tab, selected) && (
+                    <div className="mcd-section">
+                      <FileManager key={selected.id} apiBase={`/api/terraria/${selected.id}`} rootLabel={selected.name} />
+                    </div>
+                  )}
                   {tab === "backups" && tabAllowed(tab, selected) && (
                     <BackupsTab key={selected.id} instanceId={selected.id} status={selected.status} game="terraria" />
                   )}

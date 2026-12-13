@@ -33,6 +33,7 @@ import databasesRoutes from "./routes/databases";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
 import backupRoutes from "./routes/backups";
+import fileRoutes from "./routes/files";
 import monitorRoutes from "./routes/monitor";
 import terrariaRoutes from "./routes/terraria";
 import publicRoutes from "./routes/public";
@@ -130,6 +131,10 @@ async function bootstrap() {
       fileSize: 1024 * 1024 * 1024,
     },
   });
+
+  // Subidas por partes del administrador de archivos: el cuerpo llega como
+  // stream (no se carga en memoria); el límite lo controla la propia ruta.
+  fastify.addContentTypeParser("application/octet-stream", (_req, payload, done) => done(null, payload));
 
   await fastify.register(dbPlugin);
 
@@ -328,6 +333,7 @@ async function bootstrap() {
   await fastify.register(powerRoutes);
   await fastify.register(minecraftRoutes);
   await fastify.register(backupRoutes);
+  await fastify.register(fileRoutes);
   await fastify.register(monitorRoutes);
   await fastify.register(terrariaRoutes);
   await fastify.register(publicRoutes);

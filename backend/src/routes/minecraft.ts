@@ -6,19 +6,15 @@ import type { FastifyInstance } from "fastify";
 import path from "path";
 import fs from "fs";
 import axios from "axios";
-import { pipeline } from "stream/promises";
-import AdmZip from "adm-zip";
+import type { Readable } from "stream";
+import { CHUNK_MAX_BYTES, stagedPath, uploadChunk } from "../utils/fileManager";
+import { importMinecraftWorld, validWorldName } from "../minecraft/worldImport";
 import { MC_CONFIG } from "../config/minecraft";
-import { safeResolve } from "../utils/safePath";
 import { atLeast } from "../services/permissions";
 
 
 // Propiedades que abren puertos o accesos remotos: solo un admin las toca
 const ADMIN_ONLY_PROPS = /^(server-port|server-ip|query\.port|enable-query|enable-rcon|rcon\.|management-server|enable-jmx-monitoring)/;
-
-function isTextFile(filePath: string) {
-  return /\.(txt|properties|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|mcmeta)$/i.test(filePath);
-}
 
 export default async function minecraftRoutes(fastify: FastifyInstance) {
   fastify.get(
@@ -74,34 +70,51 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     },
   );
 
-  // Subir un .zip con el servidor (campos name y ramMb ANTES del archivo)
-  fastify.post(
+  // Importar un servidor/modpack comprimido. Primero se sube por partes a
+  // /import/upload (Cloudflare corta a los 100 MB) y luego se llama a /import/zip.
+  fastify.post<{ Querystring: { id?: string; offset?: string; total?: string } }>(
+    "/api/minecraft/import/upload",
+    { preHandler: [fastify.requireAdmin], bodyLimit: CHUNK_MAX_BYTES + 1024 },
+    async (request, reply) => {
+      try {
+        return await uploadChunk(MC_CONFIG.serversDir, {
+          uploadId: String(request.query.id ?? ""),
+          offset: Number(request.query.offset ?? 0),
+          total: Number(request.query.total ?? 0),
+          dest: "",
+          stage: true,
+          body: request.body as Readable,
+        });
+      } catch (err) {
+        const e = err as Error & { statusCode?: number; received?: number };
+        return reply.status(e.statusCode || 500).send({ error: "upload_error", message: e.message, received: e.received });
+      }
+    },
+  );
+
+  fastify.post<{ Body: { upload?: string; name?: string; ramMb?: number } }>(
     "/api/minecraft/import/zip",
     { preHandler: [fastify.requireAdmin] },
     async (request, reply) => {
       const user = request.user as { id: number };
-      const data = await request.file();
-      if (!data) return reply.status(400).send({ error: "missing_file" });
-      const fields = data.fields as any;
-      const name = String(fields?.name?.value || data.filename.replace(/\.zip$/i, "")).trim();
-      const ramMb = parseInt(String(fields?.ramMb?.value)) || undefined;
-
-      fs.mkdirSync(MC_CONFIG.serversDir, { recursive: true });
-      const tempZip = path.join(MC_CONFIG.serversDir, `_import_${Date.now()}.zip`);
+      let archive: string;
       try {
-        await pipeline(data.file, fs.createWriteStream(tempZip));
-        if (data.file.truncated) {
-          return reply.status(413).send({ error: "too_large", message: "El archivo supera el límite de subida" });
-        }
+        archive = stagedPath(MC_CONFIG.serversDir, String(request.body?.upload ?? ""));
+      } catch (err) {
+        return reply.status(404).send({ error: "import_error", message: (err as Error).message });
+      }
+      const name = String(request.body?.name || "Servidor importado").trim().slice(0, 80);
+      try {
         const instance = await fastify.minecraft.importZip({
-          name, zipPath: tempZip, ramMb, createdBy: user.id || undefined,
+          name, zipPath: archive, ramMb: Number(request.body?.ramMb) || undefined, createdBy: user.id || undefined,
         });
         return { success: true, instance };
-      } catch (err: any) {
-        fastify.log.error(err);
-        return reply.status(500).send({ error: "import_error", message: err.message });
+      } catch (err) {
+        const e = err as Error & { statusCode?: number };
+        fastify.log.error(e);
+        return reply.status(e.statusCode && e.statusCode < 500 ? e.statusCode : 500).send({ error: "import_error", message: e.message });
       } finally {
-        fs.rmSync(tempZip, { force: true });
+        fs.rmSync(archive, { force: true });
       }
     },
   );
@@ -494,256 +507,58 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     },
   );
 
-  fastify.get<{
-    Params: { id: string };
-    Querystring: { dir?: string };
-  }>(
-    "/api/minecraft/:id/files",
-    {
-      preHandler: [fastify.requireServer("minecraft", "files")],
-    },
-    async (request, reply) => {
-      const id = parseInt(request.params.id);
-      if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
+  // ── Importar un mundo (.zip/.tar.gz/.rar ya subido por partes) ──
+  // Corre en segundo plano (un mundo grande puede tardar más que el
+  // límite de 100 s de Cloudflare); el panel consulta el estado.
+  const worldJobs = new Map<number, { running: boolean; ok?: boolean; message: string; at: string }>();
 
-      const row = await fastify.minecraft.getInstance(id);
-      if (!row) return reply.status(404).send({ error: "not_found" });
-
-      const baseDir = path.join(MC_CONFIG.serversDir, row.folder_name);
-      const subDir = request.query.dir || "";
-
-      try {
-        const targetDir = safeResolve(baseDir, subDir);
-
-        if (!fs.existsSync(targetDir)) {
-          return reply.status(404).send({ error: "dir_not_found" });
-        }
-
-        const entries = fs.readdirSync(targetDir, { withFileTypes: true });
-        const files = entries.map((entry) => ({
-          name: entry.name,
-          isDir: entry.isDirectory(),
-          size: entry.isFile()
-            ? fs.statSync(path.join(targetDir, entry.name)).size
-            : null,
-          modified: fs
-            .statSync(path.join(targetDir, entry.name))
-            .mtime.toISOString(),
-        }));
-
-        files.sort((a, b) => {
-          if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-          return a.name.localeCompare(b.name);
-        });
-
-        return { path: subDir || "/", files };
-      } catch (err: any) {
-        return reply.status(403).send({ error: "forbidden", message: err.message });
-      }
-    },
+  fastify.get<{ Params: { id: string } }>(
+    "/api/minecraft/:id/world/import",
+    { preHandler: [fastify.requireServer("minecraft", "manage")] },
+    async (request) => ({ job: worldJobs.get(parseInt(request.params.id)) ?? null }),
   );
 
-  fastify.get<{
-    Params: { id: string };
-    Querystring: { path: string };
-  }>(
-    "/api/minecraft/:id/file",
-    { preHandler: [fastify.requireServer("minecraft", "files")] },
-    async (request, reply) => {
-      const id = parseInt(request.params.id);
-      if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
-
-      const row = await fastify.minecraft.getInstance(id);
-      if (!row) return reply.status(404).send({ error: "not_found" });
-
-      const relPath = request.query.path || "";
-      const baseDir = path.join(MC_CONFIG.serversDir, row.folder_name);
-
-      try {
-        const filePath = safeResolve(baseDir, relPath);
-        if (!fs.existsSync(filePath)) {
-          return reply.status(404).send({ error: "file_not_found" });
-        }
-        if (fs.statSync(filePath).isDirectory()) {
-          return reply.status(400).send({ error: "is_directory" });
-        }
-        if (!isTextFile(filePath)) {
-          return reply.status(400).send({
-            error: "binary_file",
-            message: "Solo se pueden editar archivos de texto desde la web",
-          });
-        }
-
-        const content = fs.readFileSync(filePath, "utf8");
-        return { path: relPath, content };
-      } catch (err: any) {
-        return reply.status(400).send({ error: "read_error", message: err.message });
-      }
-    },
-  );
-
-  fastify.put<{
-    Params: { id: string };
-    Body: { path: string; content: string };
-  }>(
-    "/api/minecraft/:id/file",
-    { preHandler: [fastify.requireServer("minecraft", "files")] },
-    async (request, reply) => {
-
-      const id = parseInt(request.params.id);
-      if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
-
-      const row = await fastify.minecraft.getInstance(id);
-      if (!row) return reply.status(404).send({ error: "not_found" });
-
-      const baseDir = path.join(MC_CONFIG.serversDir, row.folder_name);
-
-      try {
-        const filePath = safeResolve(baseDir, request.body.path || "");
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, request.body.content ?? "", "utf8");
-        return { success: true, message: "Archivo guardado" };
-      } catch (err: any) {
-        return reply.status(400).send({ error: "write_error", message: err.message });
-      }
-    },
-  );
-
-  fastify.delete<{
-    Params: { id: string };
-    Querystring: { path: string };
-  }>(
-    "/api/minecraft/:id/file",
-    { preHandler: [fastify.requireServer("minecraft", "files")] },
-    async (request, reply) => {
-
-      const id = parseInt(request.params.id);
-      if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
-
-      const row = await fastify.minecraft.getInstance(id);
-      if (!row) return reply.status(404).send({ error: "not_found" });
-
-      const baseDir = path.join(MC_CONFIG.serversDir, row.folder_name);
-
-      try {
-        const target = safeResolve(baseDir, request.query.path || "");
-        if (!fs.existsSync(target)) {
-          return reply.status(404).send({ error: "file_not_found" });
-        }
-        fs.rmSync(target, { recursive: true, force: true });
-        return { success: true, message: "Eliminado correctamente" };
-      } catch (err: any) {
-        return reply.status(400).send({ error: "delete_error", message: err.message });
-      }
-    },
-  );
-
-  fastify.post<{ Params: { id: string } }>(
-    "/api/minecraft/:id/upload",
-    { preHandler: [fastify.requireServer("minecraft", "files")] },
-    async (request, reply) => {
-
-      const id = parseInt(request.params.id);
-      if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
-
-      const row = await fastify.minecraft.getInstance(id);
-      if (!row) return reply.status(404).send({ error: "not_found" });
-
-      const data = await request.file();
-      if (!data) return reply.status(400).send({ error: "missing_file" });
-
-      const baseDir = path.join(MC_CONFIG.serversDir, row.folder_name);
-      const targetRel = ((data.fields as any)?.path?.value as string) || data.filename;
-      const targetPath = safeResolve(baseDir, targetRel);
-
-      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-      await pipeline(data.file, fs.createWriteStream(targetPath));
-
-      return { success: true, message: "Archivo subido", path: targetRel };
-    },
-  );
-
-  fastify.post<{ Params: { id: string } }>(
-    "/api/minecraft/:id/upload-world",
+  fastify.post<{ Params: { id: string }; Body: { upload?: string; worldName?: string; backup?: boolean } }>(
+    "/api/minecraft/:id/world/import",
     { preHandler: [fastify.requireServer("minecraft", "manage")] },
     async (request, reply) => {
-
       const id = parseInt(request.params.id);
-      if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
-
       const row = await fastify.minecraft.getInstance(id);
       if (!row) return reply.status(404).send({ error: "not_found" });
-
-      const data = await request.file();
-      if (!data) return reply.status(400).send({ error: "missing_file" });
-
-      const worldName = (((data.fields as any)?.worldName?.value as string) || "world").trim();
+      if (fastify.minecraft.getInstance_mem(id).isRunning) {
+        return reply.status(409).send({ error: "running", message: "Apaga el servidor antes de cambiar el mundo" });
+      }
+      if (worldJobs.get(id)?.running) return reply.status(409).send({ error: "busy", message: "Ya se está importando un mundo" });
       const baseDir = path.join(MC_CONFIG.serversDir, row.folder_name);
-      const tempZip = path.join(baseDir, `_upload_${Date.now()}.zip`);
-      const worldDir = safeResolve(baseDir, worldName);
-
-      await pipeline(data.file, fs.createWriteStream(tempZip));
-
-      fs.rmSync(worldDir, { recursive: true, force: true });
-      fs.mkdirSync(worldDir, { recursive: true });
-
-      const zip = new AdmZip(tempZip);
-
-      // Extrae a un directorio temporal intermedio para poder aplanar la
-      // carpeta raíz que traen la mayoría de los .zip de mundos ("world/").
-      const tmpDir = path.join(baseDir, `_tmp_${Date.now()}`);
-      fs.mkdirSync(tmpDir, { recursive: true });
-      zip.extractAllTo(tmpDir, true);
-      fs.rmSync(tempZip, { force: true });
-
-      // Si el zip tiene una única carpeta raíz que contiene un level.dat
-      // (marca inequívoca de un mundo), usa su contenido directamente en
-      // vez de crear worldDir/<carpeta>/... (duplicación).
-      const tmpItems = fs.readdirSync(tmpDir);
-      if (tmpItems.length === 1) {
-        const only = path.join(tmpDir, tmpItems[0]);
-        const onlyIsDir = fs.existsSync(only) && fs.statSync(only).isDirectory();
-        const hasLevelDat = onlyIsDir && fs.existsSync(path.join(only, "level.dat"));
-        if (hasLevelDat) {
-          fs.rmSync(worldDir, { recursive: true, force: true });
-          fs.mkdirSync(worldDir, { recursive: true });
-          fs.cpSync(only, worldDir, { recursive: true });
-          fs.rmSync(tmpDir, { recursive: true, force: true });
-        } else {
-          // Sin carpeta raíz reconocible: movemos lo extraído tal cual
-          for (const item of tmpItems) {
-            const src = path.join(tmpDir, item);
-            const dst = path.join(worldDir, item);
-            fs.rmSync(dst, { recursive: true, force: true });
-            fs.cpSync(src, dst, { recursive: true });
+      let archive: string;
+      let worldName: string;
+      try {
+        archive = stagedPath(baseDir, String(request.body?.upload ?? ""));
+        worldName = validWorldName(String(request.body?.worldName || "world"));
+      } catch (err) {
+        const e = err as Error & { statusCode?: number };
+        return reply.status(e.statusCode || 400).send({ error: "import_error", message: e.message });
+      }
+      const instance = fastify.minecraft.getInstance_mem(id);
+      worldJobs.set(id, { running: true, message: "Importando mundo...", at: new Date().toISOString() });
+      void (async () => {
+        try {
+          // Copia de seguridad del mundo actual, por si acaso
+          if (request.body?.backup !== false && !fastify.mcBackups.isBusy(id)) {
+            await fastify.mcBackups
+              .create(id, { scope: "world", kind: "pre-restore", note: "Antes de subir un mundo" })
+              .catch(() => null); // sin mundo previo: no hay nada que respaldar
           }
-          fs.rmSync(tmpDir, { recursive: true, force: true });
+          const r = await importMinecraftWorld(baseDir, archive, worldName);
+          instance.log(`[Panel] Mundo importado como "${r.worldName}" (${r.parts.join(", ")})`);
+          worldJobs.set(id, { running: false, ok: true, message: `Mundo cargado como "${r.worldName}". Enciende el servidor para usarlo.`, at: new Date().toISOString() });
+        } catch (err) {
+          worldJobs.set(id, { running: false, ok: false, message: (err as Error).message, at: new Date().toISOString() });
+        } finally {
+          fs.rmSync(archive, { force: true });
         }
-      } else {
-        // Múltiples elementos en la raíz del zip: los copiamos todos
-        for (const item of tmpItems) {
-          const src = path.join(tmpDir, item);
-          const dst = path.join(worldDir, item);
-          fs.rmSync(dst, { recursive: true, force: true });
-          fs.cpSync(src, dst, { recursive: true });
-        }
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-
-      const propsPath = path.join(baseDir, "server.properties");
-      let props = fs.readFileSync(propsPath, "utf8");
-      if (/^level-name=/m.test(props)) {
-        props = props.replace(/^level-name=.*$/m, `level-name=${worldName}`);
-      } else {
-        props += `\nlevel-name=${worldName}\n`;
-      }
-      fs.writeFileSync(propsPath, props, "utf8");
-
-      return {
-        success: true,
-        message: `Mundo subido como "${worldName}". Reinicia el servidor para aplicarlo.`,
-        worldName,
-      };
+      })();
+      return reply.status(202).send({ success: true, started: true });
     },
   );
 

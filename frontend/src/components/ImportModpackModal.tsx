@@ -5,6 +5,8 @@
 // =========================================================
 
 import { useEffect, useState } from "react";
+import { api, getApiError } from "../services/api";
+import { uploadChunked } from "../services/upload";
 
 interface Layout {
   loader: string;
@@ -96,35 +98,25 @@ export function ImportModpackModal<T extends { id: number; name: string }>({
     return data.instance as T;
   };
 
-  // XHR para poder mostrar el progreso de subida
-  const submitZip = () =>
-    new Promise<T>((resolve, reject) => {
-      if (!file) return reject(new Error("Elige un archivo .zip"));
-      const fd = new FormData();
-      fd.append("name", name || file.name.replace(/\.zip$/i, ""));
-      fd.append("ramMb", String(ramMb));
-      fd.append("file", file); // el archivo SIEMPRE al final
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", `${API}/api/minecraft/import/zip`);
-      xhr.setRequestHeader("Authorization", auth().Authorization);
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
-      };
-      xhr.onload = () => {
-        let data: { instance?: T; message?: string; error?: string } = {};
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          /* respuesta no JSON (p. ej. 413 de Cloudflare) */
-        }
-        if (xhr.status === 413) return reject(new Error("El archivo es demasiado grande para subirlo por la web"));
-        if (xhr.status >= 400 || !data.instance)
-          return reject(new Error(data.message ?? data.error ?? `Error ${xhr.status}`));
-        resolve(data.instance);
-      };
-      xhr.onerror = () => reject(new Error("Falló la subida"));
-      xhr.send(fd);
+  // Subida por partes (sirve para packs de varios GB a través de Cloudflare)
+  const submitZip = async () => {
+    if (!file) throw new Error("Elige un archivo comprimido");
+    setProgress(0);
+    const up = await uploadChunked<{ staged?: string }>("/api/minecraft/import/upload", file, {
+      onProgress: (sent, total) => setProgress(total ? Math.round((sent / total) * 100) : 100),
     });
+    setProgress(100);
+    try {
+      const r = await api.post<{ instance: T }>("/api/minecraft/import/zip", {
+        upload: up.staged,
+        name: name || file.name.replace(/\.(zip|tar\.gz|tgz|rar|7z)$/i, ""),
+        ramMb,
+      }, { timeout: 0 });
+      return r.data.instance;
+    } catch (err) {
+      throw new Error(getApiError(err, "Error al importar"));
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -143,7 +135,6 @@ export function ImportModpackModal<T extends { id: number; name: string }>({
     }
   };
 
-  const bigZip = file && file.size > 95 * 1024 * 1024;
   const canSubmit =
     !busy && name.trim() && (tab === "folder" ? selected?.layout.launchType : file);
 
@@ -251,14 +242,14 @@ export function ImportModpackModal<T extends { id: number; name: string }>({
           ) : (
             <>
               <div className="mc-form-row">
-                <label>Archivo .zip del servidor</label>
+                <label>Archivo del servidor (.zip, .tar.gz, .rar)</label>
                 <input
                   type="file"
-                  accept=".zip,application/zip"
+                  accept=".zip,.tar.gz,.tgz,.rar,.7z"
                   onChange={(e) => {
                     const f = e.target.files?.[0] ?? null;
                     setFile(f);
-                    if (f && !name) setName(f.name.replace(/\.zip$/i, ""));
+                    if (f && !name) setName(f.name.replace(/\.(zip|tar\.gz|tgz|rar|7z)$/i, ""));
                   }}
                 />
               </div>
@@ -266,15 +257,9 @@ export function ImportModpackModal<T extends { id: number; name: string }>({
                 Sirve el "server pack" que publican CurseForge o Modrinth. Si el zip solo trae el instalador
                 de Forge/NeoForge, se instala solo al primer arranque.
               </p>
-              {bigZip && (
-                <div className="mc-modal-error" style={{ background: "rgba(245,158,11,0.1)", color: "#f59e0b" }}>
-                  Pesa más de 100 MB: por el túnel de Cloudflare la subida puede fallar. Para packs grandes usa
-                  "Desde carpeta del servidor".
-                </div>
-              )}
               {progress !== null && (
                 <div style={{ fontSize: 13 }}>
-                  Subiendo... {progress}%
+                  {progress < 100 ? `Subiendo... ${progress}%` : "Descomprimiendo e instalando..."}
                   <div style={{ height: 6, background: "rgba(255,255,255,0.1)", borderRadius: 3, marginTop: 4 }}>
                     <div
                       style={{ width: `${progress}%`, height: "100%", background: "#22c55e", borderRadius: 3 }}

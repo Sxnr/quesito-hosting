@@ -4,7 +4,7 @@
 // =========================================================
 
 import { can, type Access, type Level } from "../utils/access";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
@@ -14,6 +14,8 @@ import { DownloadJarModal } from "../components/DownloadJarModal";
 import MinecraftNetworkTab from "../components/MinecraftNetworkTab";
 import BackupsTab from "../components/minecraft/BackupsTab";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
+import FileManager from "../components/files/FileManager";
+import WorldImportButton from "../components/minecraft/WorldImportButton";
 import { toast } from "../components/Toast";
 
 // ── Tipos ─────────────────────────────────────────────────
@@ -45,20 +47,6 @@ interface McInstance {
   created_at: string;
 }
 
-interface FileEntry {
-  name: string;
-  isDir: boolean;
-  size: number | null;
-  modified: string;
-}
-
-interface FileContentResponse {
-  path: string;
-  content?: string;
-  binary?: boolean;
-  binary_file?: boolean;
-}
-
 // ── Helpers ───────────────────────────────────────────────
 
 const STATUS_CLASS: Record<string, string> = {
@@ -73,12 +61,6 @@ const STATUS_LABEL: Record<string, string> = {
   offline: "Offline",
   starting: "Iniciando...",
   stopping: "Deteniendo...",
-};
-
-const formatBytes = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 };
 
 const formatDate = (iso: string) =>
@@ -863,6 +845,22 @@ function TabConfig({
 
       <div className="mcd-section">
         <div className="mcd-section-header">
+          <h2 className="mcd-section-title">Mundo</h2>
+          <WorldImportButton
+            instanceId={instance.id}
+            running={instance.status !== "offline"}
+            currentWorld={instance.properties?.["level-name"]}
+            onDone={onSaved}
+          />
+        </div>
+        <p className="mcd-empty-text" style={{ margin: 0 }}>
+          Mundo activo: <b>{instance.properties?.["level-name"] || "world"}</b>. Puedes reemplazarlo por uno tuyo (.zip,
+          .tar.gz o .rar); antes se guarda un backup del actual.
+        </p>
+      </div>
+
+      <div className="mcd-section">
+        <div className="mcd-section-header">
           <h2 className="mcd-section-title">server.properties</h2>
           <input
             className="mcd-search"
@@ -935,448 +933,24 @@ function TabConfig({
 // TAB: ARCHIVOS
 // =========================================================
 
-function TabFiles({ instance }: { instance: McInstance }) {
-  const [path, setPath] = useState("");
-  const [files, setFiles] = useState<FileEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [fileContent, setFileContent] = useState("");
-  const [fileLoading, setFileLoading] = useState(false);
-  const [fileSaving, setFileSaving] = useState(false);
-  const [fileDeleting, setFileDeleting] = useState(false);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const [isBinaryFile, setIsBinaryFile] = useState(false);
-  const [editorDirty, setEditorDirty] = useState(false);
-  const [editorSavedOk, setEditorSavedOk] = useState(false);
-
-  // ── Un solo input que sirve tanto para archivos sueltos como para carpetas
-  // El truco: alternamos el atributo `webkitdirectory` antes de hacer .click()
-  const uploadRef = useRef<HTMLInputElement | null>(null);
-  const uploadWorldRef = useRef<HTMLInputElement | null>(null);
-
-  const loadDir = useCallback(
-    async (dir: string) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await api.get<{ path: string; files: FileEntry[] }>(
-          `/api/minecraft/${instance.id}/files`,
-          { params: { dir } },
-        );
-        setFiles(res.data.files ?? []);
-        setPath(dir);
-      } catch (err: unknown) {
-        setError(
-          (err as { response?: { data?: { message?: string } } })?.response
-            ?.data?.message ?? "Error al cargar archivos",
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [instance.id],
-  );
-
-  useEffect(() => {
-    loadDir("");
-  }, [loadDir]);
-
-  const openFile = async (filePath: string) => {
-    setSelectedFile(filePath);
-    setFileLoading(true);
-    setFileError(null);
-    setIsBinaryFile(false);
-    setEditorDirty(false);
-    setEditorSavedOk(false);
-
-    try {
-      const res = await api.get<FileContentResponse>(
-        `/api/minecraft/${instance.id}/file`,
-        { params: { path: filePath } },
-      );
-
-      const binary = Boolean(res.data.binary || res.data.binary_file);
-      setIsBinaryFile(binary);
-      setFileContent(binary ? "" : (res.data.content ?? ""));
-    } catch (err: unknown) {
-      setFileError(
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? "Error al abrir archivo",
-      );
-      setFileContent("");
-    } finally {
-      setFileLoading(false);
-    }
-  };
-
-  const saveFile = async () => {
-    if (!selectedFile || isBinaryFile) return;
-    setFileSaving(true);
-    setFileError(null);
-    setEditorSavedOk(false);
-    try {
-      await api.put(`/api/minecraft/${instance.id}/file`, {
-        path: selectedFile,
-        content: fileContent,
-      });
-      setEditorDirty(false);
-      setEditorSavedOk(true);
-      setTimeout(() => setEditorSavedOk(false), 2500);
-    } catch (err: unknown) {
-      setFileError(
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? "Error al guardar archivo",
-      );
-    } finally {
-      setFileSaving(false);
-    }
-  };
-
-  const deleteFile = async () => {
-    if (!selectedFile) return;
-    if (
-      !window.confirm(
-        `¿Eliminar "${selectedFile}"? Esta acción no se puede deshacer.`,
-      )
-    )
-      return;
-
-    setFileDeleting(true);
-    setFileError(null);
-    try {
-      await api.delete(`/api/minecraft/${instance.id}/file`, {
-        params: { path: selectedFile },
-      });
-      setSelectedFile(null);
-      setFileContent("");
-      setIsBinaryFile(false);
-      setEditorDirty(false);
-      setEditorSavedOk(false);
-      await loadDir(path);
-    } catch (err: unknown) {
-      setFileError(
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? "Error al eliminar archivo",
-      );
-    } finally {
-      setFileDeleting(false);
-    }
-  };
-
-  // ── Subida unificada: archivos sueltos o carpeta completa
-  const triggerUpload = (asFolder: boolean) => {
-    const inp = uploadRef.current;
-    if (!inp) return;
-    // Alternar modo carpeta/archivo
-    if (asFolder) {
-      inp.setAttribute("webkitdirectory", "");
-      inp.setAttribute("mozdirectory", "");
-      inp.removeAttribute("multiple");
-    } else {
-      inp.removeAttribute("webkitdirectory");
-      inp.removeAttribute("mozdirectory");
-      inp.setAttribute("multiple", "");
-    }
-    inp.click();
-  };
-
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(e.target.files ?? []);
-    if (!picked.length) return;
-
-    setError(null);
-    try {
-      const form = new FormData();
-      form.append("dir", path);
-      for (const file of picked) {
-        form.append("files", file);
-        const relPath =
-          (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-          file.name;
-        form.append("relativePaths", relPath);
-      }
-      await api.post(`/api/minecraft/${instance.id}/upload`, form, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      await loadDir(path);
-    } catch (err: unknown) {
-      setError(
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? "Error al subir archivos",
-      );
-    } finally {
-      e.target.value = "";
-    }
-  };
-
-  const handleUploadWorld = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const form = new FormData();
-    form.append("world", file);
-
-    setError(null);
-    try {
-      await api.post(`/api/minecraft/${instance.id}/upload-world`, form);
-      await loadDir("");
-    } catch (err: unknown) {
-      setError(
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? "Error al subir mundo",
-      );
-    } finally {
-      e.target.value = "";
-    }
-  };
-
-  const breadcrumbs = path
-    ? path
-        .split("/")
-        .filter(Boolean)
-        .map((part, i, arr) => ({
-          label: part,
-          path: arr.slice(0, i + 1).join("/"),
-        }))
-    : [];
-
-  const goUp = () => {
-    const parts = path.split("/").filter(Boolean);
-    parts.pop();
-    loadDir(parts.join("/"));
-  };
-
+function TabFiles({ instance, onChanged }: { instance: McInstance; onChanged: () => void }) {
+  const running = instance.status !== "offline";
   return (
     <div className="mcd-tab-content">
       <div className="mcd-section">
-        {/* Breadcrumb */}
-        <div className="mcd-breadcrumb">
-          <button className="mcd-breadcrumb-item" onClick={() => loadDir("")}>
-            /
-          </button>
-          {breadcrumbs.map((crumb) => (
-            <span key={crumb.path} className="mcd-breadcrumb-sep">
-              <span className="mcd-breadcrumb-slash">/</span>
-              <button
-                className="mcd-breadcrumb-item"
-                onClick={() => loadDir(crumb.path)}
-              >
-                {crumb.label}
-              </button>
-            </span>
-          ))}
-        </div>
-
-        {/* Toolbar */}
-        <div className="mcd-files-toolbar">
-          <button
-            className="mc-btn mc-btn--ghost mc-btn--sm"
-            onClick={goUp}
-            disabled={!path || loading}
-          >
-            ↑ Subir
-          </button>
-
-          <button
-            className="mc-btn mc-btn--ghost mc-btn--sm"
-            onClick={() => loadDir(path)}
-            disabled={loading}
-          >
-            ↺ Actualizar
-          </button>
-
-          {/* Botón "Subir archivo" — abre selector de archivos sueltos */}
-          <button
-            className="mc-btn mc-btn--primary mc-btn--sm"
-            onClick={() => triggerUpload(false)}
-          >
-            ⬆ Subir archivo
-          </button>
-
-          {/* Botón "Subir carpeta" — el mismo input, pero con webkitdirectory */}
-          <button
-            className="mc-btn mc-btn--primary mc-btn--sm"
-            onClick={() => triggerUpload(true)}
-          >
-            📂 Subir carpeta
-          </button>
-
-          <button
-            className="mc-btn mc-btn--warning mc-btn--sm"
-            onClick={() => uploadWorldRef.current?.click()}
-          >
-            🌍 Subir mundo ZIP
-          </button>
-
-          <span className="mcd-files-count">{files.length} elementos</span>
-
-          {/* Input unificado: archivo o carpeta según triggerUpload() */}
-          <input
-            ref={uploadRef}
-            type="file"
-            hidden
-            onChange={handleUpload}
-          />
-
-          {/* Input exclusivo para mundo .zip */}
-          <input
-            ref={uploadWorldRef}
-            type="file"
-            hidden
-            accept=".zip"
-            onChange={handleUploadWorld}
-          />
-        </div>
-
-        {/* Error de directorio */}
-        {error && <div className="mcd-files-error">{error}</div>}
-
-        {/* Layout dos columnas: explorador + editor */}
-        <div className="mcd-files-layout">
-          {/* ── Columna izquierda: lista de archivos ── */}
-          <div>
-            {loading ? (
-              <div className="mcd-files-list">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="mcd-file-row mcd-file-row--skeleton">
-                    <div className="skeleton" style={{ width: 20, height: 20, borderRadius: 4, flexShrink: 0 }} />
-                    <div className="skeleton" style={{ flex: 1, height: 14, borderRadius: 4 }} />
-                    <div className="skeleton" style={{ width: 60, height: 14, borderRadius: 4 }} />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="mcd-files-list">
-                {files.length === 0 && (
-                  <div className="mcd-files-empty">Carpeta vacía</div>
-                )}
-                {files.map((file) => {
-                  const fullPath = path ? `${path}/${file.name}` : file.name;
-                  const isSelected = selectedFile === fullPath;
-                  return (
-                    <div
-                      key={fullPath}
-                      className={`mcd-file-row${file.isDir ? " mcd-file-row--dir" : ""}${isSelected ? " mcd-file-row--active" : ""}`}
-                    >
-                      <div className="mcd-file-main" onClick={() => file.isDir && loadDir(fullPath)}>
-                        <span className="mcd-file-icon">
-                          {file.isDir ? "📁" : "📄"}
-                        </span>
-                        <span className="mcd-file-name">{file.name}</span>
-                      </div>
-                      <span className="mcd-file-meta">
-                        {file.size !== null ? formatBytes(file.size) : "—"}
-                      </span>
-                      <span className="mcd-file-date">
-                        {formatDate(file.modified)}
-                      </span>
-                      <div className="mcd-file-actions">
-                        {file.isDir ? (
-                          <button
-                            className="mc-btn mc-btn--ghost mc-btn--sm"
-                            onClick={() => loadDir(fullPath)}
-                          >
-                            Abrir
-                          </button>
-                        ) : (
-                          <button
-                            className={`mc-btn mc-btn--sm${isSelected ? " mc-btn--primary" : " mc-btn--ghost"}`}
-                            onClick={() => openFile(fullPath)}
-                          >
-                            Editar
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* ── Columna derecha: editor ── */}
-          <div className="mcd-editor-panel">
-            {!selectedFile && (
-              <>
-                <h3 className="mcd-editor-title">Editor de archivos</h3>
-                <p className="mcd-empty-text">
-                  Selecciona un archivo de texto de la lista para editarlo aquí.
-                </p>
-              </>
-            )}
-
-            {selectedFile && (
-              <>
-                <h3 className="mcd-editor-title">
-                  {selectedFile.split("/").pop()}
-                </h3>
-                <p className="mcd-editor-subtitle">{selectedFile}</p>
-
-                {fileLoading && (
-                  <div className="mcd-empty-text">Cargando archivo...</div>
-                )}
-
-                {fileError && (
-                  <div className="mcd-files-error" style={{ marginBottom: 12 }}>
-                    {fileError}
-                  </div>
-                )}
-
-                {!fileLoading && isBinaryFile && (
-                  <div className="mcd-empty-text">
-                    Este archivo es binario y no se puede editar desde el panel.
-                  </div>
-                )}
-
-                {!fileLoading && !isBinaryFile && (
-                  <>
-                    <textarea
-                      className="mcd-editor-textarea"
-                      value={fileContent}
-                      onChange={(e) => {
-                        setFileContent(e.target.value);
-                        setEditorDirty(true);
-                        setEditorSavedOk(false);
-                      }}
-                      spellCheck={false}
-                    />
-
-                    <div className="mcd-editor-actions">
-                      <span
-                        className={`mcd-editor-status${editorSavedOk ? " mcd-editor-status--saved" : editorDirty ? " mcd-editor-status--dirty" : ""}`}
-                      >
-                        {editorSavedOk
-                          ? "✓ Guardado"
-                          : editorDirty
-                            ? "● Cambios sin guardar"
-                            : "Sin cambios"}
-                      </span>
-
-                      <div className="mcd-inline-actions">
-                        <button
-                          className="mc-btn mc-btn--danger mc-btn--sm"
-                          onClick={deleteFile}
-                          disabled={fileDeleting || fileSaving}
-                        >
-                          {fileDeleting ? "Eliminando..." : "Eliminar"}
-                        </button>
-                        <button
-                          className="mc-btn mc-btn--primary mc-btn--sm"
-                          onClick={saveFile}
-                          disabled={fileSaving || fileDeleting}
-                        >
-                          {fileSaving ? "Guardando..." : "Guardar"}
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+        <FileManager
+          apiBase={`/api/minecraft/${instance.id}`}
+          rootLabel={instance.name}
+          hint={running ? "El servidor está encendido: algunos cambios (mods, plugins, mundo) solo se aplican al reiniciar." : undefined}
+          extraActions={
+            <WorldImportButton
+              instanceId={instance.id}
+              running={running}
+              currentWorld={instance.properties?.["level-name"]}
+              onDone={onChanged}
+            />
+          }
+        />
       </div>
     </div>
   );
@@ -1569,7 +1143,7 @@ export default function MinecraftDetailPage() {
             allocatedPort={instance.allocated_port ?? instance.port}
           />
         )}
-        {tabOk && activeTab === "files" && <TabFiles instance={instance} />}
+        {tabOk && activeTab === "files" && <TabFiles instance={instance} onChanged={loadInstance} />}
         {tabOk && activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
         {tabOk && activeTab === "schedules" && <SchedulesTab instanceId={instance.id} />}
       </div>

@@ -4,6 +4,7 @@
 
 import type { FastifyInstance, FastifyReply } from "fastify";
 import fs from "fs";
+import { extractToTemp, isArchiveName, stagedPath } from "../utils/fileManager";
 import path from "path";
 import { pipeline } from "stream/promises";
 import { TR_CONFIG, type TerrariaFlavor } from "../config/terraria";
@@ -150,22 +151,47 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     }
   });
 
-  fastify.post<Id>("/api/terraria/:id/world/upload", can("manage"), async (request, reply) => {
+  // Importa un mundo ya subido por partes: un .wld suelto o un .zip/.rar que lo traiga
+  fastify.post<Id & { Body: { upload?: string; fileName?: string } }>("/api/terraria/:id/world/import", can("manage"), async (request, reply) => {
     const row = await rowOr404(request.params.id, reply);
     if (!row) return;
-    const data = await request.file();
-    if (!data) return reply.status(400).send({ error: "missing_file" });
-    if (!/\.wld$/i.test(data.filename)) return reply.status(400).send({ error: "bad_file", message: "Sube un archivo .wld" });
-    const tmp = path.join(TR_CONFIG.cacheDir, `_upload-${Date.now()}.wld`);
+    const base = tr().dir(row);
+    let staged: string;
     try {
-      fs.mkdirSync(TR_CONFIG.cacheDir, { recursive: true });
-      await pipeline(data.file, fs.createWriteStream(tmp));
-      await tr().importWorld(row, tmp, data.filename);
-      return { success: true, message: "Mundo cargado. Enciende el servidor para usarlo." };
+      staged = stagedPath(base, String(request.body?.upload ?? ""));
+    } catch (err) {
+      return fail(reply, err, "upload_error");
+    }
+    let tmp: string | null = null;
+    try {
+      let wld = staged;
+      let name = String(request.body?.fileName || "Mundo.wld");
+      if (isArchiveName(name)) {
+        tmp = await extractToTemp(base, staged);
+        const found: string[] = [];
+        const walk = (d: string) => {
+          for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+            const p = path.join(d, e.name);
+            if (e.isDirectory()) walk(p);
+            else if (/\.wld$/i.test(e.name)) found.push(p);
+          }
+        };
+        walk(tmp);
+        if (!found.length) throw Object.assign(new Error("No hay ningún .wld dentro del archivo"), { statusCode: 400 });
+        // Si trae varios, el más pesado (normalmente el mundo principal)
+        found.sort((a, b) => fs.statSync(b).size - fs.statSync(a).size);
+        wld = found[0];
+        name = path.basename(wld);
+      } else if (!/\.wld$/i.test(name)) {
+        throw Object.assign(new Error("Sube un mundo .wld (o un .zip que lo contenga)"), { statusCode: 400 });
+      }
+      await tr().importWorld(row, wld, name);
+      return { success: true, message: `Mundo "${path.basename(name, ".wld")}" cargado. Enciende el servidor para usarlo.` };
     } catch (err) {
       return fail(reply, err, "upload_error");
     } finally {
-      fs.rmSync(tmp, { force: true });
+      fs.rmSync(staged, { force: true });
+      if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 
