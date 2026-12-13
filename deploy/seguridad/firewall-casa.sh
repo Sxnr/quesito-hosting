@@ -171,6 +171,17 @@ systemctl daemon-reload
 systemctl enable -q quesito-firewall
 ok "Se cargará solo al encender el servidor"
 
+# Otro firewall (ufw/iptables) también filtra: un "drop" en cualquiera gana,
+# así que hay que abrir los mismos rangos ahí o los puertos nuevos no llegan.
+if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+  for r in "${MC_PORTS/-/:}/tcp" "${TR_PORTS/-/:}/tcp" "${TS_FILES/-/:}/tcp" "${TS_VOICE/-/:}/udp"; do
+    ufw allow "$r" >/dev/null
+  done
+  ok "ufw: abiertos los mismos rangos de juegos"
+elif iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT DROP|-j (DROP|REJECT)$'; then
+  warn "Hay reglas iptables que bloquean la entrada: los rangos de juegos deben abrirse también ahí."
+fi
+
 # fail2ban
 if ! command -v fail2ban-client >/dev/null; then apt-get install -y -qq fail2ban >/dev/null; fi
 mkdir -p /etc/fail2ban/jail.d
