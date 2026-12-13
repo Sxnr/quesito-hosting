@@ -168,7 +168,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       } catch (err: any) {
         fastify.log.error(err);
         return reply
-          .status(500)
+          .status(err.statusCode || 500)
           .send({ error: "create_error", message: err.message });
       }
     },
@@ -239,7 +239,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         return { success: true, message: "Servidor iniciando..." };
       } catch (err: any) {
         return reply
-          .status(500)
+          .status(err.statusCode || 500)
           .send({ error: "start_error", message: err.message });
       }
     },

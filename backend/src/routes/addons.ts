@@ -148,7 +148,7 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
     const steps = await testMinecraft({
       running: mem?.isRunning ?? false,
       online: mem?.status === "online",
-      port: row.allocated_port ?? row.port,
+      port: fastify.minecraft.configuredPort(row),
       fqdn: row.subdomain && row.dns_created ? `${row.subdomain}.${MC_DOMAIN_BASE()}` : null,
       expectedIp,
       relay: !!MC_CONFIG.edgeIp,

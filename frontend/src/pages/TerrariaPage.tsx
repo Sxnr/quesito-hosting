@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api, getApiError } from "../services/api";
 import { can, isAdmin, type Access } from "../utils/access";
+import AddressRow from "../components/AddressRow";
 import { toast } from "../components/Toast";
 import "../styles/minecraft.css";
 import "../styles/minecraft-detail.css";
@@ -639,11 +640,7 @@ export default function TerrariaPage() {
                       <span className="badge badge-software">{s.flavor}</span>
                     </div>
                   </div>
-                  <div className="mc-instance-connection">
-                    <span className="mc-connection-label">IP:</span>
-                    {s.dns_created && <span className="mc-connection-badge">Dominio</span>}
-                    <code className="mc-connection-addr">{s.address}</code>
-                  </div>
+                  <AddressRow address={s.address} domain={s.dns_created} />
                   <div className="mc-instance-stats">
                     <span>{SIZES[s.world_size]} · {DIFFICULTIES[s.difficulty]}</span>
                     <span>·</span>

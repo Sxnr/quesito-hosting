@@ -138,6 +138,7 @@ export class MinecraftManager {
 
     // Puerto de red: usa el solicitado si se dio, o asigna el primero libre
     // escaneando los puertos TCP realmente en uso del host + los de la DB.
+    if (opts.port) await this.assertPortAvailable(opts.port)
     const allocated = opts.port || await this._nextAvailablePort()
     const port = allocated
 
@@ -476,6 +477,10 @@ export class MinecraftManager {
         `Límite alcanzado: máximo ${MC_CONFIG.maxRunningInstances} instancias corriendo a la vez`,
       )
     }
+
+    // El puerto tiene que estar libre: si otro servidor (o un proceso que
+    // quedó suelto) ya lo usa, Minecraft "arranca" pero nadie puede entrar
+    await this._assertPortFree(row)
 
     // Instancias importadas (modpacks): arrancan según lo detectado
     if (row.launch_type) {
@@ -868,6 +873,39 @@ export class MinecraftManager {
     throw new Error(
       `No se encontró un puerto libre entre ${base} y ${limit}`,
     )
+  }
+
+  // Puerto que de verdad usará el servidor (server.properties manda)
+  configuredPort(row: Pick<InstanceRow, 'folder_name' | 'allocated_port' | 'port'>): number {
+    try {
+      const props = fs.readFileSync(path.join(MC_CONFIG.serversDir, row.folder_name, 'server.properties'), 'utf8')
+      const m = props.match(/^server-port\s*=\s*(\d+)\s*$/m)
+      if (m) return Number(m[1])
+    } catch { /* aún no existe: se crea al arrancar */ }
+    return row.allocated_port ?? row.port
+  }
+
+  private async _assertPortFree(row: InstanceRow): Promise<void> {
+    const port = this.configuredPort(row)
+    if (!this._hostListeningPorts().has(port)) return
+    const { rows } = await this.db.query<InstanceRow>('SELECT * FROM minecraft_instances WHERE id <> $1', [row.id])
+    const other = rows.find((o) => this.instances.get(o.id)?.isRunning && this.configuredPort(o) === port)
+    const who = other
+      ? `lo está usando el servidor "${other.name}"`
+      : 'lo está usando otro programa (puede ser un servidor de Minecraft que quedó encendido de antes: revisa con "ss -ltnp | grep ' + port + '")'
+    throw Object.assign(
+      new Error(`No se puede encender: el puerto ${port} ${who}. Cambia el puerto en Configuración o apaga lo que lo usa.`),
+      { statusCode: 409 },
+    )
+  }
+
+  // Al crear con un puerto elegido a mano, que no choque con otro
+  async assertPortAvailable(port: number): Promise<void> {
+    if (port < 1024 || port > 65535) throw Object.assign(new Error('El puerto debe estar entre 1024 y 65535'), { statusCode: 400 })
+    const reserved = await this._dbReservedPorts()
+    if (reserved.has(port) || this._hostListeningPorts().has(port)) {
+      throw Object.assign(new Error(`El puerto ${port} ya está en uso: deja el campo vacío y el panel elige uno libre`), { statusCode: 409 })
+    }
   }
 
   private async _dbReservedPorts(): Promise<Set<number>> {

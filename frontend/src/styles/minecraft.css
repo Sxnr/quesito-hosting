@@ -24,6 +24,7 @@
 
 /* ── Card de instancia ────────────────────────────────── */
 .mc-instance-card {
+  min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -486,6 +487,13 @@
 }
 
 /* ── Responsive ───────────────────────────────────────── */
+/* En laptops (≈1000–1200 px) el detalle quedaba de ~440 px: mejor apilar */
+@media (max-width: 1200px) {
+  .mc-layout { grid-template-columns: 1fr; height: auto; }
+  /* las tarjetas se acomodan en columnas arriba del detalle */
+  .mc-instances-list { overflow-y: visible; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); align-items: start; padding-right: 0; }
+  .mc-console-panel { height: 520px; }
+}
 @media (max-width: 900px) {
   .mc-layout {
     grid-template-columns: 1fr;
@@ -547,6 +555,7 @@
 
 .mc-instance-connection {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-2, 8px);
   margin-top: 6px;
@@ -575,6 +584,10 @@
 }
 
 .mc-connection-addr {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 4px;
@@ -629,3 +642,15 @@
   .addon-card { grid-template-columns: 40px 1fr; }
   .addon-card > .mc-btn { grid-column: 1 / -1; }
 }
+
+/* Botón copiar de la fila de dirección: nunca se encoge ni se sale */
+.mc-connection-label { flex-shrink: 0; }
+.mc-connection-copy {
+  flex-shrink: 0; display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0;
+  border: 1px solid var(--color-border); border-radius: 6px; background: transparent;
+  color: var(--color-text-muted); cursor: pointer;
+}
+.mc-connection-copy:hover { color: var(--color-primary); border-color: var(--color-primary); }
+/* Si el dominio no cabe al lado de "IP: DOMINIO", baja entero a la línea siguiente */
+.mc-instance-connection { flex-wrap: wrap; row-gap: 4px; }
+.mc-connection-value { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 200px; max-width: 100%; }

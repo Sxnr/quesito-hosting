@@ -56,6 +56,15 @@ export function useMinecraftConsole(
 
   const nextId = () => ++lineIdRef.current
 
+  // El backend manda cada línea como { level, text, raw }: se muestra solo el
+  // texto, con el nivel delante cuando es advertencia o error (para el color)
+  const toText = (m: unknown): string => {
+    if (typeof m === 'string') return m
+    const o = (m ?? {}) as { level?: string; text?: string; raw?: string }
+    const text = o.text ?? o.raw ?? ''
+    return o.level === 'WARN' || o.level === 'ERROR' ? `[${o.level}] ${text}` : text
+  }
+
   const addLine = useCallback((text: string) => {
     setLines(prev => {
       const next = [...prev, { id: nextId(), text, ts: Date.now() }]
@@ -109,11 +118,11 @@ export function useMinecraftConsole(
         switch (msg.type) {
           case 'history':
             // Historial acumulado al conectarse
-            addLines((msg.lines as string[]) ?? [])
+            addLines(((msg.lines as unknown[]) ?? []).map(toText))
             break
 
           case 'console':
-            addLine(msg.line as string)
+            addLine(toText(msg.line))
             break
 
           case 'status':

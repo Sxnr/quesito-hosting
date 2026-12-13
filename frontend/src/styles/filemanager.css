@@ -187,7 +187,9 @@
 .fm-dialog input:focus { outline: none; border-color: var(--color-primary); }
 .fm-dialog-btns { display: flex; justify-content: flex-end; gap: 8px; }
 
-@media (max-width: 760px) {
+/* Se adapta al ancho del propio administrador (no al de la pantalla) */
+.fm { container-type: inline-size; }
+@container (max-width: 640px) {
   .fm-row { grid-template-columns: 26px minmax(0, 1fr) 70px 64px; }
   .fm-col-date { display: none; }
   .fm-row-actions { opacity: 1; }

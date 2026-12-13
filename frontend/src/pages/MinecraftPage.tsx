@@ -11,6 +11,7 @@ import "../styles/minecraft.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import { ImportModpackModal } from "../components/ImportModpackModal";
 import ConsoleLine from "../components/ConsoleLine";
+import AddressRow from "../components/AddressRow";
 import { toast } from "../components/Toast";
 import LogDownloadButton from "../components/LogDownloadButton";
 
@@ -263,33 +264,10 @@ function InstanceCard({
         </div>
       </div>
 
-      <div className="mc-instance-connection">
-        <span className="mc-connection-label">IP:</span>
-        {instance.dns_created && (
-          <span className="mc-connection-badge">Dominio</span>
-        )}
-        <code className="mc-connection-addr">
-          {instance.network_address ??
-            instance.fqdn ??
-            instance.tunnel_address ??
-            `:${instance.port}`}
-        </code>
-        <button
-          className="mc-btn mc-btn--ghost mc-btn--xs"
-          onClick={(e) => {
-            e.stopPropagation();
-            navigator.clipboard.writeText(
-              instance.network_address ??
-                instance.fqdn ??
-                instance.tunnel_address ??
-                `:${instance.port}`,
-            );
-          }}
-          title="Copiar IP"
-        >
-          📋
-        </button>
-      </div>
+      <AddressRow
+        domain={!!instance.dns_created}
+        address={instance.network_address ?? instance.fqdn ?? instance.tunnel_address ?? `:${instance.port}`}
+      />
 
       {instance.description && (
         <p className="mc-instance-desc">{instance.description}</p>

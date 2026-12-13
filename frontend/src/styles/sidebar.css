@@ -312,9 +312,12 @@
   .mcd-tabs, .bot-tabs {
     overflow-x: auto;
     flex-wrap: nowrap;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    padding-bottom: 2px;
     -webkit-overflow-scrolling: touch;
   }
-  .mcd-tabs::-webkit-scrollbar, .bot-tabs::-webkit-scrollbar { display: none; }
+  /* barrita fina: avisa que hay más pestañas a la derecha */
+  .mcd-tabs::-webkit-scrollbar, .bot-tabs::-webkit-scrollbar { height: 3px; }
+  .mcd-tabs::-webkit-scrollbar-thumb, .bot-tabs::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
   .mcd-tab, .bot-tab { white-space: nowrap; flex-shrink: 0; }
 }

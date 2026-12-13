@@ -326,6 +326,17 @@ export class MinecraftInstance extends EventEmitter {
     const msg = parseLogLine(raw)
     this._addConsole(msg)
 
+    // El puerto ya lo usa otro proceso: Minecraft sigue cargando, se marca
+    // "online" y nadie puede entrar. Se avisa claro y se apaga.
+    if (/FAILED TO BIND TO PORT/i.test(raw)) {
+      this._addConsole({
+        timestamp: new Date().toISOString(), level: 'ERROR', raw,
+        text: '[Panel] El puerto de este servidor ya lo está usando otro programa (otro servidor o uno que quedó encendido de antes). Se apaga: cambia el puerto en Configuración o libera ese puerto.',
+      })
+      this.emit('portInUse')
+      setTimeout(() => { if (this.isRunning) void this.stop() }, 1000)
+    }
+
     // Detecta cuando el servidor terminó de cargar
     if (
       raw.includes('Done (') && raw.includes('For help, type "help"')
