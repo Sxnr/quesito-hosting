@@ -595,3 +595,37 @@
 @media (max-width: 520px) {
   .mc-console-actions { margin-left: auto; }
 }
+
+/* ── Plugins / Mods ──────────────────────────────────── */
+.addon-count { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--color-surface-offset); color: var(--color-text-muted); vertical-align: middle; }
+.addon-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.addon-row-main { flex: 1 1 220px; min-width: 0; }
+.addon-row-title { font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.addon-row-sub { font-size: 12px; color: var(--color-text-muted); }
+.addon-row-actions { display: flex; gap: 6px; }
+.addon-tag { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 99px; background: var(--color-surface-offset); color: var(--color-text-muted); }
+.addon-tag--new { background: var(--color-green-dim); color: var(--color-green); }
+.addon-sources { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--color-surface-offset); gap: 2px; }
+.addon-source { border: 0; background: none; color: var(--color-text-muted); font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 8px; cursor: pointer; }
+.addon-source.active { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.mcd-search.addon-search { width: 100%; max-width: none; margin-bottom: var(--space-3); }
+.addon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 10px; }
+.addon-card {
+  display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: start;
+  padding: 12px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface);
+}
+.addon-icon { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--color-surface-offset); }
+.addon-icon--empty { display: grid; place-items: center; font-weight: 700; color: var(--color-text-muted); }
+.addon-card-body { min-width: 0; }
+.addon-card-title { font-weight: 600; color: var(--color-text); text-decoration: none; }
+.addon-card-title:hover { color: var(--color-primary); text-decoration: underline; }
+.addon-card-meta { font-size: 12px; color: var(--color-text-faint); margin: 1px 0 4px; }
+.addon-card-desc {
+  margin: 0; font-size: 13px; color: var(--color-text-muted); line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.addon-more { display: block; margin: var(--space-3) auto 0; }
+@media (max-width: 520px) {
+  .addon-card { grid-template-columns: 40px 1fr; }
+  .addon-card > .mc-btn { grid-column: 1 / -1; }
+}

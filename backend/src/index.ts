@@ -14,6 +14,7 @@ import helmet from "@fastify/helmet";
 import { checkKey } from "./utils/secretBox";
 import { flushAllLogsSync } from "./utils/diskLog";
 import logsRoutes from "./routes/logs";
+import addonsRoutes from "./routes/addons";
 import { HeartbeatService } from "./services/heartbeat";
 import { resumeRunning, saveRunning, shutdownAll, type Service } from "./services/lifecycle";
 import type { FastifyRequest, FastifyReply } from "fastify";
@@ -390,6 +391,7 @@ async function bootstrap() {
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
   await fastify.register(logsRoutes);
+  await fastify.register(addonsRoutes);
 
   // Salud del panel (sin datos privados): /health local y /api/health
   // desde afuera (UptimeRobot u otro monitor, pasa por Nginx)

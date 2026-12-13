@@ -13,6 +13,8 @@ import "../styles/terraria.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import MinecraftNetworkTab from "../components/MinecraftNetworkTab";
 import BackupsTab from "../components/minecraft/BackupsTab";
+import AddonsTab from "../components/minecraft/AddonsTab";
+import { ADDON_KIND } from "../components/minecraft/addonKind";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import FileManager from "../components/files/FileManager";
 import WorldImportButton from "../components/minecraft/WorldImportButton";
@@ -69,7 +71,7 @@ const formatDate = (iso: string) =>
     timeStyle: "short",
   });
 
-type Tab = "info" | "config" | "files" | "network" | "backups" | "schedules";
+type Tab = "info" | "config" | "files" | "addons" | "network" | "backups" | "schedules";
 
 // =========================================================
 // SCHEMA DE PROPIEDADES CONOCIDAS
@@ -1081,6 +1083,9 @@ export default function MinecraftDetailPage() {
     { id: "config", label: "Configuración", need: "manage" },
     { id: "network", label: "Red y Dominio", need: "admin" },
     { id: "files", label: "Archivos", need: "files" },
+    ...(ADDON_KIND[instance.software]
+      ? [{ id: "addons" as Tab, label: ADDON_KIND[instance.software] === "mod" ? "Mods" : "Plugins", need: "files" as const }]
+      : []),
     { id: "backups", label: "Backups", need: "manage" },
     { id: "schedules", label: "Tareas", need: "manage" },
   ];
@@ -1144,6 +1149,7 @@ export default function MinecraftDetailPage() {
           />
         )}
         {tabOk && activeTab === "files" && <TabFiles instance={instance} onChanged={loadInstance} />}
+        {tabOk && activeTab === "addons" && <AddonsTab instanceId={instance.id} running={instance.status !== "offline"} />}
         {tabOk && activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
         {tabOk && activeTab === "schedules" && <SchedulesTab instanceId={instance.id} />}
       </div>

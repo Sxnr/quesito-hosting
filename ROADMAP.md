@@ -137,7 +137,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 
 ### Minecraft
 - [x] **P1** Backups/restore de mundos desde la interfaz (con programación). ✅ *pestañas Backups y Tareas*
-- [ ] **P1** Instalador de **plugins y mods** (Modrinth / Hangar API).
+- [x] **P1** Instalador de **plugins y mods** (Modrinth / Hangar API). ✅ *pestaña Plugins/Mods: buscar, instalar con dependencias, verificar huella, actualizar y quitar*
 - [ ] **P2** Tareas programadas (reinicio diario, avisos en el chat antes de reiniciar).
 - [ ] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia.
 - [ ] **P2** Gráfica de TPS/RAM por instancia.
