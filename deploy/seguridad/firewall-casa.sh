@@ -54,11 +54,14 @@ fi
 
 # No dejar fuera la sesión SSH actual si viene de fuera de la red local
 SSH_EXTRA=""
-CUR_IP="${SSH_CLIENT%% *}"
-if [[ -n "$CUR_IP" && "$CUR_IP" =~ ^[0-9.]+$ && ! "$CUR_IP" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|127\.) ]]; then
-  SSH_EXTRA="    ip saddr $CUR_IP tcp dport 22 accept"
-  warn "Estás conectado desde fuera de la red local ($CUR_IP): se permite SSH desde esa IP."
-fi
+# IPs de las sesiones SSH abiertas ahora (sudo borra $SSH_CLIENT, así que
+# también se leen las conexiones activas al puerto 22)
+CUR_IPS="$( { echo "${SSH_CLIENT:-}" | awk '{print $1}'; ss -Htn state established '( sport = :22 )' 2>/dev/null | awk '{print $4}' | sed -E 's/^\[?(::ffff:)?//; s/\]?:[0-9]+$//'; } | grep -E '^[0-9]+(\.[0-9]+){3}$' | sort -u || true)"
+for ip in $CUR_IPS; do
+  [[ "$ip" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|127\.) ]] && continue
+  SSH_EXTRA+="    ip saddr $ip tcp dport 22 accept"$'\n'
+  warn "Hay una sesión SSH desde fuera de la red local ($ip): se permite SSH desde esa IP."
+done
 # Sitios web publicados directo por el puerto 80/443 (no por el túnel)
 WEB_RULE=""
 [[ "${WEB_PUBLIC:-0}" == "1" ]] && WEB_RULE="    tcp dport { 80, 443 } accept"

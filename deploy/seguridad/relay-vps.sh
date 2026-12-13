@@ -81,8 +81,8 @@ modprobe nf_conntrack 2>/dev/null || true
 sysctl -q --system >/dev/null || warn "Algún ajuste del kernel no se pudo aplicar"
 
 SSH_EXTRA=""
-CUR_IP="${SSH_CLIENT%% *}"
-[[ "$CUR_IP" =~ ^[0-9.]+$ ]] && SSH_EXTRA="    ip saddr $CUR_IP tcp dport $SSH_PORT accept"
+CUR_IPS="$( { echo "${SSH_CLIENT:-}" | awk '{print $1}'; ss -Htn state established "( sport = :$SSH_PORT )" 2>/dev/null | awk '{print $4}' | sed -E 's/^\[?(::ffff:)?//; s/\]?:[0-9]+$//'; } | grep -E '^[0-9]+(\.[0-9]+){3}$' | sort -u || true)"
+for ip in $CUR_IPS; do SSH_EXTRA+="    ip saddr $ip tcp dport $SSH_PORT accept"$'\n'; done
 
 RULES=/etc/quesito/relay.nft
 mkdir -p /etc/quesito
