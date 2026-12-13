@@ -211,6 +211,12 @@ Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor �
 
 **Backups y tareas:** en cada servidor, la pestaña **Backups** crea copias `.tar.gz` (del mundo o del servidor completo) en `/opt/completo-hosting/minecraft/minecraft-backups/<id>/` y permite descargarlas o restaurarlas. Para cambiar la carpeta, usa `MC_BACKUPS_DIR`. En la pestaña **Tareas** se programan backups diarios (conservando los N últimos), reinicios con aviso en el chat, encendidos, apagados y comandos. Los horarios usan `MC_TIMEZONE` (por defecto `America/Santiago`). Ojo con el disco: un modpack grande puede ocupar varios GB por backup.
 
+**Plugins y mods:** pestaña **Plugins/Mods** de cada servidor: busca en Modrinth (y Hangar en Paper/Purpur), instala con dependencias, avisa de actualizaciones y quita. Se aplican al reiniciar.
+
+**Jugadores de Bedrock (celular, consolas, Windows):** en la misma pestaña, tarjeta *Jugadores de Bedrock → Activar*. Instala Geyser + Floodgate (y ViaVersion si hace falta) para Paper, Purpur, Spigot, Fabric y NeoForge; Forge no tiene Geyser. Entran con la misma dirección y **el mismo puerto, pero en UDP**: en el router abre ese puerto también como **UDP** (no solo TCP). Con Floodgate no necesitan cuenta de Java. Reinicia el servidor tras activarlo.
+
+**¿Pueden entrar desde afuera?** En la pestaña **Info**, *Probar conexión* revisa que el servidor esté encendido, que el puerto escuche, que el dominio apunte a tu IP (A y SRV) y una prueba real desde internet (mcsrvstat.us). Cada paso que falla dice cómo arreglarlo. Ahí mismo está la gráfica de **Rendimiento** (TPS, RAM y CPU cada minuto, últimas 24 h; Fabric y Vanilla no tienen TPS).
+
 ---
 
 ## 6. Terraria
@@ -226,6 +232,10 @@ Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor �
 - **Backups y Tareas**: igual que en Minecraft. Los backups quedan en `terraria/backups/<id>/` (o `TERRARIA_BACKUPS_DIR`);
   con el servidor encendido primero se manda `save`. Las tareas pueden hacer backups diarios (con cuántos conservar),
   reinicios con aviso en el chat, encender/apagar o mandar un comando.
+- **Plugins de TShock**: pestaña *Plugins* (solo en servidores TShock). Sube un `.dll` (o un `.zip` que lo traiga) o escribe
+  el repositorio de GitHub del plugin (`dueño/repo`) y se instala la última versión publicada. Se guardan en
+  `<servidor>/plugins/` y se copian a `ServerPlugins` al encender, así que no se pierden al *Reinstalar*.
+  Instala solo plugins en los que confíes: corren con acceso total al servidor.
 
 ## 6.1 TeamSpeak
 
@@ -243,7 +253,11 @@ Para ver qué Java tiene cada servidor, o fijar uno a mano, entra al servidor �
   no se abre a internet. En la consola los secretos que imprime TeamSpeak aparecen tapados.
 - **Licencia**: sin licencia, TeamSpeak permite 1 servidor virtual de hasta 32 slots por proceso, para uso no comercial.
   Si algún día lo vendes como servicio, necesitas la licencia de proveedor (ATHP) de TeamSpeak.
-- Respaldo: pestaña *Archivos* → descarga la carpeta (incluye `ts3server.sqlitedb` con canales, permisos y baneos).
+- **Backups y Tareas**: pestañas *Backups* y *Tareas*, igual que en Minecraft. Guardan `ts3server.sqlitedb` (canales,
+  grupos, permisos, usuarios registrados, baneos) y sus llaves; el *Completo* suma los archivos subidos (iconos, avatares).
+  Se pueden hacer con el servidor encendido (además se guarda un snapshot por ServerQuery); para **restaurar** hay que
+  apagarlo. Quedan en `teamspeak/backups/<id>/` (o `TEAMSPEAK_BACKUPS_DIR`). Los avisos de reinicio llegan como mensaje
+  a todos los conectados.
 
 ## 7. Landing pública y dominio raíz
 

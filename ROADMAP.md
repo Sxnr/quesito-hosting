@@ -89,7 +89,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P0 · Servicio DDNS** (`services/ddns.ts`): cada 5 min consulta la IP pública; si cambió, actualiza **todos** los registros A de Minecraft en Cloudflare. Mostrar en el dashboard "IP pública actual / última actualización". ✅ *backend + `GET /api/minecraft/ddns`; falta mostrarlo en el dashboard*
 - [x] **P1** Registro base `mc.quesitohosting.shop` como respaldo (`mc.quesitohosting.shop:25566`). ✅ *`MC_BASE_RECORD`*
 - [x] **P1** Rango de puertos configurable `MC_PORT_RANGE=25565-25600` y error claro cuando se agota. ✅ *`MC_PORT_SCAN_LIMIT=36`*
-- [ ] **P1** Botón **"Probar conexión"** en la pestaña Red y Dominio (resolver SRV + conectar al puerto desde fuera, o vía una API de comprobación).
+- [x] **P1** Botón **"Probar conexión"** en la pestaña Red y Dominio (resolver SRV + conectar al puerto desde fuera, o vía una API de comprobación). ✅ *en la pestaña Info: encendido → puerto → DNS (A y SRV) → prueba desde internet, cada paso con cómo arreglarlo*
 - [x] **P1 · Importar modpacks** (Forge, NeoForge, Fabric, Quilt, Paper, Vanilla): desde una carpeta del servidor (`MC_IMPORT_DIRS`, por defecto `/mc`) o subiendo un `.zip`. Detecta el loader, la versión y cómo arrancar (`-jar`, `@unix_args.txt` o correr el instalador al primer arranque) y elige el Java correcto. ✅
 - [x] **P2** Auto-reinicio opcional de un servidor de Minecraft cuando se cae (hoy solo avisa a Discord). ✅ *también Terraria; máx. 3 intentos en 10 min y luego alerta*
 - [x] **P1 · Anti-DDoS**: relay VPS + WireGuard que oculta la IP de casa (`EDGE_IP`), firewall nftables con límites por IP, fail2ban y revisión de seguridad en Ajustes. ✅ *`deploy/seguridad/`, SERVIDOR.md §9*
@@ -139,8 +139,8 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1** Backups/restore de mundos desde la interfaz (con programación). ✅ *pestañas Backups y Tareas*
 - [x] **P1** Instalador de **plugins y mods** (Modrinth / Hangar API). ✅ *pestaña Plugins/Mods: buscar, instalar con dependencias, verificar huella, actualizar y quitar*
 - [ ] **P2** Tareas programadas (reinicio diario, avisos en el chat antes de reiniciar).
-- [ ] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia.
-- [ ] **P2** Gráfica de TPS/RAM por instancia.
+- [x] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia. ✅ *Geyser + Floodgate en un clic (Paper/Purpur/Spigot/Fabric/NeoForge), mismo puerto en UDP; versiones de Java ya estaban*
+- [x] **P2** Gráfica de TPS/RAM por instancia. ✅ *TPS (Paper/Spigot/Forge/NeoForge), RAM y CPU cada minuto, últimas 24 h, en la pestaña Info*
 
 ### Archivos de los servidores
 - [x] **P1** Administrador de archivos completo para Minecraft y Terraria. ✅ *subida por partes (sin el límite de 100 MB de Cloudflare), arrastrar y soltar, mover/copiar/renombrar, comprimir/descomprimir, descargar carpetas en .zip, editor con Ctrl+S, protección contra enlaces simbólicos*
@@ -149,11 +149,11 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 ### Terraria
 - [x] **P1** Servidores Vanilla y TShock: crear, consola en vivo, contraseña, subir/bajar mundos, dominio propio. ✅
 - [x] **P2** Backups y tareas programadas para Terraria (reusar el sistema de Minecraft). ✅ *mismo programador; backup en caliente con `save`*
-- [ ] **P2** Instalar plugins de TShock desde el panel.
+- [x] **P2** Instalar plugins de TShock desde el panel. ✅ *subir .dll/.zip o instalar la última versión de un repo de GitHub; sobreviven a "Reinstalar"; avisa de actualizaciones*
 
 ### TeamSpeak
 - [x] **P1** Servidores de voz TeamSpeak 3: crear, encender/apagar, canales y usuarios en vivo, expulsar/banear, crear canales, llave de admin, archivos, dominio y permisos para amigos. ✅ *ServerQuery solo local, secretos tapados en la consola, huella sha256 de la descarga, auto-reinicio*
-- [ ] **P2** Backups programados de TeamSpeak (snapshot + `ts3server.sqlitedb`).
+- [x] **P2** Backups programados de TeamSpeak (snapshot + `ts3server.sqlitedb`). ✅ *backups manuales y programados con retención, restauración, y tareas de reinicio/apagado con aviso a los conectados*
 - [ ] **P3** Soporte para el servidor de TeamSpeak 6 cuando salga de beta.
 
 ### Bots

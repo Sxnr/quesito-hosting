@@ -1,5 +1,5 @@
 // =========================================================
-// RUTAS — Backups y tareas programadas (Minecraft y Terraria)
+// RUTAS — Backups y tareas programadas (Minecraft, Terraria y TeamSpeak)
 // ---------------------------------------------------------
 //   /api/minecraft/...  y  /api/terraria/...  con las mismas rutas
 // =========================================================
@@ -10,6 +10,7 @@ import type { ScheduleRow, ScheduleService } from "../minecraft/scheduler";
 import type { BackupRow, BackupScope } from "../minecraft/backups";
 import { MC_CONFIG } from "../config/minecraft";
 import { TR_CONFIG } from "../config/terraria";
+import { TS_CONFIG } from "../config/teamspeak";
 
 type IdParams = { Params: { id: string } };
 
@@ -33,7 +34,7 @@ interface Backups {
 }
 
 interface GameBackups {
-  game: "minecraft" | "terraria";
+  game: "minecraft" | "terraria" | "teamspeak";
   backups: Backups;
   schedules: ScheduleService;
   exists(id: number): Promise<boolean>;
@@ -57,6 +58,14 @@ export default async function backupRoutes(fastify: FastifyInstance) {
     exists: async (id) => !!(await fastify.terraria.get(id)),
     isRunning: (id) => fastify.terraria.mem(id).isRunning,
     dir: TR_CONFIG.backupsDir,
+  });
+  register(fastify, {
+    game: "teamspeak",
+    backups: fastify.tsBackups,
+    schedules: fastify.tsSchedules,
+    exists: async (id) => !!(await fastify.teamspeak.get(id)),
+    isRunning: (id) => fastify.teamspeak.mem(id).isRunning,
+    dir: TS_CONFIG.backupsDir,
   });
 }
 

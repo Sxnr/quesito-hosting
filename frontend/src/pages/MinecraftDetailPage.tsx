@@ -14,6 +14,8 @@ import { DownloadJarModal } from "../components/DownloadJarModal";
 import MinecraftNetworkTab from "../components/MinecraftNetworkTab";
 import BackupsTab from "../components/minecraft/BackupsTab";
 import AddonsTab from "../components/minecraft/AddonsTab";
+import ConnectionTest from "../components/minecraft/ConnectionTest";
+import ServerStats from "../components/minecraft/ServerStats";
 import { ADDON_KIND } from "../components/minecraft/addonKind";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import FileManager from "../components/files/FileManager";
@@ -503,6 +505,9 @@ function TabInfo({
           )}
         </div>
       </div>
+
+      <ServerStats instanceId={instance.id} online={instance.status === "online"} />
+      <ConnectionTest instanceId={instance.id} />
 
       <div className="mcd-section">
         <h2 className="mcd-section-title">Información general</h2>

@@ -17,6 +17,7 @@ import FileManager from "../components/files/FileManager";
 import { uploadChunked } from "../services/upload";
 import { wsUrl } from "../services/wsTicket";
 import LogDownloadButton from "../components/LogDownloadButton";
+import TShockPlugins from "../components/terraria/TShockPlugins";
 import "../styles/terraria.css";
 
 type Status = "offline" | "installing" | "starting" | "online" | "stopping";
@@ -530,6 +531,7 @@ function tabAllowed(tab: string, s: Server): boolean {
   if (tab === "network") return s.access === "admin";
   if (tab === "settings" || tab === "worlds" || tab === "backups" || tab === "schedules") return can(s.access, "manage");
   if (tab === "files") return can(s.access, "files");
+  if (tab === "plugins") return can(s.access, "files") && s.flavor === "tshock";
   return true;
 }
 
@@ -540,7 +542,7 @@ export default function TerrariaPage() {
   const [servers, setServers] = useState<Server[] | null>(null);
   const [range, setRange] = useState<[number, number]>([7777, 7786]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [tab, setTab] = useState<"console" | "settings" | "worlds" | "files" | "backups" | "schedules" | "network">("console");
+  const [tab, setTab] = useState<"console" | "settings" | "worlds" | "plugins" | "files" | "backups" | "schedules" | "network">("console");
   const [showCreate, setShowCreate] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -682,6 +684,7 @@ export default function TerrariaPage() {
                     {([
                       ["console", "Consola"],
                       ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["worlds", "Mundos"], ["backups", "Backups"], ["schedules", "Tareas"]] : []),
+                      ...(can(selected.access, "files") && selected.flavor === "tshock" ? [["plugins", "Plugins"]] : []),
                       ...(can(selected.access, "files") ? [["files", "Archivos"]] : []),
                       ...(selected.access === "admin" ? [["network", "Dominio"]] : []),
                     ] as [typeof tab, string][]).map(([id, label]) => (
@@ -695,6 +698,9 @@ export default function TerrariaPage() {
                   )}
                   {tab === "settings" && tabAllowed(tab, selected) && <Settings key={selected.id} server={selected} onSaved={replace} />}
                   {tab === "worlds" && tabAllowed(tab, selected) && <Worlds key={selected.id} server={selected} />}
+                  {tab === "plugins" && tabAllowed(tab, selected) && (
+                    <TShockPlugins key={selected.id} serverId={selected.id} running={selected.status !== "offline"} />
+                  )}
                   {tab === "files" && tabAllowed(tab, selected) && (
                     <div className="mcd-section">
                       <FileManager key={selected.id} apiBase={`/api/terraria/${selected.id}`} rootLabel={selected.name} />

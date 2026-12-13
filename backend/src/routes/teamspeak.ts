@@ -81,6 +81,7 @@ export default async function teamspeakRoutes(fastify: FastifyInstance) {
   fastify.delete<Id>("/api/teamspeak/:id", admin, async (request, reply) => {
     try {
       await ts().remove(idOf(request.params.id));
+      fastify.tsBackups.removeAllFiles(idOf(request.params.id)); // las filas se borran en cascada
       await fastify.perms.removeServer("teamspeak", idOf(request.params.id));
       return { success: true };
     } catch (err) {

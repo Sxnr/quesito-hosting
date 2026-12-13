@@ -34,6 +34,7 @@ import { DdnsService } from "./services/ddns";
 import { BackupService } from "./minecraft/backups";
 import { ScheduleService } from "./minecraft/scheduler";
 import { TerrariaBackupService } from "./terraria/backups";
+import { TeamSpeakBackupService } from "./teamspeak/backups";
 import { MonitorService } from "./services/monitor";
 import { TerrariaManager } from "./terraria/TerrariaManager";
 import { TeamSpeakManager } from "./teamspeak/TeamSpeakManager";
@@ -84,6 +85,8 @@ declare module "fastify" {
     mcSchedules: ScheduleService;
     trBackups: TerrariaBackupService;
     trSchedules: ScheduleService;
+    tsBackups: TeamSpeakBackupService;
+    tsSchedules: ScheduleService;
     monitor: MonitorService;
     changelog: ChangelogService;
     terraria: TerrariaManager;
@@ -254,6 +257,7 @@ async function bootstrap() {
   const minecraft = new MinecraftManager(fastify.db);
   try {
     await minecraft.init();
+    minecraft.stats.start();
     fastify.log.info("✅ MinecraftManager inicializado");
   } catch (err) {
     // Si la DB no está disponible al arrancar, el manager queda vacío
@@ -333,6 +337,35 @@ async function bootstrap() {
     fastify.log.error(`⚠️ No se pudo inicializar TeamSpeakManager: ${(err as Error).message}`);
   }
   fastify.decorate("teamspeak", teamspeak);
+
+  // Backups y tareas programadas de TeamSpeak (los avisos van como mensaje global)
+  const tsBackups = new TeamSpeakBackupService(fastify.db, teamspeak);
+  const tsSchedules = new ScheduleService(fastify.db, {
+    table: "teamspeak_schedules",
+    label: "TeamSpeak",
+    actions: ["backup", "restart", "stop", "start"],
+    inst: (id) => {
+      const i = teamspeak.mem(id);
+      return {
+        status: i.status,
+        isRunning: i.isRunning,
+        sendCommand: (c: string) => { if (c.startsWith("say ")) void teamspeak.broadcast(id, c.slice(4)); },
+      };
+    },
+    start: (id) => teamspeak.start(id),
+    stop: (id) => teamspeak.stop(id),
+    restart: (id) => teamspeak.restart(id),
+  }, tsBackups, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await tsSchedules.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar las tareas de TeamSpeak: ${(err as Error).message}`);
+  }
+  fastify.decorate("tsBackups", tsBackups);
+  fastify.decorate("tsSchedules", tsSchedules);
 
   // Backups y tareas programadas de Terraria (mismo programador que Minecraft)
   const trBackups = new TerrariaBackupService(fastify.db, terraria);
@@ -420,6 +453,7 @@ async function bootstrap() {
     ddns.stop();
     mcSchedules.stopAll();
     trSchedules.stopAll();
+    tsSchedules.stopAll();
     monitor.stop();
     // Que nada se reencienda solo mientras se apaga
     minecraft.stopAutoRestarts();

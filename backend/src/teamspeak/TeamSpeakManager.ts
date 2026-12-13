@@ -18,7 +18,7 @@ import type { Pool } from 'pg'
 import { TS_CONFIG } from '../config/teamspeak'
 import { MC_CONFIG } from '../config/minecraft'
 import { TeamSpeakInstance, type TsClient } from './TeamSpeakInstance'
-import { withQuery, cmd, type Exec, type TsRow } from './query'
+import { withQuery, cmd, tsEscape, type Exec, type TsRow } from './query'
 import { hostListeningPorts } from '../utils/ports'
 import { CrashGuard } from '../utils/crashGuard'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
@@ -390,6 +390,21 @@ export class TeamSpeakManager {
   query<T>(row: TeamSpeakRow, fn: (q: Exec) => Promise<T>): Promise<T> {
     if (this.mem(row.id).status !== 'online') throw bad('El servidor está apagado', 409)
     return withQuery({ port: row.query_port, password: row.query_password, voicePort: row.voice_port }, fn)
+  }
+
+  // Canales, grupos y permisos en texto (para guardarlo junto al backup)
+  async snapshot(id: number): Promise<string> {
+    const row = await this.get(id)
+    if (!row) throw bad('Servidor no encontrado', 404)
+    const rows = await this.query(row, (q) => q('serversnapshotcreate'))
+    return rows.map((r) => Object.entries(r).map(([k, v]) => (v === '' ? k : `${k}=${tsEscape(v)}`)).join(' ')).join('|')
+  }
+
+  // Mensaje a todos los conectados (avisos de las tareas programadas)
+  async broadcast(id: number, msg: string): Promise<void> {
+    const row = await this.get(id)
+    if (!row || this.mem(id).status !== 'online') return
+    await this.query(row, (q) => q(cmd('gm', { msg: msg.slice(0, 500) }))).catch(() => {})
   }
 
   async refreshClients(id: number): Promise<TsClient[]> {

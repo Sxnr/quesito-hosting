@@ -16,6 +16,12 @@ import {
   AddonError, checkUpdates, install, listInstalled, removeAddon, search, targetFor,
   type Source, type Target,
 } from "../minecraft/addons";
+import * as bedrock from "../minecraft/bedrock";
+import { cloudflareService } from "../services/cloudflare";
+import { testMinecraft } from "../services/connectionTest";
+import { tpsCommand } from "../minecraft/stats";
+
+const MC_DOMAIN_BASE = () => MC_CONFIG.domain;
 
 type Id = { Params: { id: string } };
 
@@ -85,9 +91,87 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
       const t = await target(request.params.id);
       const item = listInstalled(t).find((a) => a.file === request.body?.file);
       if (!item?.source || !item.id) return reply.status(404).send({ error: "addons", message: "No se sabe de dónde vino este archivo" });
+      if (item.source === "geysermc") {
+        const row = await fastify.minecraft.getInstance(Number(request.params.id));
+        const r = await bedrock.enable(t, row!.software);
+        return { installed: r.installed.map((x) => ({ file: "", title: x, version: "" })), notes: r.notes };
+      }
       return await install(t, item.source, item.id, { dependency: item.dependency });
     } catch (err) { return fail(reply, err); }
   });
+
+  // ── Bedrock (Geyser + Floodgate) ───────────────────────
+  fastify.get<Id>("/api/minecraft/:id/bedrock", { preHandler: [fastify.requireServer("minecraft", "view")] }, async (request, reply) => {
+    try {
+      const row = await fastify.minecraft.getInstance(Number(request.params.id));
+      if (!row) return reply.status(404).send({ error: "not_found" });
+      let t: Target | null = null;
+      try { t = await target(request.params.id); } catch { /* vanilla, forge… */ }
+      if (!t) return { supported: false, enabled: false, port: null, floodgate: false, note: "Geyser funciona con Paper, Purpur, Spigot, Fabric y NeoForge." };
+      return bedrock.status(t, row.software, row.allocated_port ?? row.port);
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id>("/api/minecraft/:id/bedrock", { ...can, config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+    try {
+      const row = await fastify.minecraft.getInstance(Number(request.params.id));
+      const t = await target(request.params.id);
+      const r = await bedrock.enable(t, row!.software);
+      fastify.minecraft.getInstance_mem(Number(request.params.id))?.log(`[Panel] Bedrock activado: ${r.installed.join(", ")}`, "INFO");
+      return { ...r, status: bedrock.status(t, row!.software, row!.allocated_port ?? row!.port) };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.delete<Id>("/api/minecraft/:id/bedrock", can, async (request, reply) => {
+    try {
+      bedrock.disable(await target(request.params.id));
+      return { success: true };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // ── Probar conexión (encendido, puerto, DNS y desde internet) ──
+  fastify.post<Id>("/api/minecraft/:id/test-connection", {
+    preHandler: [fastify.requireServer("minecraft", "view")],
+    config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    const id = Number(request.params.id);
+    const row = await fastify.minecraft.getInstance(id);
+    if (!row) return reply.status(404).send({ error: "not_found" });
+    const mem = fastify.minecraft.getInstance_mem(id);
+    let expectedIp = "";
+    try { expectedIp = await cloudflareService.getPublicIp(); } catch { /* sin internet */ }
+    let bedrockPort: number | null = null;
+    try {
+      const st = bedrock.status(await target(request.params.id), row.software, row.allocated_port ?? row.port);
+      if (st.enabled) bedrockPort = st.port;
+    } catch { /* sin plugins/mods */ }
+    const steps = await testMinecraft({
+      running: mem?.isRunning ?? false,
+      online: mem?.status === "online",
+      port: row.allocated_port ?? row.port,
+      fqdn: row.subdomain && row.dns_created ? `${row.subdomain}.${MC_DOMAIN_BASE()}` : null,
+      expectedIp,
+      relay: !!MC_CONFIG.edgeIp,
+      bedrockPort,
+    });
+    return { steps, at: new Date().toISOString() };
+  });
+
+  // Gráfica de TPS / RAM / CPU (puntos de 1 minuto, hasta 24 h)
+  fastify.get<Id & { Querystring: { minutes?: string } }>(
+    "/api/minecraft/:id/stats",
+    { preHandler: [fastify.requireServer("minecraft", "view")] },
+    async (request, reply) => {
+      const row = await fastify.minecraft.getInstance(Number(request.params.id));
+      if (!row) return reply.status(404).send({ error: "not_found" });
+      const minutes = Math.min(1440, Math.max(10, Number(request.query.minutes) || 60));
+      return {
+        tpsSupported: tpsCommand(row.software) !== null,
+        ramLimitMb: row.ram_mb,
+        points: fastify.minecraft.stats.get(Number(request.params.id), minutes),
+      };
+    },
+  );
 
   fastify.delete<Id & { Params: { id: string; file: string } }>("/api/minecraft/:id/addons/:file", can, async (request, reply) => {
     try {

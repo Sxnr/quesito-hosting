@@ -1,5 +1,5 @@
 // =========================================================
-// TAREAS PROGRAMADAS (Minecraft y Terraria)
+// TAREAS PROGRAMADAS (Minecraft, Terraria y TeamSpeak)
 // ---------------------------------------------------------
 // Cada fila de <juego>_schedules es un cron (min hora díaMes
 // mes díaSemana) en la zona horaria MC_TIMEZONE que ejecuta:
@@ -37,8 +37,10 @@ export interface ScheduleRow {
 
 // Lo que el programador necesita de cada juego
 export interface ScheduleTarget {
-  table: 'minecraft_schedules' | 'terraria_schedules'
+  table: 'minecraft_schedules' | 'terraria_schedules' | 'teamspeak_schedules'
   label: string
+  // Acciones permitidas (TeamSpeak no tiene consola de comandos)
+  actions?: ScheduleAction[]
   inst(id: number): { status: string; isRunning: boolean; sendCommand(cmd: string): void }
   start(id: number): Promise<void>
   stop(id: number): Promise<void>
@@ -140,7 +142,7 @@ export class ScheduleService {
     if (cron.split(/\s+/).length !== 5) throw bad('El horario debe tener 5 campos: min hora díaMes mes díaSemana')
     try { nextRunOf(cron) } catch { throw bad(`Horario no válido: ${cron}`) }
     const action = d.action as ScheduleAction
-    if (!SCHEDULE_ACTIONS.includes(action)) throw bad('Acción no válida')
+    if (!(this.target.actions ?? SCHEDULE_ACTIONS).includes(action)) throw bad('Acción no válida')
     const command = action === 'command' ? String(d.command ?? '').trim().replace(/^\//, '') : null
     if (action === 'command' && !command) throw bad('Falta el comando')
     if (command && /[\r\n]/.test(command)) throw bad('El comando no puede tener saltos de línea')

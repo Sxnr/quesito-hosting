@@ -3,6 +3,7 @@
 // instancias. Punto de entrada para el resto del backend.
 // =========================================================
 
+import { StatsService } from './stats'
 import { removeLogs } from '../utils/diskLog'
 import { CrashGuard } from '../utils/crashGuard'
 import path from 'path'
@@ -85,6 +86,17 @@ export class MinecraftManager {
     status:  'downloading' | 'done' | 'error'
     message: string
   }> = new Map()
+
+  // TPS, RAM y CPU de cada servidor encendido, cada minuto (24 h en memoria)
+  readonly stats = new StatsService({
+    ids:      () => this.runningIds(),
+    pid:      (id) => this.instances.get(id)?.pid ?? null,
+    software: async (id) => {
+      const { rows } = await this.db.query<{ software: string }>('SELECT software FROM minecraft_instances WHERE id = $1', [id])
+      return rows[0]?.software ?? null
+    },
+    probeTps: (id, cmd) => this.instances.get(id)?.probeTps(cmd) ?? Promise.resolve(null),
+  })
 
   constructor(db: Pool) {
     this.db = db
@@ -319,6 +331,7 @@ export class MinecraftManager {
   async deleteInstance(id: number): Promise<void> {
     this.crashGuard.reset(id)
     removeLogs('minecraft', id)
+    this.stats.forget(id)
     const instance = this.instances.get(id)
     if (instance?.isRunning) await instance.stop()
 
@@ -443,6 +456,7 @@ export class MinecraftManager {
   }
 
   async shutdownAll(): Promise<void> {
+    this.stats.stop()
     await Promise.all([...this.instances.values()].map((i) => i.stopAndWait().catch(() => {})))
   }
 

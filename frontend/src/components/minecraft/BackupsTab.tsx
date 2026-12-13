@@ -39,7 +39,7 @@ export default function BackupsTab({
 }: {
   instanceId: number;
   status: string;
-  game?: "minecraft" | "terraria";
+  game?: "minecraft" | "terraria" | "teamspeak";
 }) {
   const [backups, setBackups] = useState<Backup[] | null>(null);
   const [disk, setDisk] = useState<{ freeBytes: number; totalBytes: number } | null>(null);
@@ -149,9 +149,9 @@ export default function BackupsTab({
               value={scope}
               onChange={(e) => setScope(e.target.value as "world" | "full")}
             >
-              <option value="world">{game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
+              <option value="world">{game === "teamspeak" ? "Datos (canales, grupos, permisos)" : game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
               <option value="full">
-                {game === "terraria" ? "Servidor completo (mundos, ajustes, TShock)" : "Servidor completo (mods, config, mundo)"}
+                {game === "teamspeak" ? "Completo (datos + archivos subidos)" : game === "terraria" ? "Servidor completo (mundos, ajustes, TShock)" : "Servidor completo (mods, config, mundo)"}
               </option>
             </select>
             <button
@@ -165,7 +165,9 @@ export default function BackupsTab({
         </div>
 
         <p className="mcd-empty-text" style={{ marginTop: 0 }}>
-          {game === "terraria"
+          {game === "teamspeak"
+            ? "Guarda canales, grupos, permisos, usuarios registrados y baneos. Se puede hacer con el servidor encendido (nadie se desconecta); para restaurar hay que apagarlo."
+            : game === "terraria"
             ? "Si el servidor está encendido, primero se guarda el mundo y luego se copia (los jugadores no se desconectan)."
             : "Si el servidor está encendido, el backup se hace en caliente (se pausa el guardado unos segundos, los jugadores no se desconectan)."}
           {disk && (
@@ -195,7 +197,7 @@ export default function BackupsTab({
                 <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                   <div style={{ fontWeight: 600 }}>{fmtDate(b.created_at)}</div>
                   <div style={{ fontSize: 12, opacity: 0.7 }}>
-                    {KIND_LABEL[b.kind]} · {b.scope === "world" ? "Mundo" : "Completo"} ·{" "}
+                    {KIND_LABEL[b.kind]} · {b.scope === "world" ? (game === "teamspeak" ? "Datos" : "Mundo") : "Completo"} ·{" "}
                     {fmtBytes(Number(b.size_bytes))}
                     {b.note ? ` · ${b.note}` : ""}
                   </div>

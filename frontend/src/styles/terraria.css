@@ -81,3 +81,8 @@
   .tr-actions { justify-content: stretch; }
   .tr-actions .mc-btn { flex: 1; }
 }
+
+/* ── Plugins de TShock ─────────────────────────────────── */
+.addon-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.tsp-form { display: flex; gap: var(--space-2); margin-top: var(--space-3); flex-wrap: wrap; }
+.tsp-form .tsp-input { flex: 1 1 240px; width: auto; margin-bottom: 0; }

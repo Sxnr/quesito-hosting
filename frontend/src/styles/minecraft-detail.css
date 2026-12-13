@@ -1190,3 +1190,40 @@
   font-size: var(--text-sm);
 }
 .mcn-loading .mcn-spinner { margin-left: 0; }
+/* ── Probar conexión ───────────────────────────────────── */
+.conn-hint { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0; }
+.conn-error { color: var(--color-red); font-size: var(--text-sm); margin: 0; }
+.conn-allok { color: var(--color-green); font-size: var(--text-sm); font-weight: 600; margin: 0 0 var(--space-3); }
+.conn-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.conn-step { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-offset); }
+.conn-step-icon { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.conn-step--ok   .conn-step-icon { background: var(--color-green-dim);  color: var(--color-green); }
+.conn-step--bad  .conn-step-icon { background: var(--color-red-dim);    color: var(--color-red); }
+.conn-step--warn .conn-step-icon { background: var(--color-yellow-dim); color: var(--color-yellow); }
+.conn-step--skip .conn-step-icon { background: var(--color-border);     color: var(--color-text-faint); }
+.conn-step-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.conn-step-title { font-weight: 600; font-size: var(--text-sm); }
+.conn-step-detail { color: var(--color-text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.conn-step-fix { color: var(--color-text-soft); font-size: var(--text-xs); margin-top: 2px; }
+.conn-step--skip .conn-step-title { color: var(--color-text-muted); }
+
+/* ── Rendimiento (TPS / RAM / CPU) ─────────────────────── */
+.stat-ranges { display: flex; gap: 4px; }
+.stat-range { background: transparent; border: 1px solid var(--color-border); color: var(--color-text-muted); border-radius: var(--radius-md); padding: 2px 10px; font-size: var(--text-xs); cursor: pointer; }
+.stat-range--active { background: var(--color-primary-dim); color: var(--color-primary); border-color: var(--color-primary); }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-4); }
+.stat-chart { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.stat-chart-title { font-size: var(--text-sm); font-weight: 600; }
+.stat-chart-current { font-size: var(--text-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-chart-hint { font-size: var(--text-xs); color: var(--color-text-faint); }
+.stat-chart-body { height: 140px; margin-top: var(--space-2); }
+.stat-chart-wait { height: 100%; display: grid; place-items: center; color: var(--color-text-faint); font-size: var(--text-xs); border: 1px dashed var(--color-border); border-radius: var(--radius-md); }
+
+/* ── Bedrock (Geyser) ──────────────────────────────────── */
+.bedrock-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.bedrock-title { display: block; font-weight: 600; }
+.bedrock-sub { display: block; color: var(--color-text-muted); font-size: var(--text-sm); }
+.bedrock-info { margin: var(--space-3) 0 0; padding-left: 1.2em; color: var(--color-text-soft); font-size: var(--text-sm); display: flex; flex-direction: column; gap: 4px; }
+.bedrock-warn { color: var(--color-yellow); }
+.bedrock-note { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }

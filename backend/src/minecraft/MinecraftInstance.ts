@@ -60,6 +60,8 @@ export class MinecraftInstance extends EventEmitter {
   private _status:    InstanceStatus = 'offline'
   private _players:   Set<string>    = new Set()
   private _console:   ConsoleMessage[] = []   // Historial en memoria
+  // Consulta de TPS que manda el panel: su respuesta no se muestra en la consola
+  private _tpsProbe: { until: number; resolve: (tps: number | null) => void } | null = null
 
   constructor(id: number, folderName: string) {
     super()
@@ -73,6 +75,19 @@ export class MinecraftInstance extends EventEmitter {
   get playerCount(): number          { return this._players.size }
   get consoleLog():  ConsoleMessage[] { return [...this._console] }
   get isRunning():   boolean          { return this._status !== 'offline' }
+  get pid():         number | null    { return this.process?.pid ?? null }
+
+  // Pide los TPS al servidor (Paper/Spigot: "tps"; Forge/NeoForge: "forge tps")
+  // y devuelve el promedio del último minuto, o null si no respondió
+  probeTps(command: string, timeoutMs = 4000): Promise<number | null> {
+    if (this._status !== 'online' || this._tpsProbe) return Promise.resolve(null)
+    return new Promise((resolve) => {
+      const done = (v: number | null) => { clearTimeout(timer); this._tpsProbe = null; resolve(v) }
+      const timer = setTimeout(() => done(null), timeoutMs)
+      this._tpsProbe = { until: Date.now() + timeoutMs + 1000, resolve: done }
+      this.sendCommand(command)
+    })
+  }
 
   // ── Start ─────────────────────────────────────────────
   async start(opts: {
@@ -299,6 +314,15 @@ export class MinecraftInstance extends EventEmitter {
   }
 
   private _handleLogLine(raw: string): void {
+    // Respuesta a la consulta de TPS del panel: se lee y no se muestra
+    const probe = this._tpsProbe
+    if (probe && Date.now() < probe.until) {
+      const clean = raw.replace(/\u00a7./g, '').replace(/\x1b\[[0-9;]*m/g, '')
+      const paper = clean.match(/TPS from last 1m, 5m, 15m:\s*\*?([\d.]+)/)
+      const forge = clean.match(/Overall\s*:.*Mean TPS:\s*([\d.]+)/i)
+      if (paper || forge) { probe.resolve(Math.min(20, parseFloat((paper ?? forge)![1]))); return }
+      if (/Mean tick time:|TPS from last/i.test(clean)) return
+    }
     const msg = parseLogLine(raw)
     this._addConsole(msg)
 

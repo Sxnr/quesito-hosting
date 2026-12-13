@@ -18,7 +18,7 @@ export function dataDirs(): string[] {
   const dirs = [
     MC_CONFIG.serversDir, MC_CONFIG.jarsDir, MC_CONFIG.backupsDir,
     TR_CONFIG.serversDir, TR_CONFIG.cacheDir, TR_CONFIG.backupsDir,
-    TS_CONFIG.serversDir, TS_CONFIG.cacheDir,
+    TS_CONFIG.serversDir, TS_CONFIG.cacheDir, TS_CONFIG.backupsDir,
     BOT_CONFIG.baseDir, DB_MODULE_CONFIG.baseDir, WEB_MODULE_CONFIG.baseDir,
   ]
   return [...new Set(dirs.map((d) => path.resolve(d)))]

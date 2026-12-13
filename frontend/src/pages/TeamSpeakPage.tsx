@@ -11,6 +11,8 @@ import { api, getApiError } from "../services/api";
 import { can, isAdmin, type Access } from "../utils/access";
 import { toast } from "../components/Toast";
 import FileManager from "../components/files/FileManager";
+import BackupsTab from "../components/minecraft/BackupsTab";
+import SchedulesTab from "../components/minecraft/SchedulesTab";
 import { wsUrl } from "../services/wsTicket";
 import LogDownloadButton from "../components/LogDownloadButton";
 import "../styles/minecraft.css";
@@ -589,11 +591,11 @@ function Network({ server, onSaved, ports }: { server: Server; onSaved: (s: Serv
   );
 }
 
-type Tab = "live" | "log" | "settings" | "admin" | "files" | "network";
+type Tab = "live" | "log" | "settings" | "admin" | "backups" | "schedules" | "files" | "network";
 
 function tabAllowed(tab: Tab, s: Server): boolean {
   if (tab === "network") return s.access === "admin";
-  if (tab === "settings" || tab === "admin") return can(s.access, "manage");
+  if (tab === "settings" || tab === "admin" || tab === "backups" || tab === "schedules") return can(s.access, "manage");
   if (tab === "files") return can(s.access, "files");
   return true;
 }
@@ -749,7 +751,7 @@ export default function TeamSpeakPage() {
                     {([
                       ["live", "Canales"],
                       ["log", "Registro"],
-                      ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["admin", "Administración"]] : []),
+                      ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["admin", "Administración"], ["backups", "Backups"], ["schedules", "Tareas"]] : []),
                       ...(can(selected.access, "files") ? [["files", "Archivos"]] : []),
                       ...(selected.access === "admin" ? [["network", "Dominio"]] : []),
                     ] as [Tab, string][]).map(([id, label]) => (
@@ -760,6 +762,12 @@ export default function TeamSpeakPage() {
                   {tab === "log" && <Log key={selected.id} server={selected} />}
                   {tab === "settings" && tabAllowed(tab, selected) && <Settings key={selected.id} server={selected} limits={limits} onSaved={replace} />}
                   {tab === "admin" && tabAllowed(tab, selected) && <Admin key={selected.id} server={selected} />}
+                  {tab === "backups" && tabAllowed(tab, selected) && (
+                    <BackupsTab key={selected.id} instanceId={selected.id} status={selected.status} game="teamspeak" />
+                  )}
+                  {tab === "schedules" && tabAllowed(tab, selected) && (
+                    <SchedulesTab key={selected.id} instanceId={selected.id} game="teamspeak" />
+                  )}
                   {tab === "files" && tabAllowed(tab, selected) && (
                     <div className="mcd-section">
                       <FileManager key={selected.id} apiBase={`/api/teamspeak/${selected.id}`} rootLabel={selected.name}

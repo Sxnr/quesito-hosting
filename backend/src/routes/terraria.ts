@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import fs from "fs";
 import { extractToTemp, isArchiveName, stagedPath } from "../utils/fileManager";
 import path from "path";
+import * as plugins from "../terraria/plugins";
 import { pipeline } from "stream/promises";
 import { TR_CONFIG, type TerrariaFlavor } from "../config/terraria";
 import type { TerrariaInstance } from "../terraria/TerrariaInstance";
@@ -192,6 +193,70 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     } finally {
       fs.rmSync(staged, { force: true });
       if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  // ── Plugins de TShock ─────────────────────────────────
+  // Instalar un plugin es instalar código: nivel "Archivos".
+  const pluginFail = (reply: FastifyReply, err: unknown) => {
+    if (err instanceof plugins.PluginError) return reply.status(err.status).send({ error: "plugins", message: err.message });
+    const e = err as Error & { statusCode?: number };
+    const msg = /timeout|aborted/i.test(e.message) ? "GitHub no respondió a tiempo" : e.message;
+    return reply.status(e.statusCode || 500).send({ error: "plugins", message: msg });
+  };
+  const tshockRow = async (idStr: string, reply: FastifyReply) => {
+    const row = await rowOr404(idStr, reply);
+    if (row && row.flavor !== "tshock") { reply.status(400).send({ error: "plugins", message: "Los plugins son solo para servidores TShock" }); return null; }
+    return row;
+  };
+
+  fastify.get<Id>("/api/terraria/:id/plugins", can("files"), async (request, reply) => {
+    const row = await tshockRow(request.params.id, reply);
+    if (!row) return;
+    return { plugins: plugins.list(tr().dir(row)) };
+  });
+
+  fastify.get<Id>("/api/terraria/:id/plugins/updates", { ...can("files"), config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const row = await tshockRow(request.params.id, reply);
+    if (!row) return;
+    return { updates: await plugins.checkUpdates(tr().dir(row)) };
+  });
+
+  fastify.post<Id & { Body: { repo?: string; upload?: string; fileName?: string } }>(
+    "/api/terraria/:id/plugins",
+    { ...can("files"), config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (request, reply) => {
+      const row = await tshockRow(request.params.id, reply);
+      if (!row) return;
+      const dir = tr().dir(row);
+      const running = tr().mem(row.id).isRunning;
+      const later = running ? " Reinicia el servidor para cargarlo." : "";
+      try {
+        if (request.body?.repo) {
+          const r = await plugins.installGithub(dir, String(request.body.repo));
+          return { files: r.files, message: `Instalado ${r.files.join(", ")} (${r.tag}).${later}` };
+        }
+        const staged = stagedPath(dir, String(request.body?.upload ?? ""));
+        try {
+          const files = await plugins.installUpload(dir, staged, String(request.body?.fileName ?? ""));
+          return { files, message: `Instalado ${files.join(", ")}.${later}` };
+        } finally {
+          fs.rmSync(staged, { force: true });
+        }
+      } catch (err) {
+        return pluginFail(reply, err);
+      }
+    },
+  );
+
+  fastify.delete<{ Params: { id: string; file: string } }>("/api/terraria/:id/plugins/:file", can("files"), async (request, reply) => {
+    const row = await tshockRow(request.params.id, reply);
+    if (!row) return;
+    try {
+      plugins.remove(tr().dir(row), request.params.file);
+      return { success: true };
+    } catch (err) {
+      return pluginFail(reply, err);
     }
   });
 

@@ -17,7 +17,7 @@ const UA = 'quesito-hosting/1.0 (panel de servidores)'
 const MAX_BYTES = 200 * 1024 * 1024
 const META_FILE = 'quesito-addons.json'
 
-export type Source = 'modrinth' | 'hangar'
+export type Source = 'modrinth' | 'hangar' | 'geysermc'
 
 export class AddonError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
@@ -130,6 +130,7 @@ interface HgProject { name: string; namespace: { owner: string; slug: string }; 
 
 export async function search(t: Target, source: Source, query: string, offset = 0): Promise<{ hits: SearchHit[]; total: number }> {
   const text = query.trim().slice(0, 80)
+  if (source === 'geysermc') throw new AddonError('Geyser y Floodgate se instalan desde la sección Bedrock')
   if (source === 'hangar') {
     if (!t.hangar) throw new AddonError('Hangar solo tiene plugins para Paper y Purpur')
     const params = new URLSearchParams({ q: text, limit: '20', offset: String(offset), platform: 'PAPER', sort: text ? '-stars' : '-downloads' })
@@ -282,6 +283,14 @@ export async function checkUpdates(t: Target): Promise<Array<{ file: string; tit
         if (t.gameVersion) vq.push(`game_versions=${q([t.gameVersion])}`)
         const v = (await getJson<MrVersion[]>(`${MODRINTH}/project/${m.id}/version?${vq.join('&')}`))[0]
         if (v && v.id !== m.versionId) out.push({ file, title: m.title, current: m.version, latest: v.version_number })
+      } else if (m.source === 'geysermc') {
+        const res = await fetch(`https://download.geysermc.org/v2/projects/${m.id}/versions/latest/builds/latest`, {
+          headers: { 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(15_000) })
+        if (res.ok) {
+          const b = await res.json() as { version: string; build: number }
+          const latest = `${b.version}-b${b.build}`
+          if (latest !== m.version) out.push({ file, title: m.title, current: m.version, latest })
+        }
       } else if (t.hangar) {
         const params = new URLSearchParams({ limit: '1', platform: 'PAPER', channel: 'Release' })
         if (t.gameVersion) params.set('platformVersion', t.gameVersion)

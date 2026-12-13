@@ -10,6 +10,7 @@
 // =========================================================
 
 import { removeLogs } from '../utils/diskLog'
+import { syncToServer as syncPlugins } from './plugins'
 import fs from 'fs'
 import { CrashGuard } from '../utils/crashGuard'
 import { MC_CONFIG } from '../config/minecraft'
@@ -386,6 +387,8 @@ export class TerrariaManager {
     } else {
       const ts = path.join(dir, 'tshock')
       fs.mkdirSync(path.join(ts, 'logs'), { recursive: true })
+      const n = syncPlugins(dir)
+      if (n) inst.log(`[Panel] ${n} plugin${n === 1 ? '' : 's'} del panel copiado${n === 1 ? '' : 's'} a ServerPlugins`)
       inst.start({
         bin: path.join(serverDir, 'TShock.Server'),
         args: [

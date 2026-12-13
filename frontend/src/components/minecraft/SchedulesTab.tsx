@@ -97,7 +97,7 @@ function ScheduleForm({
   onCancel,
 }: {
   instanceId: number;
-  game: "minecraft" | "terraria";
+  game: "minecraft" | "terraria" | "teamspeak";
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -136,10 +136,10 @@ function ScheduleForm({
           <label>Qué hacer</label>
           <select value={f.action} onChange={(e) => set("action", e.target.value as Action)}>
             <option value="backup">Hacer un backup</option>
-            <option value="restart">Reiniciar (con aviso en el chat)</option>
+            <option value="restart">Reiniciar (con aviso{game === "teamspeak" ? " a los conectados" : " en el chat"})</option>
             <option value="stop">Apagar (con aviso en el chat)</option>
             <option value="start">Encender</option>
-            <option value="command">Enviar un comando</option>
+            {game !== "teamspeak" && <option value="command">Enviar un comando</option>}
           </select>
         </div>
         <div className="mcd-form-row">
@@ -200,8 +200,8 @@ function ScheduleForm({
             <div className="mcd-form-row">
               <label>Qué guardar</label>
               <select value={f.scope} onChange={(e) => set("scope", e.target.value as "world" | "full")}>
-                <option value="world">{game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
-                <option value="full">Servidor completo</option>
+                <option value="world">{game === "teamspeak" ? "Datos (canales, permisos)" : game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
+                <option value="full">{game === "teamspeak" ? "Completo (+ archivos subidos)" : "Servidor completo"}</option>
               </select>
             </div>
             <div className="mcd-form-row">
@@ -284,7 +284,7 @@ export default function SchedulesTab({
   game = "minecraft",
 }: {
   instanceId: number;
-  game?: "minecraft" | "terraria";
+  game?: "minecraft" | "terraria" | "teamspeak";
 }) {
   const [list, setList] = useState<Schedule[] | null>(null);
   const [tz, setTz] = useState("");
@@ -364,7 +364,7 @@ export default function SchedulesTab({
         </div>
         <p className="mcd-empty-text" style={{ marginTop: 0 }}>
           Horarios en la zona {tz || "del servidor"}. Recomendado: un backup diario de madrugada
-          {game === "terraria" ? "." : " y un reinicio diario para liberar memoria (sobre todo con modpacks)."}
+          {game === "teamspeak" ? ". Los avisos de reinicio llegan como mensaje a todos los conectados." : game === "terraria" ? "." : " y un reinicio diario para liberar memoria (sobre todo con modpacks)."}
         </p>
 
         {list === null && <p className="mcd-empty-text">Cargando...</p>}

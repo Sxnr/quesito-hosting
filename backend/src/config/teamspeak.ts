@@ -11,6 +11,8 @@ export const TS_CONFIG = {
   // <serversDir>/<folder>/server/  binarios + datos (ts3server.sqlitedb, files/, logs/)
   serversDir: process.env.TEAMSPEAK_SERVERS_DIR || path.join(base, 'servers'),
   cacheDir: process.env.TEAMSPEAK_CACHE_DIR || path.join(base, 'cache'),
+  // Backups .tar.gz de cada servidor: <backupsDir>/<id>/
+  backupsDir: process.env.TEAMSPEAK_BACKUPS_DIR || path.join(base, 'backups'),
 
   version,
   downloadUrl: `https://files.teamspeak-services.com/releases/server/${version}/teamspeak3-server_linux_amd64-${version}.tar.bz2`,

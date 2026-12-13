@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, getApiError } from "../../services/api";
 import { toast } from "../Toast";
+import BedrockCard from "./BedrockCard";
 
 type Source = "modrinth" | "hangar";
 
@@ -157,6 +158,7 @@ export default function AddonsTab({ instanceId, running }: { instanceId: number;
 
   return (
     <div className="mcd-tab-content">
+      <BedrockCard instanceId={instanceId} running={running} onChanged={load} />
       {/* ── Instalados ─────────────────────────────── */}
       <div className="mcd-section">
         <div className="mcd-section-header">
