@@ -7,6 +7,7 @@
 
 import dgram from 'dgram'
 import { execSync } from 'child_process'
+import { helper, isRoot } from '../utils/privileged'
 import axios from 'axios'
 
 const DRIVER = (process.env.POWER_DRIVER || 'wol').toLowerCase()
@@ -95,6 +96,15 @@ export async function powerOff(): Promise<string> {
     return 'Señal de apagado enviada al dispositivo'
   }
   // Por defecto (elegido): apagar el sistema operativo del host
+  // Sin root, el apagado normal pasa por el helper (sudo limitado)
+  if (!isRoot() && /^(sudo\s+)?systemctl poweroff$/.test(OFF_COMMAND.trim())) {
+    try {
+      helper(['poweroff'], 10_000)
+      return 'Comando de apagado enviado al sistema'
+    } catch (e) {
+      throw new Error(`No se pudo apagar el sistema: ${(e as Error).message}`)
+    }
+  }
   try {
     execSync(OFF_COMMAND, { timeout: 5000 })
     return `Comando de apagado enviado al sistema (${OFF_COMMAND})`

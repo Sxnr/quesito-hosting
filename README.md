@@ -390,17 +390,12 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 🔄 Actualizar en producción
 
+Un solo comando: baja los cambios, instala, migra, compila ambos, instala `nginx.conf` si cambió y reinicia el panel
+(funciona igual si el panel corre como root o como el usuario `quesito`):
 ```bash
-cd /opt/completo-hosting
-git pull origin main
-
-# Backend
-cd backend && npm ci && npm run migrate && npm run build && pm2 restart completo-hosting-backend
-
-# Frontend (Nginx sirve el build estático)
-cd ../frontend && npm ci && npm run build
+sudo bash /opt/completo-hosting/deploy/actualizar.sh
 ```
-> El frontend lo sirve Nginx de forma estática; tras `npm run build` no hace falta reiniciar PM2. Recarga el panel con **Ctrl+F5** para evitar caché.
+> Recarga el panel con **Ctrl+F5** para evitar caché.
 > Si iniciaste el backend con otro nombre de PM2 (p. ej. `completo-backend`), usa ese nombre en el comando `pm2 restart`.
 
 ---

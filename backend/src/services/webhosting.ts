@@ -6,6 +6,7 @@
 // =========================================================
 
 import { execSync } from 'child_process'
+import { helper, isRoot } from '../utils/privileged'
 import { EventEmitter } from 'events'
 import path from 'path'
 import fs from 'fs'
@@ -54,6 +55,12 @@ export class WebHostingManager extends EventEmitter {
   }
 
   private writeNginxConfig(site: SiteRow): void {
+    // Sin root: el helper genera el archivo con datos validados
+    if (!isRoot()) {
+      helper(['nginx-site', 'write', String(site.id), site.name, site.root_dir,
+        site.php_enabled ? String(site.fpm_port) : '0'])
+      return
+    }
     const root = site.root_dir
     const fastcgi = site.php_enabled
       ? `    location ~ \\.php$ {
@@ -85,12 +92,17 @@ export class WebHostingManager extends EventEmitter {
   }
 
   private removeNginxConfig(site: SiteRow): void {
+    if (!isRoot()) { helper(['nginx-site', 'remove', String(site.id), site.name]); return }
     for (const p of [this.nginxEnabledPath(site.id, site.name), this.nginxConfPath(site.id, site.name)]) {
       if (fs.existsSync(p)) fs.unlinkSync(p)
     }
   }
 
   private reloadNginx(): void {
+    if (!isRoot() && !process.env.NGINX_RELOAD_CMD) {
+      try { helper(['reload', 'nginx']) } catch (e) { throw new Error('No se pudo recargar Nginx: ' + (e as Error).message) }
+      return
+    }
     try { execSync(WEB_MODULE_CONFIG.nginxReloadCmd, { timeout: 10000 }) }
     catch (e: any) { throw new Error('No se pudo recargar Nginx: ' + e.message) }
   }
@@ -102,6 +114,7 @@ export class WebHostingManager extends EventEmitter {
 
   private writePhpPool(site: SiteRow): void {
     if (!site.php_enabled) return
+    if (!isRoot()) { helper(['php-pool', 'write', String(site.id), String(site.fpm_port), site.root_dir]); return }
     const pool = [
       ` [completo-web-${site.id}]`,
       ` user = www-data`,
@@ -120,11 +133,13 @@ export class WebHostingManager extends EventEmitter {
   }
 
   private removePhpPool(site: SiteRow): void {
+    if (!isRoot()) { try { helper(['php-pool', 'remove', String(site.id)]) } catch { /* sin php-fpm */ } return }
     const p = this.phpPoolPath(site)
     if (fs.existsSync(p)) fs.unlinkSync(p)
   }
 
   private reloadPhpFpm(): void {
+    if (!isRoot()) { try { helper(['reload', 'php']) } catch { /* php-fpm puede no estar instalado */ } return }
     try { execSync('systemctl reload php8.2-fpm', { timeout: 10000 }) }
     catch { /* php-fpm puede no estar instalado */ }
   }

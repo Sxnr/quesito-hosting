@@ -8,6 +8,7 @@
 import type { FastifyInstance } from 'fastify'
 import { getTopProcesses, getServiceStatus } from '../services/processes'
 import { execSync } from 'child_process'
+import { helper, isRoot } from '../utils/privileged'
 
 export default async function processesRoutes(fastify: FastifyInstance) {
 
@@ -57,7 +58,8 @@ export default async function processesRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      execSync(`systemctl restart ${service}`, { timeout: 15000 })
+      if (isRoot()) execSync(`systemctl restart ${service}`, { timeout: 15000 })
+      else helper(['restart', service], 30_000)
       fastify.log.info(`Servicio ${service} reiniciado por usuario ${(request.user as any).username}`)
       return { success: true, message: `${service} reiniciado correctamente` }
     } catch (err) {

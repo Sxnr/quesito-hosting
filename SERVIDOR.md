@@ -94,6 +94,7 @@ sudo ufw allow OpenSSH && sudo ufw allow 25565:25600/tcp && sudo ufw allow 7777:
 El proyecto vive en `/opt/completo-hosting` (es la ruta que usan PM2 y Nginx). Si ya estaba instalado:
 ```bash
 cd /opt/completo-hosting && git pull origin main
+# (una vez instalado, para actualizar usa: sudo bash deploy/actualizar.sh)
 ```
 Si es una instalación nueva:
 ```bash
@@ -337,6 +338,22 @@ Debian 12 o Ubuntu en el VPS.
 > Si en algún momento ya publicaste tu IP de casa, cambia de IP: apaga el router Movistar unos minutos
 > (con IP dinámica suele cambiar) y después de activar el relay nadie verá la nueva.
 
+### 9.4 Panel sin root
+
+Por defecto el panel corre como **root**: si un plugin de Minecraft, un bot o el propio panel tuviera un fallo,
+quien lo aproveche tendría el equipo entero. Este script lo pasa al usuario `quesito`, que no puede hacer nada de
+administrador salvo lo justo (recargar Nginx, crear sitios web, apagar el equipo, reiniciar los servicios de la lista)
+a través de un programa con órdenes fijas (`/usr/local/sbin/quesito-helper`):
+```bash
+sudo bash /opt/completo-hosting/deploy/sin-root/migrar-a-usuario.sh
+```
+Te muestra qué carpetas le va a pasar a `quesito` y pide confirmación. Los servidores se apagan un momento.
+Si algo falla, deja todo como estaba. Después:
+
+- Para **actualizar** usa siempre `sudo bash /opt/completo-hosting/deploy/actualizar.sh` (no `git pull` a mano como root).
+- Los logs: `sudo -iu quesito pm2 logs completo-hosting-backend`.
+- Para volver atrás: `sudo bash /opt/completo-hosting/deploy/sin-root/migrar-a-usuario.sh --deshacer`.
+
 ## 🧯 Problemas comunes
 
 | Síntoma | Causa probable | Solución |
@@ -344,6 +361,7 @@ Debian 12 o Ubuntu en el VPS.
 | Panel con error **522** y el log de `cloudflared` con reconexiones | El servidor se suspendió | Paso 3.2 (`systemctl mask sleep.target ...`) |
 | Perdiste el celular con el 2FA y no tienes códigos de recuperación | — | En el servidor: `cd /opt/completo-hosting/backend && npm run reset-2fa -- tu_usuario` |
 | El panel no levanta, log dice `PANEL_SECRET_KEY` o `.secret.key` | Clave de cifrado dañada | Restaura `backend/.secret.key` desde tu respaldo |
+| Crear un sitio web dice *"El panel no tiene permiso para esta acción"* | Falta la regla de sudo del usuario `quesito` | Vuelve a correr `deploy/sin-root/migrar-a-usuario.sh` |
 | El panel no levanta, log dice `JWT_SECRET falta o es inseguro` | `.env` sin secreto | `openssl rand -hex 48` y pegarlo en `JWT_SECRET` |
 | "No se pudo detectar la IP pública" | Sin internet o servicios bloqueados | Revisar conexión o fijar `PUBLIC_IP=` |
 | El dominio resuelve, pero Minecraft da *timeout* desde fuera | Puertos no abiertos o CGNAT | Revisar paso 1.3 y correr el diagnóstico (sección 3) |

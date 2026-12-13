@@ -60,7 +60,7 @@ Hallazgos reales del código. Son lo primero porque el panel controla todo el se
 - [x] **P1 · Rate limit en login** — añadir `@fastify/rate-limit` en `/api/auth/login` (fuerza bruta). ✅ *usa la IP real de Cloudflare*
 - [ ] **P1 · Contraseñas de bases de datos en texto plano** en `database_instances.db_password` → cifrarlas (AES-GCM con clave en `.env`).
 - [ ] **P1 · Token en la URL del WebSocket** (`?token=`) queda en logs de Nginx → usar un ticket corto de un solo uso (`POST /api/ws-ticket`) o enviar el token en el primer mensaje.
-- [ ] **P1 · Ejecutar el backend sin root** con usuario `quesito` + reglas `sudoers` solo para `systemctl reload nginx`, `php-fpm`, `poweroff`.
+- [x] **P1 · Ejecutar el backend sin root** con usuario `quesito` + reglas `sudoers` solo para `systemctl reload nginx`, `php-fpm`, `poweroff`. ✅ *`deploy/sin-root/migrar-a-usuario.sh` (con `--deshacer`) + `quesito-helper` con órdenes fijas y datos validados; `deploy/actualizar.sh` para actualizar con un comando*
 - [ ] **P2** Cabeceras de seguridad (`@fastify/helmet`) y CSP en Nginx.
 - [ ] **P2** Registro de auditoría: quién hizo qué (start/stop/delete/edit) en una tabla `audit_log`.
 

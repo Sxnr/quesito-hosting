@@ -11,6 +11,7 @@ import { spawnSync } from 'child_process'
 import fs from 'fs'
 import { MC_CONFIG } from '../config/minecraft'
 import { cloudflareService } from './cloudflare'
+import { HELPER, isRoot } from '../utils/privileged'
 
 export type CheckState = 'ok' | 'warn' | 'bad' | 'unknown'
 
@@ -91,7 +92,9 @@ export class SecurityService {
     }
 
     // 3. Firewall del servidor
-    const nft = sh('nft', ['list', 'table', 'inet', 'quesito'])
+    // Sin root, la lectura del firewall pasa por el helper (sudo limitado)
+    const nft = isRoot() || !fs.existsSync(HELPER) ? sh('nft', ['list', 'table', 'inet', 'quesito']) : sh('sudo', ['-n', HELPER, 'nft-list'])
+    if (/no está instalado/.test(nft.out)) nft.missing = true
     checks.push(
       nft.ok
         ? { id: 'firewall', title: 'Firewall con límites anti-flood', state: 'ok', detail: 'Reglas de Quesito activas: solo puertos de juego, SSH desde la red local y límite de conexiones por IP.' }
@@ -143,7 +146,7 @@ export class SecurityService {
     const uid = typeof process.getuid === 'function' ? process.getuid() : -1
     checks.push(
       uid === 0
-        ? { id: 'root', title: 'Panel sin permisos de root', state: 'warn', detail: 'El backend corre como root: un fallo en un plugin o bot tendría control total del equipo.', fix: 'Pendiente en el roadmap: usuario "quesito" con sudo limitado.' }
+        ? { id: 'root', title: 'Panel sin permisos de root', state: 'warn', detail: 'El backend corre como root: un fallo en un plugin o bot tendría control total del equipo.', fix: 'sudo bash deploy/sin-root/migrar-a-usuario.sh' }
         : { id: 'root', title: 'Panel sin permisos de root', state: 'ok', detail: 'El backend corre con un usuario sin privilegios.' },
     )
 

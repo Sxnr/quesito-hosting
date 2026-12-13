@@ -19,6 +19,10 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
       const { name, phpEnabled, phpVersion, ssl } = request.body
       if (!name) return reply.status(400).send({ error: 'missing_name' })
+      // Solo un dominio válido: el nombre se escribe en la config de Nginx
+      if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(name) || name.includes('..')) {
+        return reply.status(400).send({ error: 'invalid_name', message: 'Usa un dominio válido, por ejemplo misitio.com' })
+      }
       try {
         const site = await fastify.web.createSite({
           name, phpEnabled: phpEnabled ?? request.body.phpEnabled ?? false,

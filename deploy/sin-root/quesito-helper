@@ -1,0 +1,144 @@
+#!/bin/bash
+# =========================================================
+# quesito-helper — Lo único que el panel puede hacer como root.
+#
+# Se instala en /usr/local/sbin/quesito-helper (dueño root, 0755)
+# y el usuario "quesito" solo puede ejecutar ESTE programa con sudo
+# (ver /etc/sudoers.d/quesito). Cada orden es fija y cada dato se
+# valida antes de usarlo: el panel nunca le pasa texto libre a root.
+#
+# Órdenes:
+#   reload nginx|php
+#   restart nginx|postgresql|ssh|fail2ban
+#   poweroff
+#   nft-list
+#   nginx-site write <id> <dominio> <carpeta> <puerto-php|0>
+#   nginx-site remove <id> <dominio>
+#   php-pool write <id> <puerto> <carpeta>
+#   php-pool remove <id>
+# =========================================================
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+CONF=/etc/quesito/helper.conf
+WEB_DIR=""
+NGINX_AVAILABLE=/etc/nginx/sites-available
+NGINX_ENABLED=/etc/nginx/sites-enabled
+PHP_POOLS=/etc/php/8.2/fpm/pool.d
+PHP_SERVICE=php8.2-fpm
+# shellcheck disable=SC1090
+[[ -f "$CONF" && "$(stat -c %u "$CONF")" == 0 ]] && source "$CONF"
+
+die() { echo "quesito-helper: $*" >&2; exit 2; }
+
+num()    { [[ "$1" =~ ^[0-9]{1,9}$ ]] || die "número inválido"; }
+port()   { num "$1"; (( $1 >= 1024 && $1 <= 65535 )) || die "puerto inválido"; }
+domain() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ && "$1" != *..* ]] || die "dominio inválido"; }
+
+# La carpeta del sitio tiene que existir y estar DENTRO de WEB_DIR
+webroot() {
+  [[ -n "$WEB_DIR" ]] || die "WEB_DIR no está configurado en $CONF"
+  [[ "$1" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "carpeta inválida"
+  local real base
+  real=$(realpath -e -- "$1") || die "la carpeta no existe"
+  base=$(realpath -e -- "$WEB_DIR") || die "WEB_DIR no existe"
+  [[ "$real" == "$base"/* ]] || die "la carpeta está fuera de $WEB_DIR"
+  [[ "$real" == "$1" || "$real" == "${1%/}" ]] || die "la carpeta no puede ser un enlace"
+}
+
+site_file() { echo "completo-web-$1-$2"; }
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  reload)
+    case "${1:-}" in
+      nginx) nginx -t -q && systemctl reload nginx ;;
+      php)   systemctl reload "$PHP_SERVICE" ;;
+      *) die "reload: usa nginx o php" ;;
+    esac ;;
+
+  restart)
+    case "${1:-}" in
+      nginx|postgresql|ssh|fail2ban) systemctl restart "$1" ;;
+      *) die "restart: servicio no permitido" ;;
+    esac ;;
+
+  poweroff)
+    systemctl poweroff ;;
+
+  nft-list)
+    command -v nft >/dev/null || { echo "nftables no está instalado" >&2; exit 3; }
+    nft list table inet quesito ;;
+
+  nginx-site)
+    sub=${1:-}; id=${2:-}; name=${3:-}
+    num "$id"; domain "$name"
+    file=$(site_file "$id" "$name")
+    case "$sub" in
+      write)
+        root=${4:-}; php=${5:-0}
+        webroot "$root"
+        if [[ "$php" == 0 ]]; then
+          phpblock='    location ~ \.php$ { return 403; }'
+        else
+          port "$php"
+          phpblock="    location ~ \\.php\$ {
+      include snippets/fastcgi-php.conf;
+      fastcgi_pass 127.0.0.1:$php;
+    }"
+        fi
+        tmp=$(mktemp)
+        cat > "$tmp" <<CONF
+server {
+    listen 80;
+    server_name $name;
+    root $root;
+    index index.html index.htm index.php;
+    location / {
+        try_files \$uri \$uri/ =404;
+    }
+$phpblock
+    access_log /var/log/nginx/completo-web-$id.log;
+    error_log /var/log/nginx/completo-web-$id.error.log;
+}
+CONF
+        install -o root -g root -m 0644 "$tmp" "$NGINX_AVAILABLE/$file"
+        rm -f "$tmp"
+        ln -sfn "$NGINX_AVAILABLE/$file" "$NGINX_ENABLED/$file" ;;
+      remove)
+        rm -f -- "$NGINX_ENABLED/$file" "$NGINX_AVAILABLE/$file" ;;
+      *) die "nginx-site: usa write o remove" ;;
+    esac ;;
+
+  php-pool)
+    sub=${1:-}; id=${2:-}
+    num "$id"
+    file="$PHP_POOLS/completo-web-$id.conf"
+    case "$sub" in
+      write)
+        p=${3:-}; root=${4:-}
+        port "$p"; webroot "$root"
+        [[ -d "$PHP_POOLS" ]] || die "PHP-FPM no está instalado ($PHP_POOLS)"
+        tmp=$(mktemp)
+        cat > "$tmp" <<CONF
+[completo-web-$id]
+user = www-data
+group = www-data
+listen = 127.0.0.1:$p
+pm = dynamic
+pm.max_children = 5
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 3
+chdir = $root
+CONF
+        install -o root -g root -m 0644 "$tmp" "$file"
+        rm -f "$tmp" ;;
+      remove)
+        rm -f -- "$file" ;;
+      *) die "php-pool: usa write o remove" ;;
+    esac ;;
+
+  *)
+    die "orden desconocida (${cmd:-vacía})" ;;
+esac
