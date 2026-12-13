@@ -64,7 +64,14 @@ class CloudflareServiceClass {
   // PUBLIC_IP fija si está definida; si no, se detecta consultando
   // servicios públicos (varios por si uno falla). Solo se envía una
   // petición GET anónima: no viaja ningún dato del panel.
+  // IP que se publica en el DNS: la del relay si existe; si no, la de casa
   async getPublicIp(): Promise<string> {
+    if (MC_CONFIG.edgeIp) return MC_CONFIG.edgeIp
+    return this.getHomeIp()
+  }
+
+  // IP real de la conexión de casa (nunca se publica si hay relay)
+  async getHomeIp(): Promise<string> {
     if (MC_CONFIG.publicIp) return MC_CONFIG.publicIp
     const sources: Array<[string, (body: string) => string | undefined]> = [
       ['https://api.ipify.org', (b) => b.trim()],
@@ -173,6 +180,20 @@ class CloudflareServiceClass {
       params: { type: 'A', name: fqdn },
     })
     return list.data.result?.[0]?.content ?? null
+  }
+
+  // Registros A/AAAA visibles (sin la nube naranja) de toda la zona
+  async listExposedRecords(): Promise<{ name: string; type: string; content: string }[]> {
+    const api = this.api()
+    const out: { name: string; type: string; content: string }[] = []
+    for (let page = 1; page <= 10; page++) {
+      const r = await api.get(`/zones/${MC_CONFIG.cfZoneId}/dns_records`, { params: { per_page: 100, page } })
+      for (const rec of r.data.result ?? []) {
+        if ((rec.type === 'A' || rec.type === 'AAAA') && !rec.proxied) out.push({ name: rec.name, type: rec.type, content: rec.content })
+      }
+      if (page >= (r.data.result_info?.total_pages ?? 1)) break
+    }
+    return out
   }
 
   isConfigured(): boolean {

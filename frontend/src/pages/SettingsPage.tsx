@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react'
 import DashboardLayout from '../layouts/DashboardLayout'
 import { useSettings, type UserProfile }  from '../hooks/useSettings'
 import UserAccessModal from '../components/settings/UserAccessModal'
+import SecuritySection from '../components/settings/SecuritySection'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
 import '../styles/settings.css'
@@ -330,6 +331,9 @@ export default function SettingsPage() {
           <div className="settings-grid">
             {/* Cambio de contraseña — siempre visible */}
             <PasswordSection onSave={changePassword} />
+
+            {/* Seguridad del servidor — solo admin */}
+            {profile?.role === 'admin' && <SecuritySection />}
 
             {/* Gestión de usuarios — solo admin */}
             {profile?.role === 'admin' && (

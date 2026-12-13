@@ -92,7 +92,8 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [ ] **P1** Botón **"Probar conexión"** en la pestaña Red y Dominio (resolver SRV + conectar al puerto desde fuera, o vía una API de comprobación).
 - [x] **P1 · Importar modpacks** (Forge, NeoForge, Fabric, Quilt, Paper, Vanilla): desde una carpeta del servidor (`MC_IMPORT_DIRS`, por defecto `/mc`) o subiendo un `.zip`. Detecta el loader, la versión y cómo arrancar (`-jar`, `@unix_args.txt` o correr el instalador al primer arranque) y elige el Java correcto. ✅
 - [x] **P2** Auto-reinicio opcional de un servidor de Minecraft cuando se cae (hoy solo avisa a Discord). ✅ *también Terraria; máx. 3 intentos en 10 min y luego alerta*
-- [ ] **P2** Integración opcional con **TCPShield** (anti-DDoS) si algún servidor se vuelve público.
+- [x] **P1 · Anti-DDoS**: relay VPS + WireGuard que oculta la IP de casa (`EDGE_IP`), firewall nftables con límites por IP, fail2ban y revisión de seguridad en Ajustes. ✅ *`deploy/seguridad/`, SERVIDOR.md §9*
+- [ ] **P2** Integración opcional con **TCPShield** (solo Minecraft Java, ping alto desde Chile).
 - [ ] **P2** Migración SQL para limpiar columnas obsoletas (`tunnel_address`) cuando se elimine playit.
 
 ---

@@ -7,12 +7,15 @@
 // DELETE /api/settings/users/:id   → Eliminar usuario (solo admin)
 // =========================================================
 
+import { SecurityService } from '../services/security'
 import type { FastifyInstance } from 'fastify'
 import bcrypt from 'bcrypt'
 import { GAMES, LEVELS, type Game, type Level, type PermissionRow } from '../services/permissions'
 // ← Sin import de db
 
 export default async function settingsRoutes(fastify: FastifyInstance) {
+  const security = new SecurityService()
+
 
   fastify.get('/api/settings/me', {
     preHandler: [fastify.authenticate],
@@ -226,4 +229,10 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
     await fastify.perms.setForUser(targetId, clean, reqUser.id)
     return { success: true, permissions: await fastify.perms.listForUser(targetId) }
   })
+
+  // ── Seguridad: estado de protección del servidor (solo lectura) ──
+  fastify.get<{ Querystring: { force?: string } }>('/api/settings/security', {
+    preHandler: [fastify.requireAdmin],
+  }, async (request) => security.status(request.query.force === '1'))
+
 }

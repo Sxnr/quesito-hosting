@@ -152,7 +152,7 @@ export class TerrariaManager {
       players: i?.players ?? [],
       playerCount: i?.playerCount ?? 0,
       fqdn,
-      address: `${fqdn ?? (MC_CONFIG.publicIp || 'IP-del-servidor')}:${r.port}`,
+      address: `${fqdn ?? (MC_CONFIG.edgeIp || MC_CONFIG.publicIp || 'IP-del-servidor')}:${r.port}`,
     }
   }
 

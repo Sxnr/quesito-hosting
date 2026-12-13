@@ -246,6 +246,73 @@ En **Monitoreo → Alertas**:
   en 10 min lo deja apagado y manda una alerta (ajustable con `AUTO_RESTART_*` en `backend/.env`).
 - Las firmas de los commits y los valores de contraseñas o variables de entorno nunca se envían.
 
+## 9. Seguridad y anti-DDoS
+
+Si das la IP de tu casa a los jugadores, cualquiera puede atacarla y tumbar **todo tu internet**
+(no solo el servidor). El router de casa no puede defenderse de eso. La solución es que los jugadores
+**nunca vean tu IP**: se conectan a un VPS con protección DDoS y este reenvía el tráfico a tu casa
+por un túnel cifrado (WireGuard).
+
+```
+Jugadores ──► VPS (protección DDoS, IP pública) ══ túnel WireGuard ══► tu casa (IP oculta)
+```
+
+- Los jugadores ven su IP real en los servidores (baneos y registros siguen funcionando).
+- Tu router **no abre ningún puerto**: el túnel lo inicia tu casa hacia afuera (funciona incluso con CGNAT).
+- El resto de tu internet (descargas, Discord, juegos) sigue saliendo normal, no por el VPS.
+- En **Ajustes → Seguridad** el panel muestra una nota de 0 a 100 y qué falta (relay, DNS que filtran tu IP,
+  firewall, fail2ban, SSH…).
+
+### 9.1 Paso 0 — Firewall de casa (hazlo ya, aunque aún no tengas VPS)
+```bash
+sudo bash deploy/seguridad/firewall-casa.sh
+```
+Cierra todo menos SSH/panel desde la red local y los puertos de juegos, con límite de conexiones por IP
+(quien abre conexiones en ráfaga queda bloqueado 10 min), ajustes contra SYN flood y fail2ban para SSH.
+Te pide confirmar con `si`: abre **otra** sesión SSH antes y comprueba que entras. Si no confirmas en 90 s,
+las reglas se quitan solas. Esto frena abusos pequeños, pero **no** un DDoS de verdad: para eso es el relay.
+
+### 9.2 Elegir un VPS con protección DDoS
+Que esté cerca de Chile (si no, sube el ping). Opciones a revisar (confirma precio y disponibilidad,
+cambian seguido):
+- **Oracle Cloud** (capa gratuita) con región en **Santiago** o **São Paulo**: gratis, protección básica.
+- **Vultr Santiago** u **OVHcloud** (protección DDoS incluida, OVH en São Paulo/EE.UU.).
+- Proveedores de “game hosting VPS” con anti-DDoS para juegos en Latinoamérica.
+Basta el plan más chico (1 vCPU, 1 GB RAM): solo reenvía tráfico. Fíjate en el ancho de banda incluido.
+Debian 12 o Ubuntu en el VPS.
+
+> Alternativa solo para Minecraft Java: **TCPShield** (gratis), pero sus nodos están lejos de Chile
+> (más ping) y no sirve para Terraria ni TeamSpeak.
+
+### 9.3 Conectar el relay
+1. En el **VPS** (copia el archivo `deploy/seguridad/relay-vps.sh`):
+   ```bash
+   sudo bash relay-vps.sh
+   ```
+   Muestra la **llave del VPS** y su IP.
+2. En **tu servidor de casa**:
+   ```bash
+   sudo bash deploy/seguridad/relay-casa.sh IP_DEL_VPS LLAVE_DEL_VPS
+   ```
+   Muestra la **llave de casa**.
+3. De vuelta en el **VPS**:
+   ```bash
+   sudo HOME_PUBKEY=LLAVE_DE_CASA bash relay-vps.sh
+   ```
+   Confirma con `si` (igual que el firewall). `wg show` debe mostrar *latest handshake*.
+4. En casa, en `backend/.env` pon `EDGE_IP=IP_DEL_VPS` y reinicia: `pm2 restart all`.
+   Al arrancar, el panel apunta **todos** los registros DNS de juegos al VPS.
+5. Firewall en modo relay (los juegos ya solo entran por el túnel):
+   ```bash
+   sudo bash deploy/seguridad/firewall-casa.sh --relay
+   ```
+6. **Borra las redirecciones de puertos** de juegos del router (sección 1.3). Ya no hacen falta.
+7. Revisa **Ajustes → Seguridad → Revisar ahora**: debe decir que el relay está activo y que ningún DNS
+   apunta a tu casa.
+
+> Si en algún momento ya publicaste tu IP de casa, cambia de IP: apaga el router Movistar unos minutos
+> (con IP dinámica suele cambiar) y después de activar el relay nadie verá la nueva.
+
 ## 🧯 Problemas comunes
 
 | Síntoma | Causa probable | Solución |

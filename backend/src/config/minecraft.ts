@@ -60,6 +60,11 @@ export const MC_CONFIG = {
   // mantiene actualizada si cambia, como pasa con IP dinámica).
   publicIp: process.env.PUBLIC_IP || '',
 
+  // IP del relay anti-DDoS (VPS con WireGuard, ver deploy/seguridad/).
+  // Si está definida, TODOS los registros DNS de juegos apuntan aquí y la
+  // IP de casa no se publica nunca (ni en el DNS ni en la landing).
+  edgeIp: process.env.EDGE_IP || '',
+
   // DDNS: cada cuántos minutos revisar si cambió la IP pública (0 = off)
   ddnsIntervalMin: parseInt(process.env.MC_DDNS_INTERVAL_MIN || '5'),
 

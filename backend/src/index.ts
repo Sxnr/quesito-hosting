@@ -226,7 +226,7 @@ async function bootstrap() {
     info: (m) => fastify.log.info(m),
     error: (m) => fastify.log.error(m),
   });
-  minecraft.getPublicIp = () => ddns.getStatus().ip || process.env.PUBLIC_IP || null;
+  minecraft.getPublicIp = () => process.env.EDGE_IP || ddns.getStatus().ip || process.env.PUBLIC_IP || null;
   fastify.decorate("ddns", ddns);
   ddns.start();
 
