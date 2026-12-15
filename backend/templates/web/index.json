@@ -1,0 +1,5 @@
+[
+  { "id": "proximamente", "name": "Próximamente", "php": false, "description": "Una portada simple de \"volvemos pronto\" para tener algo en línea al tiro." },
+  { "id": "personal", "name": "Página personal", "php": false, "description": "Presentación con secciones, enlaces y estilo propio. Edita index.html y listo." },
+  { "id": "php-contacto", "name": "PHP con formulario", "php": true, "description": "Sitio PHP con un formulario de contacto que guarda los mensajes en el servidor." }
+]

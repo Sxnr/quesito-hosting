@@ -1,36 +1,53 @@
 // =========================================================
-// WEB PAGE — Sitios web nativos en el host + file manager
+// WEB PAGE — Sitios web nativos (Nginx + PHP opcional)
+// Crear desde plantilla, página en blanco o repositorio Git;
+// archivos con el mismo explorador que los juegos.
 // =========================================================
 
-import PageHelp from '../components/PageHelp'
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import DashboardLayout from '../layouts/DashboardLayout'
+import PageHelp from '../components/PageHelp'
+import FileManager from '../components/files/FileManager'
+import ServerIdentity, { StatePill } from '../components/ServerIdentity'
 import {
-  getWebInfo, createSite, deleteSite, startSite, stopSite,
-  listFiles, readFile, writeFile, deleteFile, uploadFile, enableSsl, disableSsl,
-  type WebSite, type FileEntry,
+  IconExternal, IconFolder, IconLock, IconPlay, IconPlus, IconRestart, IconStop, IconTrash,
+} from '../components/icons'
+import {
+  getWebInfo, createSite, deleteSite, startSite, stopSite, enableSsl, disableSsl,
+  listWebTemplates, gitPullSite, type WebSite, type WebTemplate,
 } from '../services/web'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
+import '../styles/minecraft.css'
 import '../styles/databases.css'
 
+type Source = 'template' | 'blank' | 'git'
+
+const SOURCES: { id: Source; label: string; hint: string }[] = [
+  { id: 'template', label: 'Plantilla',       hint: 'Un diseño listo para editar' },
+  { id: 'blank',    label: 'En blanco',       hint: 'Sube tus propios archivos o un .zip' },
+  { id: 'git',      label: 'Repositorio Git', hint: 'Clona tu sitio y actualízalo con un clic' },
+]
+
 export default function WebPage() {
-  const [sites, setSites]       = useState<WebSite[]>([])
-  const [loading, setLoading]   = useState(true)
-  const [error, setError]       = useState<string | null>(null)
+  const [sites, setSites]     = useState<WebSite[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError]     = useState<string | null>(null)
+  const [domain, setDomain]   = useState<string | null>(null)
+  const [templates, setTemplates] = useState<WebTemplate[]>([])
 
-  const [name, setName]   = useState('')
-  const [domain, setDomain] = useState<string | null>(null)
+  // Formulario
+  const [name, setName]     = useState('')
   const [useSub, setUseSub] = useState(true)
-  const [php, setPhp]     = useState(false)
-  const [busy, setBusy]   = useState(false)
-  const [sslBusy, setSslBusy] = useState<number | null>(null)
+  const [source, setSource] = useState<Source>('template')
+  const [tpl, setTpl]       = useState('')
+  const [repo, setRepo]     = useState('')
+  const [php, setPhp]       = useState(false)
+  const [busy, setBusy]     = useState(false)
 
-  // File manager
-  const [current, setCurrent]   = useState<WebSite | null>(null)
-  const [dir, setDir]           = useState('')
-  const [files, setFiles]       = useState<FileEntry[]>([])
-  const [editing, setEditing]   = useState<{ path: string; content: string } | null>(null)
+  const [working, setWorking] = useState<number | null>(null)
+  const [openId, setOpenId]   = useState<number | null>(null)
 
   const load = async () => {
     try {
@@ -40,212 +57,244 @@ export default function WebPage() {
     catch { setError('Error cargando sitios') }
     finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    listWebTemplates().then(t => { setTemplates(t); if (t[0]) setTpl(t[0].id) }).catch(() => {})
+  }, [])
 
-  const flash = (msg: string, ok: boolean) => {
-    if (ok) toast.success(msg)
-    else toast.error(msg)
-  }
+  const chosenTpl = templates.find(t => t.id === tpl)
+  const phpForced = source === 'template' && !!chosenTpl?.php
+  const sub = !!domain && useSub
 
   const handleCreate = async () => {
-    if (!name.trim()) return flash('Nombre requerido', false)
+    if (!name.trim()) return toast.error(sub ? 'Escribe el subdominio' : 'Escribe el dominio')
+    if (source === 'git' && !repo.trim()) return toast.error('Pega la URL del repositorio')
     setBusy(true)
-    const sub = !!domain && useSub
     try {
-      await createSite({ ...(sub ? { subdomain: name.trim() } : { name: name.trim() }), phpEnabled: php, phpVersion: '8.2' })
-      flash('Sitio creado', true); setName('')
+      const r = await createSite({
+        ...(sub ? { subdomain: name.trim() } : { name: name.trim() }),
+        phpEnabled: phpForced || php, phpVersion: '8.2',
+        ...(source === 'template' && tpl ? { template: tpl } : {}),
+        ...(source === 'git' ? { repo: repo.trim() } : {}),
+      }) as { site?: WebSite }
+      toast.success('Sitio creado. Publícalo cuando quieras que se vea.')
+      setName(''); setRepo('')
+      if (r.site) setOpenId(r.site.id)
     }
-    catch (e) { flash(getApiError(e, 'Error al crear'), false) }
+    catch (e) { toast.error(getApiError(e, 'Error al crear')) }
     finally { setBusy(false); load() }
   }
 
-  const act = async (fn: () => Promise<unknown>, msg: string) => {
-    try { await fn(); flash(msg, true) }
-    catch (e) { flash(getApiError(e, 'Error'), false) }
-    finally { load() }
+  const act = async (id: number, fn: () => Promise<string | void>, msg: string) => {
+    setWorking(id)
+    try { const extra = await fn(); toast.success(extra ? `${msg}: ${extra}` : msg) }
+    catch (e) { toast.error(getApiError(e, 'Error')) }
+    finally { setWorking(null); load() }
   }
 
-  const turnOnSsl = async (s: WebSite) => {
-    setSslBusy(s.id)
-    try { await enableSsl(s.id); flash(`HTTPS activo en ${s.name}`, true) }
-    catch (e) { flash(getApiError(e, 'No se pudo activar HTTPS'), false) }
-    finally { setSslBusy(null); load() }
+  const askDelete = (s: WebSite) => {
+    if (!window.confirm(`¿Eliminar "${s.name}"? Se borran todos sus archivos y no se puede deshacer.`)) return
+    if (openId === s.id) setOpenId(null)
+    act(s.id, async () => { await deleteSite(s.id) }, 'Sitio eliminado')
   }
 
-  const openSite = async (site: WebSite) => {
-    setCurrent(site); setDir(''); setEditing(null)
-    try { const d = await listFiles(site.id, ''); setFiles(d.files) }
-    catch { setFiles([]) }
-  }
+  const pull = (s: WebSite) => act(s.id, async () => {
+    const r = await gitPullSite(s.id)
+    return r.output.split('\n').filter(Boolean).slice(-1)[0]
+  }, 'Actualizado desde Git')
 
-  const navigate = async (sub: string) => {
-    if (!current) return
-    const nd = sub === '..' ? dir.split('/').slice(0, -1).join('/') : (dir ? dir + '/' + sub : sub)
-    try { const d = await listFiles(current.id, nd); setFiles(d.files); setDir(nd) }
-    catch { flash('No se pudo abrir la carpeta', false) }
-  }
-
-  const viewFile = async (path: string) => {
-    if (!current) return
-    try { const f = await readFile(current.id, path); setEditing({ path, content: f.content }) }
-    catch { flash('No se pudo leer el archivo', false) }
-  }
-
-  const saveFile = async () => {
-    if (!current || !editing) return
-    try { await writeFile(current.id, editing.path, editing.content); flash('Guardado', true); setEditing(null) }
-    catch (e) { flash(getApiError(e, 'Error al guardar'), false) }
-  }
-
-  const handleUpload = async (file: File | undefined) => {
-    if (!current || !file) return
-    const path = dir ? dir + '/' + file.name : file.name
-    try { await uploadFile(current.id, path, file); flash('Subido', true); openSite(current) }
-    catch (e) { flash(getApiError(e, 'Error al subir'), false) }
-  }
+  const opened = sites.find(s => s.id === openId) ?? null
 
   return (
     <DashboardLayout>
-      <div className="dashboard-content">
+      <div className="dashboard-content game-web">
 
         <div className="page-header">
           <div>
             <h1 className="page-title">Web Hosting</h1>
-            <p className="page-subtitle">Sitios en el disco del servidor, servidos por Nginx nativo</p>
-        <PageHelp id="web">
-            Aloja <strong>sitios web estáticos o PHP</strong> directamente en el disco del servidor, servidos por
-            <strong> Nginx</strong>. Sube los archivos por el editor de archivos, elige el dominio/subdominio y el panel
-            configura automáticamente Nginx y el túnel. Soporta <code>index.html</code> y <code>PHP</code> (opcional).
-          </PageHelp>
+            <p className="page-subtitle">Páginas web en tu servidor, con HTTPS gratis y PHP si lo necesitas</p>
           </div>
         </div>
+
+        <PageHelp id="web">
+          Elige una <strong>dirección</strong>, parte de una <strong>plantilla</strong>, de cero o desde tu
+          <strong> repositorio de GitHub</strong>, y presiona <strong>Publicar</strong>. Puedes subir un <code>.zip</code> con
+          tu sitio y descomprimirlo en el explorador de archivos. Ya publicado, activa <strong>HTTPS</strong> con un clic.
+        </PageHelp>
 
         {error && <div className="login-error">{error}</div>}
 
-        <div className="db-create card">
+        {/* ── Crear ── */}
+        <form className="db-create card" onSubmit={e => { e.preventDefault(); handleCreate() }}>
           <span className="section-title">Nuevo sitio</span>
-          <div className="db-create-row">
-            {domain && (
-              <select className="input web-kind" value={useSub ? 'sub' : 'own'} onChange={e => setUseSub(e.target.value === 'sub')} aria-label="Tipo de dirección">
-                <option value="sub">Subdominio gratis</option>
-                <option value="own">Dominio propio</option>
-              </select>
-            )}
-            {domain && useSub ? (
-              <span className="web-sub-input">
-                <input className="input" placeholder="misitio" value={name} onChange={e => setName(e.target.value)} />
-                <span className="web-sub-suffix">.{domain}</span>
-              </span>
-            ) : (
-              <input className="input" placeholder="Dominio (ej: mi-sitio.com)" value={name} onChange={e => setName(e.target.value)} />
-            )}
-            <label className="web-php-toggle">
-              <input type="checkbox" checked={php} onChange={e => setPhp(e.target.checked)} /> PHP
+
+          <div className="web-step">
+            <span className="web-step-label">1 · Dirección</span>
+            <div className="web-address">
+              {domain && (
+                <div className="web-seg" role="radiogroup" aria-label="Tipo de dirección">
+                  <button type="button" role="radio" aria-checked={useSub} className={useSub ? 'is-active' : ''} onClick={() => setUseSub(true)}>Subdominio gratis</button>
+                  <button type="button" role="radio" aria-checked={!useSub} className={!useSub ? 'is-active' : ''} onClick={() => setUseSub(false)}>Dominio propio</button>
+                </div>
+              )}
+              {sub ? (
+                <span className="web-sub-input">
+                  <input className="input" placeholder="misitio" value={name} onChange={e => setName(e.target.value)} aria-label="Subdominio" />
+                  <span className="web-sub-suffix">.{domain}</span>
+                </span>
+              ) : (
+                <input className="input web-domain" placeholder="misitio.com" value={name} onChange={e => setName(e.target.value)} aria-label="Dominio" />
+              )}
+            </div>
+          </div>
+
+          <div className="web-step">
+            <span className="web-step-label">2 · Contenido</span>
+            <div className="db-engines" role="radiogroup" aria-label="Contenido inicial">
+              {SOURCES.map(s => (
+                <button type="button" key={s.id} role="radio" aria-checked={source === s.id}
+                  className={`db-engine${source === s.id ? ' is-active' : ''}`} onClick={() => setSource(s.id)}>
+                  <span className="db-engine-name">{s.label}</span>
+                  <span className="db-engine-hint">{s.hint}</span>
+                </button>
+              ))}
+            </div>
+
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={source}
+                initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
+                {source === 'template' && (
+                  <div className="web-templates" role="radiogroup" aria-label="Plantilla">
+                    {templates.map(t => (
+                      <label key={t.id} className={`web-template${tpl === t.id ? ' is-active' : ''}`}>
+                        <input type="radio" name="tpl" checked={tpl === t.id} onChange={() => setTpl(t.id)} />
+                        <span>
+                          <span className="web-template-name">{t.name}{t.php && <em>PHP</em>}</span>
+                          <span className="web-template-desc">{t.description}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {source === 'git' && (
+                  <label className="db-field web-repo">
+                    <span>URL del repositorio</span>
+                    <input className="input" placeholder="https://github.com/usuario/mi-sitio.git" value={repo}
+                      onChange={e => setRepo(e.target.value)} spellCheck={false} />
+                    <small>Se publica la raíz del repositorio (con su <code>index.html</code> o <code>index.php</code>). Para un repo privado usa https://usuario:token@github.com/…</small>
+                  </label>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          <div className="web-create-foot">
+            <label className={`web-php-toggle${phpForced ? ' is-locked' : ''}`}>
+              <input type="checkbox" checked={phpForced || php} disabled={phpForced} onChange={e => setPhp(e.target.checked)} />
+              Activar PHP {phpForced && <small>(la plantilla lo necesita)</small>}
             </label>
-            <button className="btn btn-primary" onClick={handleCreate} disabled={busy}>
-              {busy ? 'Creando…' : 'Crear'}
+            <button type="submit" className="btn btn-primary db-create-btn" disabled={busy || !name.trim()}>
+              <IconPlus size={15} /> {busy ? (source === 'git' ? 'Clonando…' : 'Creando…') : 'Crear sitio'}
             </button>
           </div>
-        </div>
+        </form>
 
+        {/* ── Sitios ── */}
         <div className="db-grid">
           {loading ? (
-            <div className="card skeleton" style={{ height: 90 }} />
+            <div className="card skeleton" style={{ height: 180 }} />
           ) : sites.length === 0 ? (
-            <div className="card db-empty">No hay sitios. Crea uno para empezar.</div>
-          ) : sites.map(s => (
-            <div key={s.id} className="db-card card">
-              <div className="db-card-head">
-                <span className="db-card-name">{s.name}</span>
-                <span className={`badge ${s.status === 'online' ? 'badge-online' : 'badge-offline'}`}>{s.status}</span>
-              </div>
-              <div className="db-card-meta">
-                <span>{s.php_enabled ? 'PHP habilitado' : 'Estático'}</span>
-                <span>
-                  {s.ssl
-                    ? <>🔒 HTTPS{s.ssl_expires ? ` · vence ${new Date(s.ssl_expires).toLocaleDateString()} (se renueva solo)` : ''}</>
-                    : 'Sin HTTPS'}
-                </span>
-                <span>{s.root_dir}</span>
-              </div>
-              <div className="db-card-actions">
-                <button className="btn btn-ghost" onClick={() => openSite(s)}>Archivos</button>
-                {s.status === 'online' ? (
-                  <button className="btn btn-ghost" onClick={() => act(() => stopSite(s.id), 'Sitio detenido')}>Detener</button>
-                ) : (
-                  <button className="btn btn-primary" onClick={() => act(() => startSite(s.id), 'Sitio publicado')}>Publicar</button>
-                )}
-                {s.ssl ? (
-                  <button className="btn btn-ghost" onClick={() => act(() => disableSsl(s.id), 'HTTPS desactivado')}>Quitar HTTPS</button>
-                ) : (
-                  <button className="btn btn-ghost" disabled={s.status !== 'online' || sslBusy === s.id}
-                    title={s.status !== 'online' ? 'Publica el sitio primero' : 'Pide un certificado gratis a Let\'s Encrypt'}
-                    onClick={() => turnOnSsl(s)}>
-                    {sslBusy === s.id ? 'Pidiendo certificado…' : 'Activar HTTPS'}
-                  </button>
-                )}
-                <button className="btn btn-danger" onClick={() => act(() => deleteSite(s.id), 'Sitio eliminado')}>Eliminar</button>
-              </div>
+            <div className="card db-empty">
+              <IconFolder size={28} />
+              <strong>Todavía no hay sitios</strong>
+              <span>Crea el primero arriba: en un minuto lo tienes en línea.</span>
             </div>
-          ))}
+          ) : sites.map(s => {
+            const online = s.status === 'online'
+            const url = `${s.ssl ? 'https' : 'http'}://${s.name}`
+            const isOpen = openId === s.id
+            const busyHere = working === s.id
+            return (
+              <article key={s.id} className={`mc-instance-card web-card${isOpen ? ' mc-instance-card--selected' : ''}`}>
+                <div className="mc-instance-card-header">
+                  <ServerIdentity game="web" state={s.status} name={s.name}
+                    meta={[s.php_enabled ? `PHP ${s.php_version ?? ''}`.trim() : 'Estático', s.git ? 'Git' : null].filter(Boolean).join(' · ')} />
+                  <StatePill state={s.status} />
+                </div>
+
+                <div className="web-facts">
+                  {online ? (
+                    <a className="web-visit" href={url} target="_blank" rel="noreferrer">
+                      {s.name} <IconExternal size={13} />
+                    </a>
+                  ) : (
+                    <span className="web-visit is-off">Sin publicar</span>
+                  )}
+                  <span className={`web-ssl${s.ssl ? ' is-on' : ''}`}>
+                    <IconLock size={13} />
+                    {s.ssl
+                      ? <>HTTPS{s.ssl_expires ? ` · vence ${new Date(s.ssl_expires).toLocaleDateString()}, se renueva solo` : ''}</>
+                      : 'Sin HTTPS'}
+                  </span>
+                </div>
+
+                <div className="db-tools">
+                  <button className="db-tool" onClick={() => setOpenId(isOpen ? null : s.id)} aria-expanded={isOpen}>
+                    <IconFolder size={14} /> {isOpen ? 'Cerrar archivos' : 'Archivos'}
+                  </button>
+                  {s.git && (
+                    <button className="db-tool" disabled={busyHere} onClick={() => pull(s)}>
+                      <IconRestart size={14} /> Actualizar desde Git
+                    </button>
+                  )}
+                  {s.ssl ? (
+                    <button className="db-tool" disabled={busyHere}
+                      onClick={() => act(s.id, async () => { await disableSsl(s.id) }, 'HTTPS desactivado')}>
+                      <IconLock size={14} /> Quitar HTTPS
+                    </button>
+                  ) : (
+                    <button className="db-tool" disabled={!online || busyHere}
+                      title={online ? 'Certificado gratis de Let\'s Encrypt' : 'Publica el sitio primero'}
+                      onClick={() => act(s.id, async () => { await enableSsl(s.id) }, `HTTPS activo en ${s.name}`)}>
+                      <IconLock size={14} /> {busyHere ? 'Un momento…' : 'Activar HTTPS'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="mc-instance-actions">
+                  {online ? (
+                    <button className="mc-btn mc-btn--danger mc-btn--sm" disabled={busyHere}
+                      onClick={() => act(s.id, async () => { await stopSite(s.id) }, 'Sitio despublicado')}>
+                      <IconStop size={12} /> Despublicar</button>
+                  ) : (
+                    <button className="mc-btn mc-btn--success mc-btn--sm" disabled={busyHere}
+                      onClick={() => act(s.id, async () => { await startSite(s.id) }, 'Sitio publicado')}>
+                      <IconPlay size={12} /> Publicar</button>
+                  )}
+                  <button className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon db-del" aria-label={`Eliminar ${s.name}`}
+                    title="Eliminar" onClick={() => askDelete(s)}><IconTrash /></button>
+                </div>
+              </article>
+            )
+          })}
         </div>
 
-        {/* File manager */}
-        {current && (
-          <div className="web-fm card">
-            <div className="web-fm-head">
-              <span className="section-title">Archivos: {current.name}</span>
-              <div className="web-fm-tools">
-                <span className="web-fm-path">/ {dir || '(raíz)'}</span>
-                <label className="btn btn-ghost db-upload">
-                  Subir
-                  <input type="file" hidden onChange={e => handleUpload(e.target.files?.[0])} />
-                </label>
-                <button className="btn btn-ghost" onClick={() => openSite(current)}>Refrescar</button>
+        {/* ── Archivos del sitio abierto ── */}
+        <AnimatePresence>
+          {opened && (
+            <motion.section key={opened.id} className="web-files"
+              initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
+              <div className="web-files-head">
+                <h2>Archivos de {opened.name}</h2>
+                <span>Lo que está aquí es lo que se ve en la web. La portada es <code>index.html</code>{opened.php_enabled && <> o <code>index.php</code></>}.</span>
               </div>
-            </div>
-
-            {editing ? (
-              <div className="web-editor">
-                <span className="web-editor-path">{editing.path}</span>
-                <textarea className="web-editor-area" value={editing.content}
-                  onChange={e => setEditing({ ...editing, content: e.target.value })} />
-                <div className="web-editor-actions">
-                  <button className="btn btn-primary" onClick={saveFile}>Guardar</button>
-                  <button className="btn btn-ghost" onClick={() => setEditing(null)}>Cerrar</button>
-                </div>
-              </div>
-            ) : (
-              <table className="web-fm-table">
-                <thead><tr><th>Nombre</th><th>Tamaño</th><th>Modificado</th><th></th></tr></thead>
-                <tbody>
-                  {dir && (
-                    <tr className="web-fm-row">
-                      <td colSpan={4}><button className="web-link" onClick={() => navigate('..')}>.. (subir)</button></td>
-                    </tr>
-                  )}
-                  {files.map(f => (
-                    <tr key={f.name} className="web-fm-row">
-                      <td>
-                        <button className="web-link" onClick={() => f.isDir ? navigate(f.name) : viewFile((dir ? dir + '/' : '') + f.name)}>
-                          {f.isDir ? '📁 ' : '📄 '}{f.name}
-                        </button>
-                      </td>
-                      <td>{f.size != null ? (f.size / 1024).toFixed(1) + ' KB' : '—'}</td>
-                      <td>{new Date(f.modified).toLocaleString()}</td>
-                      <td>
-                        {!f.isDir && (
-                          <button className="btn btn-ghost btn-sm" onClick={() => viewFile((dir ? dir + '/' : '') + f.name)}>Editar</button>
-                        )}
-                        <button className="btn btn-danger btn-sm" onClick={() => act(() => deleteFile(current.id, (dir ? dir + '/' : '') + f.name).then(() => openSite(current)), 'Eliminado')}>Borrar</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
+              <FileManager key={opened.id} apiBase={`/api/web/${opened.id}`} rootLabel={opened.name}
+                hint={<>Sube un <strong>.zip</strong> con tu sitio y usa <strong>Descomprimir</strong>: los archivos tienen que quedar en la raíz, no dentro de otra carpeta.</>} />
+            </motion.section>
+          )}
+        </AnimatePresence>
 
       </div>
     </DashboardLayout>

@@ -101,6 +101,7 @@ case "$cmd" in
         try_files \$uri \$uri/ =404;
     }
 $phpblock
+    location ~ /\\.(?!well-known) { return 404; }
     access_log /var/log/nginx/completo-web-$id.log;
     error_log /var/log/nginx/completo-web-$id.error.log;"
         cd_=$(cert_dir "$name")

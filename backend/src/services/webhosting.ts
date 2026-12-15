@@ -16,7 +16,15 @@ import { safeResolve } from '../utils/safePath'
 import { cloudflareService, normalizeSubdomain } from './cloudflare'
 import { isReservedSubdomain, subdomainTaken } from './subdomains'
 import { MC_CONFIG } from '../config/minecraft'
-import { errMsg } from '../utils/errors'
+import { asError, errMsg } from '../utils/errors'
+import { isValidRepoUrl } from '../utils/gitUrl'
+
+// ── Plantillas de sitio (backend/templates/web/<id>) ─────
+export const WEB_TEMPLATES_DIR = path.join(__dirname, '../../templates/web')
+export interface WebTemplate { id: string; name: string; php: boolean; description: string }
+export function listWebTemplates(): WebTemplate[] {
+  try { return JSON.parse(fs.readFileSync(path.join(WEB_TEMPLATES_DIR, 'index.json'), 'utf8')) } catch { return [] }
+}
 
 interface SiteRow {
   id: number
@@ -52,6 +60,8 @@ export function buildNginxConf(
     `        try_files $uri $uri/ =404;`,
     `    }`,
     php,
+    // Archivos ocultos (.git, .env, .htpasswd…) nunca se sirven
+    `    location ~ /\\.(?!well-known) { return 404; }`,
     `    access_log /var/log/nginx/completo-web-${site.id}.log;`,
     `    error_log /var/log/nginx/completo-web-${site.id}.error.log;`,
   ].join('\n')
@@ -89,6 +99,30 @@ export function sslHint(raw: string): string {
   if (m.includes('unauthorized') || m.includes('404')) return 'Let\'s Encrypt llegó a otro servidor: el dominio no apunta a esta casa (o Cloudflare lo está desviando).'
   const last = raw.trim().split('\n').filter(Boolean).slice(-2).join(' ')
   return 'No se pudo emitir el certificado: ' + (last || 'error desconocido')
+}
+
+// Clona un repositorio (git crea la carpeta). Si falla, no deja restos.
+function cloneRepo(repo: string, dest: string): void {
+  try {
+    execFileSync('git', ['clone', '--depth', '1', '--', repo, dest], { stdio: 'pipe', timeout: 120_000 })
+  } catch (err) {
+    fs.rmSync(dest, { recursive: true, force: true })
+    const e = asError(err)
+    const detail = (e.stderr?.toString() || e.message || '').trim().split('\n').slice(-2).join(' ')
+    throw Object.assign(new Error(`No se pudo clonar el repositorio: ${detail}`), { statusCode: 400 })
+  }
+}
+
+// Página de bienvenida para sitios vacíos
+function welcomePage(name: string): string {
+  const safe = name.replace(/[<>&"]/g, '')
+  return `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe}</title>
+<style>body{margin:0;min-height:100dvh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#0f0e0d;color:#f4f1ec}
+main{text-align:center;padding:24px}p{color:#a39b90}code{color:#ffb347}</style></head>
+<body><main><h1>${safe}</h1><p>El sitio está listo. Sube tus archivos o reemplaza <code>index.html</code> desde el panel.</p></main></body></html>
+`
 }
 
 export class WebHostingManager extends EventEmitter {
@@ -186,7 +220,15 @@ export class WebHostingManager extends EventEmitter {
   // ── CRUD ────────────────────────────────────────────────
   async createSite(opts: {
     name: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; createdBy?: number; subdomain?: string;
+    template?: string; repo?: string;
   }): Promise<SiteRow> {
+    // Contenido inicial: plantilla, repositorio Git o la página de bienvenida
+    const tpl = opts.template ? listWebTemplates().find(t => t.id === opts.template) : undefined
+    if (opts.template && !tpl) throw Object.assign(new Error('Plantilla desconocida'), { statusCode: 400 })
+    if (tpl?.php) opts = { ...opts, phpEnabled: true }
+    if (opts.repo && !isValidRepoUrl(opts.repo)) {
+      throw Object.assign(new Error('URL de repositorio no válida: usa https://... o git@host:usuario/repo.git'), { statusCode: 400 })
+    }
     // Subdominio automático: misitio.<dominio del panel> con DNS en Cloudflare
     let sub: string | null = null
     if (opts.subdomain) {
@@ -201,10 +243,15 @@ export class WebHostingManager extends EventEmitter {
     if (dup.rowCount) throw Object.assign(new Error('Ya hay un sitio con ese dominio'), { statusCode: 409 })
     const folder = opts.name.toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now()
     const rootDir = path.join(WEB_MODULE_CONFIG.baseDir, folder)
-    fs.mkdirSync(rootDir, { recursive: true })
-    // index de bienvenida por defecto
-    fs.writeFileSync(path.join(rootDir, 'index.html'),
-      `<!doctype html><html><body><h1>Sitio ${opts.name}</h1><p>Desplegado desde Completo Hosting.</p></body></html>`)
+    fs.mkdirSync(WEB_MODULE_CONFIG.baseDir, { recursive: true })
+    if (opts.repo) {
+      cloneRepo(opts.repo, rootDir)
+    } else if (tpl) {
+      fs.cpSync(path.join(WEB_TEMPLATES_DIR, tpl.id), rootDir, { recursive: true })
+    } else {
+      fs.mkdirSync(rootDir, { recursive: true })
+      fs.writeFileSync(path.join(rootDir, 'index.html'), welcomePage(opts.name))
+    }
 
     const fpmPort = opts.phpEnabled ? await this._nextFpmPort() : null
 
@@ -236,9 +283,25 @@ export class WebHostingManager extends EventEmitter {
     return site
   }
 
-  async listSites(): Promise<(SiteRow & { status: string })[]> {
-    const { rows } = await this.db.query<SiteRow>('SELECT * FROM web_sites ORDER BY created_at DESC')
-    return rows
+  async listSites(): Promise<(SiteRow & { status: string; git: boolean })[]> {
+    const { rows } = await this.db.query<SiteRow & { status: string }>('SELECT * FROM web_sites ORDER BY created_at DESC')
+    return rows.map(r => ({ ...r, git: fs.existsSync(path.join(r.root_dir, '.git')) }))
+  }
+
+  /** Trae los últimos cambios del repositorio del sitio (git pull) */
+  async gitPull(id: number): Promise<string> {
+    const site = await this.getSite(id)
+    if (!site) throw Object.assign(new Error('Sitio no encontrado'), { statusCode: 404 })
+    if (!fs.existsSync(path.join(site.root_dir, '.git'))) {
+      throw Object.assign(new Error('Este sitio no viene de un repositorio Git'), { statusCode: 400 })
+    }
+    try {
+      const out = execFileSync('git', ['-C', site.root_dir, 'pull', '--ff-only'], { stdio: 'pipe', timeout: 120_000 })
+      return out.toString().trim() || 'Sin cambios'
+    } catch (err) {
+      const e = asError(err)
+      throw Object.assign(new Error(`git pull falló: ${(e.stderr?.toString() || e.message).trim()}`), { statusCode: 400 })
+    }
   }
 
   async getSite(id: number): Promise<SiteRow | null> {

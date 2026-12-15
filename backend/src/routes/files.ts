@@ -1,5 +1,5 @@
 // =========================================================
-// RUTAS — Administrador de archivos (Minecraft, Terraria y TeamSpeak)
+// RUTAS — Administrador de archivos (Minecraft, Terraria, TeamSpeak y Web)
 // ---------------------------------------------------------
 //   /api/<juego>/:id/fs/...   (nivel "Archivos" sobre el servidor)
 // =========================================================
@@ -10,7 +10,7 @@ import path from "path";
 import { MC_CONFIG } from "../config/minecraft";
 import * as fm from "../utils/fileManager";
 
-type Game = "minecraft" | "terraria" | "teamspeak";
+type Game = "minecraft" | "terraria" | "teamspeak" | "web";
 type P = { Params: { id: string } };
 
 function fail(reply: FastifyReply, err: unknown) {
@@ -35,10 +35,15 @@ export default async function fileRoutes(fastify: FastifyInstance) {
     const row = await fastify.teamspeak.get(id);
     return row ? path.join(fastify.teamspeak.dir(row), "server") : null;
   });
+  // Web Hosting: la carpeta pública del sitio (solo admin)
+  register(fastify, "web", async (id) => {
+    const site = await fastify.web.getSite(id);
+    return site ? site.root_dir : null;
+  });
 }
 
 function register(fastify: FastifyInstance, game: Game, baseOf: (id: number) => Promise<string | null>) {
-  const pre = { preHandler: [fastify.requireServer(game, "files")] };
+  const pre = { preHandler: [game === "web" ? fastify.requireAdmin : fastify.requireServer(game, "files")] };
   const url = (p: string) => `/api/${game}/:id/fs/${p}`;
 
   // Carpeta del servidor o 404 (ya respondido)
@@ -150,7 +155,7 @@ function register(fastify: FastifyInstance, game: Game, baseOf: (id: number) => 
   type UploadQ = P & { Querystring: { id?: string; offset?: string; total?: string; path?: string; stage?: string } };
   fastify.post<UploadQ>(url("upload"), { ...pre, bodyLimit: fm.CHUNK_MAX_BYTES + 1024 }, uploadHandler(false));
   // (TeamSpeak no tiene mundos)
-  if (game !== "teamspeak") fastify.post<UploadQ>(`/api/${game}/:id/world/upload`, {
+  if (game !== "teamspeak" && game !== "web") fastify.post<UploadQ>(`/api/${game}/:id/world/upload`, {
     preHandler: [fastify.requireServer(game, "manage")],
     bodyLimit: fm.CHUNK_MAX_BYTES + 1024,
   }, uploadHandler(true));

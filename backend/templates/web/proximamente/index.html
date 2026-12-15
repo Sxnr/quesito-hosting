@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muy pronto</title>
+  <style>
+    :root { color-scheme: dark; --fg: #f4f1ec; --muted: #a39b90; --accent: #ffb347; }
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      min-height: 100dvh; display: grid; place-items: center; padding: 24px;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg);
+      background: radial-gradient(60rem 40rem at 70% -10%, #3a2510 0%, transparent 60%), #0e0d0c;
+    }
+    main { max-width: 34rem; text-align: center; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-bottom: 20px;
+      box-shadow: 0 0 0 0 rgba(255,179,71,.5); animation: ping 2.4s cubic-bezier(.23,1,.32,1) infinite; }
+    h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.05; letter-spacing: -.02em; }
+    p { margin-top: 14px; color: var(--muted); font-size: 1.05rem; line-height: 1.6; }
+    @keyframes ping { 70% { box-shadow: 0 0 0 14px rgba(255,179,71,0); } 100% { box-shadow: 0 0 0 0 rgba(255,179,71,0); } }
+    @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="dot" aria-hidden="true"></span>
+    <h1>Estamos preparando algo nuevo</h1>
+    <p>Este sitio estará listo muy pronto. Vuelve en unos días.</p>
+  </main>
+</body>
+</html>

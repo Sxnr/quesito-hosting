@@ -15,13 +15,7 @@ import path from 'path'
 import { BOT_CONFIG } from '../config/bots'
 import { safeResolve } from '../utils/safePath'
 import { asError, errMsg } from '../utils/errors'
-
-// URL de repositorio aceptada para clonar bots
-function isValidRepoUrl(url: string): boolean {
-  if (/[\s'"`$;&|<>\\]/.test(url) || url.startsWith('-')) return false
-  return /^https:\/\/([\w.%-]+(:[\w.%-]+)?@)?[\w.-]+(:\d+)?\/[\w./~-]+$/.test(url)
-    || /^git@[\w.-]+:[\w./~-]+$/.test(url)
-}
+import { isValidRepoUrl } from '../utils/gitUrl'
 
 // ── Plantillas (backend/templates/bots/<id>) ─────────────
 export const TEMPLATES_DIR = path.join(__dirname, '../../templates/bots')
