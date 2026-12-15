@@ -61,10 +61,10 @@ const STATUS_CLASS: Record<string, string> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  online: "Online",
-  offline: "Offline",
-  starting: "Iniciando...",
-  stopping: "Deteniendo...",
+  online: "En línea",
+  offline: "Apagado",
+  starting: "Encendiendo…",
+  stopping: "Apagando…",
 };
 
 const formatDate = (iso: string) =>

@@ -141,8 +141,12 @@
 .skeleton-text    { height: 1em;   margin-bottom: var(--space-2); }
 .skeleton-heading { height: 1.5em; width: 40%; margin-bottom: var(--space-4); }
 
-/* Punto rojo pulsante cuando el servidor está offline/reconectando */
-.status-dot--offline {
+/* Apagado: punto hueco gris (no es un error) */
+.status-dot--offline { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-text-faint); }
+
+/* Caído o conexión perdida: rojo pulsante */
+.status-dot--crashed,
+.status-dot--lost {
   background: var(--color-red);
   box-shadow: 0 0 0 0 rgba(229, 83, 75, 0.4);
   animation: pulse-offline 1.5s infinite;

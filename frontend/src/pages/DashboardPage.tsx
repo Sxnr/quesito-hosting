@@ -45,9 +45,9 @@ export default function DashboardPage() {
             <p className="page-subtitle">Estado en tiempo real del servidor</p>
           </div>
           <div className="server-status">
-            <span className={`status-dot ${connected ? 'status-dot--online' : 'status-dot--offline'}`} />
+            <span className={`status-dot ${connected ? 'status-dot--online' : 'status-dot--lost'}`} />
             <span className={`badge ${connected ? 'badge-online' : 'badge-offline'}`}>
-              {connected ? 'Online' : 'Reconectando...'}
+              {connected ? 'En vivo' : 'Reconectando…'}
             </span>
             {metrics && (
               <span className="status-uptime">

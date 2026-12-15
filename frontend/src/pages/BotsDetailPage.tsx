@@ -29,7 +29,7 @@ const STATUS_CLASS: Record<BotStatus, string> = {
   starting:   'status-dot--starting',
   online:     'status-dot--online',
   stopping:   'status-dot--stopping',
-  crashed:    'status-dot--offline',
+  crashed:    'status-dot--crashed',
   installing: 'status-dot--starting',
 }
 
