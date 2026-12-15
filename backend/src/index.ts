@@ -11,6 +11,7 @@ import websocket from "@fastify/websocket";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import helmet from "@fastify/helmet";
+import { apiDocsEnabled, registerApiDocs } from "./plugins/apiDocs";
 import { checkKey } from "./utils/secretBox";
 import { flushAllLogsSync } from "./utils/diskLog";
 import logsRoutes from "./routes/logs";
@@ -121,6 +122,9 @@ async function bootstrap() {
     // HTTPS lo termina Cloudflare
     strictTransportSecurity: false,
   });
+
+  // Documentación de la API (/api/docs) solo con API_DOCS=1
+  if (apiDocsEnabled()) await registerApiDocs(fastify);
 
   await fastify.register(cors, {
     origin:
