@@ -126,14 +126,6 @@
   --hue-bots:      #a28bfa;
   --hue-database:  #e8a33d;
   --hue-web:       #3fa9e8;
-  --cat-body:    #ffb347;
-  --cat-patch:   #ffdc8f;
-  --cat-ear:     #ff9aa7;
-  --cat-muzzle:  #ffe6c2;
-  --cat-ink:     #2a1804;
-  --cat-nose:    #e9687c;
-  --cat-blush:   rgba(255, 110, 120, 0.32);
-  --cat-whisker: rgba(42, 24, 4, 0.45);
 
   /* ── Acentos Quesito (paleta bloqueada: naranja + amarillo) ── */
   --color-primary:      #ff9f1c;
@@ -210,14 +202,6 @@
   --hue-bots:      #6d4fe0;
   --hue-database:  #b06b0c;
   --hue-web:       #1474b8;
-  --cat-body:    #f5a033;
-  --cat-patch:   #ffd77a;
-  --cat-ear:     #ff9aa7;
-  --cat-muzzle:  #ffe6c2;
-  --cat-ink:     #2a1804;
-  --cat-nose:    #e9687c;
-  --cat-blush:   rgba(255, 110, 120, 0.32);
-  --cat-whisker: rgba(42, 24, 4, 0.45);
 
   /* ── Acentos Quesito — brillantes sobre fondo claro ── */
   --color-primary:      #e07800;

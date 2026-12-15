@@ -16,8 +16,8 @@ const ROUTE_CONF: Record<QuesiCatRouteMode, { accessory: CatAccessory; title: st
   terraria:  { accessory: 'sword',   title: 'Listo para pelear', text: 'Atento a Terraria' },
   teamspeak: { accessory: 'headset', title: 'Escuchando',        text: 'Canales de voz al día' },
   bots:      { accessory: 'antenna', title: 'Señal de bots',     text: 'Reviso que sigan vivos' },
-  web:       { accessory: 'glasses', title: 'Revisando páginas', text: 'Sitios y certificados' },
-  database:  { accessory: 'glasses', title: 'Ordenando datos',   text: 'Bases y respaldos' },
+  web:       { accessory: 'none',    title: 'Revisando páginas', text: 'Sitios y certificados' },
+  database:  { accessory: 'none',    title: 'Ordenando datos',   text: 'Bases y respaldos' },
 }
 
 const KIND_LABEL: Record<QuesiCatAlert['kind'], string> = {
@@ -50,7 +50,7 @@ export default function QuesiCat() {
   const body = (
     <>
       <span className="qcat-art">
-        <CatArt size={52} mood={alert ? 'alert' : 'calm'} accessory={alert ? 'none' : conf.accessory}
+        <CatArt size={56} mood={alert ? 'alert' : 'calm'} accessory={alert ? 'none' : conf.accessory}
           eyesClosed={eyes === 'closed'} />
         <AnimatePresence>
           {alert && (

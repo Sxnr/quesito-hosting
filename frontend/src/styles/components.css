@@ -532,3 +532,31 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .45; cu
 .copy-field-btn:hover { color: var(--color-text); background: var(--color-surface-2); }
 .copy-field-btn:active { transform: scale(.9); }
 .copy-field-btn.is-done { color: var(--color-green); }
+
+/* ── Quesi-Cat (cuadros dibujados) ─────────────────────── */
+.cat-art {
+  position: relative; display: inline-grid; flex-shrink: 0;
+  transform-origin: 50% 92%;
+  animation: cat-breathe 3.4s cubic-bezier(.37,0,.63,1) infinite;
+  user-select: none; -webkit-user-select: none;
+}
+.cat-art-body { display: grid; transition: transform .35s var(--ease-out); }
+.cat-art-body img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cat-art--alert .cat-art-body { animation: cat-shake 3.2s linear infinite; }
+.cat-art--alert { animation: none; }
+.cat-art--sleepy { animation-duration: 4.6s; }
+.cat-art-preload { position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; }
+.cat-art.is-still, .cat-art.is-still .cat-art-body { animation: none; }
+
+@keyframes cat-breathe {
+  0%, 100% { scale: 1 1; }
+  50%      { scale: 1.01 1.03; }
+}
+/* Tiembla un instante y espera (la pausa va dentro de la animación) */
+@keyframes cat-shake {
+  0%, 16%, 100% { translate: 0; }
+  3%  { translate: -2px 0; }
+  6%  { translate: 2px 0; }
+  9%  { translate: -1.5px 0; }
+  12% { translate: 1px 0; }
+}

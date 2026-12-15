@@ -288,5 +288,5 @@ export default function LoginPage() {
 function Cat() {
   const eyes = useQuesiCatStore((s) => s.eyes)
   const pose = useQuesiCatStore((s) => s.pose)
-  return <CatArt size={96} mood="happy" eyesClosed={eyes === 'closed'} look={{ x: pose.x / 90, y: pose.y / 90 }} />
+  return <CatArt size={120} eyesClosed={eyes === 'closed'} look={{ x: pose.x / 90, y: pose.y / 90 }} />
 }

@@ -130,7 +130,7 @@ export default function LandingPage() {
     <div className="lp">
       <header className="lp-nav">
         <a className="lp-brand" href="#">
-          <span className="lp-logo"><CatArt size={30} mood="happy" /></span>
+          <span className="lp-logo"><CatArt size={34} /></span>
           Quesito Hosting
         </a>
         <nav className="lp-links" aria-label="Secciones">
@@ -202,9 +202,9 @@ export default function LandingPage() {
               )}
             </div>
             <div className="lp-board-cat">
-              <CatArt size={84} mood={online.length ? "happy" : "calm"} />
+              <CatArt size={104} mood={servers === null ? "calm" : online.length ? "happy" : "sleepy"} />
               <span className="lp-board-say">
-                {online.length ? "¡Hay servidores prendidos, entra!" : "Todo tranquilo por aquí."}
+                {online.length ? "¡Hay servidores prendidos, entra!" : "Todo tranquilo… Quesito está durmiendo."}
               </span>
             </div>
           </motion.div>
