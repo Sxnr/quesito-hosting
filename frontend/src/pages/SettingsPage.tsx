@@ -8,6 +8,7 @@ import { useSettings, type UserProfile }  from '../hooks/useSettings'
 import UserAccessModal from '../components/settings/UserAccessModal'
 import SecuritySection from '../components/settings/SecuritySection'
 import TwoFactorSection from '../components/settings/TwoFactorSection'
+import AuditSection from '../components/settings/AuditSection'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
 import '../styles/settings.css'
@@ -367,6 +368,9 @@ export default function SettingsPage() {
                 onChanged={refetchUsers}
               />
             )}
+
+            {/* Registro de actividad — solo admin */}
+            {profile?.role === 'admin' && <AuditSection />}
           </div>
         )}
 

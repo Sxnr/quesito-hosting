@@ -54,6 +54,8 @@ import teamspeakRoutes from "./routes/teamspeak";
 import publicRoutes from "./routes/public";
 import { ChangelogService } from "./services/changelog";
 import { registerActivityHooks } from "./services/activity";
+import { registerAuditHook } from "./services/audit";
+import auditRoutes from "./routes/audit";
 import { PermissionService, atLeast, type Access, type DbUser, type Game, type Level } from "./services/permissions";
 
 const fastify = Fastify({
@@ -419,6 +421,8 @@ async function bootstrap() {
   });
   fastify.decorate("changelog", changelog);
   registerActivityHooks(fastify);
+  registerAuditHook(fastify);
+  await fastify.register(auditRoutes);
 
   await fastify.register(authRoutes);
   await fastify.register(metricsRoutes);
