@@ -14,6 +14,7 @@ import ConsoleLine from "../components/ConsoleLine";
 import AddressRow from "../components/AddressRow";
 import { toast } from "../components/Toast";
 import LogDownloadButton from "../components/LogDownloadButton";
+import RouterCard from "../components/minecraft/RouterCard";
 
 
 // ── Tipos ─────────────────────────────────────────────────
@@ -738,6 +739,8 @@ export default function MinecraftPage() {
             )}
           </div>
         )}
+
+        {admin && !loading && instances.length > 0 && <RouterCard />}
 
         {!loading && instances.length > 0 && (
           <div className="mc-layout">

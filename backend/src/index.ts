@@ -36,6 +36,7 @@ import { ScheduleService } from "./minecraft/scheduler";
 import { TerrariaBackupService } from "./terraria/backups";
 import { TeamSpeakBackupService } from "./teamspeak/backups";
 import { MonitorService } from "./services/monitor";
+import { RouterService } from "./minecraft/routerService";
 import { TerrariaManager } from "./terraria/TerrariaManager";
 import { TeamSpeakManager } from "./teamspeak/TeamSpeakManager";
 import minecraftRoutes from "./routes/minecraft";
@@ -83,6 +84,7 @@ declare module "fastify" {
     userFromToken: (token: string | undefined) => Promise<DbUser | null>;
     perms: PermissionService;
     minecraft: MinecraftManager;
+    mcRouter: RouterService;
     ddns: DdnsService;
     mcBackups: BackupService;
     mcSchedules: ScheduleService;
@@ -268,6 +270,13 @@ async function bootstrap() {
     fastify.log.error(`⚠️ No se pudo inicializar MinecraftManager: ${(err as Error).message}`);
   }
   fastify.decorate("minecraft", minecraft);
+
+  // Enrutador por dominio: un solo puerto para todos los servidores Java
+  const mcRouter = new RouterService(fastify.db, minecraft, {
+    info: (m) => fastify.log.info(m), error: (m) => fastify.log.error(m),
+  });
+  try { await mcRouter.init(); } catch (err) { fastify.log.error(`⚠️ Enrutador de Minecraft: ${(err as Error).message}`); }
+  fastify.decorate("mcRouter", mcRouter);
 
   // DDNS: mantiene los subdominios de Minecraft apuntando a la IP pública
   const ddns = new DdnsService(fastify.db, {
@@ -461,6 +470,7 @@ async function bootstrap() {
     trSchedules.stopAll();
     tsSchedules.stopAll();
     monitor.stop();
+    await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga
     minecraft.stopAutoRestarts();
     terraria.stopAutoRestarts();

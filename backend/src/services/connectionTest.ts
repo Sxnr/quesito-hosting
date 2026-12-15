@@ -18,6 +18,7 @@ export interface TestInput {
   running: boolean
   online: boolean              // ya terminó de arrancar ("Done")
   port: number
+  publicPort?: number          // puerto que se abre en el router (enrutador por dominio); por defecto = port
   fqdn: string | null          // survival.quesitohosting.shop (si tiene dominio)
   expectedIp: string           // IP que deberían ver los jugadores (casa o VPS)
   relay: boolean
@@ -83,21 +84,22 @@ export async function testMinecraft(i: TestInput): Promise<Step[]> {
         detail: i.running ? 'Nada escucha en ese puerto.' : 'Se revisa cuando el servidor esté encendido.',
         fix: i.running ? 'Revisa server-port en Configuración y la consola por errores al arrancar.' : undefined })
 
-  // 3. DNS
-  let address = i.expectedIp ? `${i.expectedIp}:${i.port}` : ''
+  // 3. DNS (con el enrutador por dominio el SRV y el router usan su puerto)
+  const pub = i.publicPort ?? i.port
+  let address = i.expectedIp ? `${i.expectedIp}:${pub}` : ''
   if (i.fqdn) {
     try {
       const ips = await resolver().resolve4(i.fqdn)
       const okIp = !i.expectedIp || ips.includes(i.expectedIp)
-      let srvOk = i.port === 25565
+      let srvOk = pub === 25565
       try {
         const srv = await resolver().resolveSrv(`_minecraft._tcp.${i.fqdn}`)
-        srvOk = srvOk || srv.some((s) => s.port === i.port)
+        srvOk = srvOk || srv.some((s) => s.port === pub)
       } catch { /* sin SRV */ }
       steps.push(okIp && srvOk
-        ? { id: 'dns', title: `Dominio ${i.fqdn}`, state: 'ok', detail: `Apunta a ${i.relay ? 'tu VPS (relay)' : 'tu IP'}${i.port !== 25565 ? ` y el registro SRV lleva al puerto ${i.port}` : ''}.` }
+        ? { id: 'dns', title: `Dominio ${i.fqdn}`, state: 'ok', detail: `Apunta a ${i.relay ? 'tu VPS (relay)' : 'tu IP'}${pub !== 25565 ? ` y el registro SRV lleva al puerto ${pub}${pub !== i.port ? ' (enrutador)' : ''}` : ''}.` }
         : { id: 'dns', title: `Dominio ${i.fqdn}`, state: 'bad',
-            detail: !okIp ? `Apunta a ${ips.join(', ')}, pero debería apuntar a ${i.relay ? 'tu VPS' : 'tu IP pública'}.` : `Falta el registro SRV hacia el puerto ${i.port}: sin él, hay que escribir ${i.fqdn}:${i.port}.`,
+            detail: !okIp ? `Apunta a ${ips.join(', ')}, pero debería apuntar a ${i.relay ? 'tu VPS' : 'tu IP pública'}.` : `Falta el registro SRV hacia el puerto ${pub}: sin él, hay que escribir ${i.fqdn}:${pub}.`,
             fix: 'Pestaña Red y Dominio → vuelve a publicar el dominio (o espera unos minutos a que se actualice el DNS).' })
       address = i.fqdn
     } catch {
@@ -125,7 +127,7 @@ export async function testMinecraft(i: TestInput): Promise<Step[]> {
         detail: `Desde afuera no responde en ${address}.`,
         fix: i.relay
           ? 'Revisa el túnel del relay (wg show) y que el VPS reenvíe este puerto.'
-          : `Abre el puerto ${i.port} TCP en el router hacia este equipo (SERVIDOR.md, paso 1.3) y revisa el firewall. Con CGNAT no se puede: usa el relay.` })
+          : `Abre el puerto ${pub} TCP en el router hacia este equipo (SERVIDOR.md, paso 1.3) y revisa el firewall. Con CGNAT no se puede: usa el relay.` })
     }
     // Bedrock por Geyser (UDP)
     if (i.bedrockPort) {

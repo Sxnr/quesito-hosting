@@ -17,6 +17,18 @@ import { atLeast } from "../services/permissions";
 const ADMIN_ONLY_PROPS = /^(server-port|server-ip|query\.port|enable-query|enable-rcon|rcon\.|management-server|enable-jmx-monitoring)/;
 
 export default async function minecraftRoutes(fastify: FastifyInstance) {
+  // ── Enrutador por dominio (solo admin) ───────────────────
+  fastify.get('/api/minecraft/router', { preHandler: [fastify.requireAdmin] }, async () => fastify.mcRouter.status())
+
+  fastify.put<{ Body: { enabled: boolean; port: number } }>(
+    '/api/minecraft/router', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
+      try { return await fastify.mcRouter.update(request.body ?? { enabled: false, port: 25565 }) }
+      catch (err) {
+        const e = err as Error & { statusCode?: number }
+        return reply.status(e.statusCode || 500).send({ error: 'router_error', message: e.message })
+      }
+    })
+
   fastify.get(
     "/api/minecraft",
     {

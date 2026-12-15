@@ -66,6 +66,8 @@ export class MinecraftManager {
   public onCrash: (id: number, code: number | string | null) => void = () => {}
   // Aviso cuando el reinicio automático se rinde (demasiadas caídas seguidas)
   public onAutoRestartGaveUp: (id: number, crashes: number, windowMin: number) => void = () => {}
+  // Puerto del enrutador por dominio (minecraft/routerService.ts) o null
+  public routerPort: number | null = null
   private crashGuard = new CrashGuard()
 
   private _track(id: number, folderName: string): MinecraftInstance {
@@ -238,7 +240,8 @@ export class MinecraftManager {
     const allocatedPort = row.allocated_port ?? row.port
 
     // 1) Registros DNS en Cloudflare
-    const dns = await cloudflareService.ensureDns(subdomain, allocatedPort)
+    // Con el enrutador activo el SRV lleva a su puerto (él reparte por dominio)
+    const dns = await cloudflareService.ensureDns(subdomain, this.routerPort ?? allocatedPort)
 
     // 1b) Si la instancia tenía otro subdominio publicado, borra sus
     // registros para no dejar nombres huérfanos apuntando al servidor.
@@ -885,8 +888,33 @@ export class MinecraftManager {
     return row.allocated_port ?? row.port
   }
 
+  // Para el enrutador: a qué servidor va un dominio
+  async routeFor(host: string): Promise<{ port: number; name: string; online: boolean } | null> {
+    const base = MC_CONFIG.domain.toLowerCase()
+    if (!host.endsWith('.' + base)) return null
+    const sub = host.slice(0, -(base.length + 1))
+    const { rows } = await this.db.query<InstanceRow>(
+      'SELECT * FROM minecraft_instances WHERE lower(subdomain) = $1 AND dns_created = true LIMIT 1', [sub])
+    const row = rows[0]
+    if (!row) return null
+    return { port: this.configuredPort(row), name: row.name, online: this.instances.get(row.id)?.status === 'online' }
+  }
+
+  // Servidores con dominio publicado (para rehacer sus SRV)
+  async publishedInstances(): Promise<InstanceRow[]> {
+    const { rows } = await this.db.query<InstanceRow>(
+      'SELECT * FROM minecraft_instances WHERE subdomain IS NOT NULL AND dns_created = true ORDER BY id')
+    return rows
+  }
+
   private async _assertPortFree(row: InstanceRow): Promise<void> {
     const port = this.configuredPort(row)
+    if (this.routerPort === port) {
+      throw Object.assign(
+        new Error(`No se puede encender: el puerto ${port} es del enrutador por dominio. Cambia el puerto del servidor en Configuración.`),
+        { statusCode: 409 },
+      )
+    }
     if (!this._hostListeningPorts().has(port)) return
     const { rows } = await this.db.query<InstanceRow>('SELECT * FROM minecraft_instances WHERE id <> $1', [row.id])
     const other = rows.find((o) => this.instances.get(o.id)?.isRunning && this.configuredPort(o) === port)
@@ -916,6 +944,7 @@ export class MinecraftManager {
     for (const r of rows) {
       if (r.allocated_port != null) set.add(r.allocated_port)
     }
+    if (this.routerPort !== null) set.add(this.routerPort)
     return set
   }
 
