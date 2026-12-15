@@ -38,3 +38,8 @@ minecraft-servers/
 minecraft-jars/
 # ─── Llave de cifrado del panel (NUNCA subir) ───────────
 .secret.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/

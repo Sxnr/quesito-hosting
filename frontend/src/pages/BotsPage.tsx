@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
-import { botsService, type Bot } from '../services/bots'
+import { botsService, type Bot, type BotSource, type BotTemplate } from '../services/bots'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
 import Skeleton from '../components/Skeleton'
@@ -46,7 +46,7 @@ function BotCard({ bot, onOpen, onAction }: {
           <div>
             <h3 className="bot-card-name">{bot.name}</h3>
             <span className="bot-card-meta">
-              {bot.source === 'git' ? `git · ${bot.repo ?? '—'}` : 'archivos'}
+              {bot.source === 'git' ? `git · ${bot.repo ?? '—'}` : bot.source === 'template' ? `plantilla · ${bot.template ?? '—'}` : 'archivos'}
             </span>
           </div>
         </div>
@@ -84,7 +84,9 @@ export default function BotsPage() {
   const [saving, setSaving] = useState(false)
 
   const [name, setName] = useState('')
-  const [source, setSource] = useState<'upload' | 'git'>('upload')
+  const [source, setSource] = useState<BotSource>('upload')
+  const [templates, setTemplates] = useState<BotTemplate[]>([])
+  const [templateId, setTemplateId] = useState('')
   const [repo, setRepo] = useState('')
   const [runCommand, setRunCommand] = useState('npm start')
   const [autostart, setAutostart] = useState(true)
@@ -103,6 +105,30 @@ export default function BotsPage() {
 
   useEffect(() => { load() }, [])
 
+  // Las plantillas se piden al abrir el formulario por primera vez
+  useEffect(() => {
+    if (!showForm || templates.length > 0) return
+    botsService.templates().then(setTemplates).catch(() => {})
+  }, [showForm, templates.length])
+
+  const pickSource = (next: BotSource) => {
+    setSource(next)
+    if (next !== 'template') { setTemplateId(''); return }
+    const first = templates[0]
+    if (first) pickTemplate(first.id)
+  }
+
+  const pickTemplate = (id: string) => {
+    setTemplateId(id)
+    const tpl = templates.find(t => t.id === id)
+    if (!tpl) return
+    setRunCommand(tpl.runCommand)
+    // Deja listas las variables que pide la plantilla (DISCORD_TOKEN…)
+    setEnvRows(tpl.env.length ? tpl.env.map(key => ({ key, value: '' })) : [{ key: '', value: '' }])
+  }
+
+  const currentTemplate = templates.find(t => t.id === templateId)
+
   const action = async (id: number, kind: 'start' | 'stop' | 'restart') => {
     try {
       if (kind === 'start') await botsService.start(id)
@@ -119,11 +145,12 @@ export default function BotsPage() {
   const create = async () => {
     if (!name.trim()) { toast.error('Ingresa un nombre para el bot'); return }
     if (source === 'git' && !repo.trim()) { toast.error('Ingresa la URL del repositorio'); return }
+    if (source === 'template' && !templateId) { toast.error('Elige una plantilla'); return }
     setSaving(true)
     const env: Record<string, string> = {}
     envRows.filter(r => r.key.trim()).forEach(r => { env[r.key.trim()] = r.value })
     try {
-      await botsService.create({ name: name.trim(), source, repo: repo.trim() || undefined, runCommand: runCommand.trim() || 'npm start', autostart, env })
+      await botsService.create({ name: name.trim(), source, repo: source === 'git' ? repo.trim() : undefined, template: source === 'template' ? templateId : undefined, runCommand: runCommand.trim() || 'npm start', autostart, env })
       toast.success('Bot creado correctamente')
       setShowForm(false)
       setName(''); setRepo(''); setEnvRows([{ key: '', value: '' }]); setAutostart(true)
@@ -174,11 +201,35 @@ export default function BotsPage() {
 
             <div className="form-group">
               <label className="form-label">Origen de los archivos</label>
-              <select className="input" value={source} onChange={e => setSource(e.target.value as 'upload' | 'git')}>
+              <select className="input" value={source} onChange={e => pickSource(e.target.value as BotSource)}>
                 <option value="upload">Subir archivos manualmente</option>
                 <option value="git">Clonar repositorio Git</option>
+                <option value="template" disabled={templates.length === 0}>Empezar con una plantilla</option>
               </select>
             </div>
+
+            {source === 'template' && (
+              <div className="form-group">
+                <label className="form-label">Plantilla</label>
+                <div className="bot-templates">
+                  {templates.map(t => (
+                    <button key={t.id} type="button"
+                      className={`bot-template ${t.id === templateId ? 'is-active' : ''}`}
+                      aria-pressed={t.id === templateId}
+                      onClick={() => pickTemplate(t.id)}>
+                      <span className="bot-template-head">
+                        <strong>{t.name}</strong>
+                        <span className={`bot-template-rt rt-${t.runtime}`}>{t.runtime === 'node' ? 'Node.js' : 'Python'}</span>
+                      </span>
+                      <span className="bot-template-desc">{t.description}</span>
+                    </button>
+                  ))}
+                </div>
+                {currentTemplate && currentTemplate.env.length > 0 && (
+                  <p className="bot-template-hint">Completa abajo: {currentTemplate.env.map(k => <code key={k}>{k}</code>)}</p>
+                )}
+              </div>
+            )}
 
             {source === 'git' && (
               <div className="form-group">

@@ -5,11 +5,23 @@
 import { api } from './api'
 import type { Access } from '../utils/access'
 
+export type BotSource = 'upload' | 'git' | 'template'
+
+export interface BotTemplate {
+  id: string
+  name: string
+  runtime: 'node' | 'python'
+  runCommand: string
+  description: string
+  env: string[]
+}
+
 export interface Bot {
   id: number
   name: string
-  source: 'upload' | 'git'
+  source: BotSource
   repo?: string
+  template?: string
   runCommand: string
   autostart: boolean
   createdAt: string
@@ -36,10 +48,16 @@ export const botsService = {
     return data
   },
 
+  async templates(): Promise<BotTemplate[]> {
+    const { data } = await api.get('/api/bots/templates')
+    return Array.isArray(data?.templates) ? data.templates : []
+  },
+
   async create(payload: {
     name: string
-    source: 'upload' | 'git'
+    source: BotSource
     repo?: string
+    template?: string
     runCommand?: string
     env?: Record<string, string>
     autostart?: boolean

@@ -22,14 +22,48 @@ function isValidRepoUrl(url: string): boolean {
     || /^git@[\w.-]+:[\w./~-]+$/.test(url)
 }
 
+// ── Plantillas (backend/templates/bots/<id>) ─────────────
+export const TEMPLATES_DIR = path.join(__dirname, '../../templates/bots')
+export interface BotTemplate { id: string; name: string; runtime: 'node' | 'python'; runCommand: string; description: string; env: string[] }
+export function listTemplates(): BotTemplate[] {
+  try { return JSON.parse(fs.readFileSync(path.join(TEMPLATES_DIR, 'index.json'), 'utf8')) } catch { return [] }
+}
+
+// ── Node o Python según los archivos del bot ─────────────
+export type BotLang = 'node' | 'python' | null
+export function detectRuntime(dir: string): BotLang {
+  const has = (f: string) => fs.existsSync(path.join(dir, f))
+  if (has('package.json')) return 'node'
+  if (has('requirements.txt') || has('pyproject.toml') || has('main.py') || has('bot.py')) return 'python'
+  return null
+}
+
+// Variables que sí recibe un bot: nada de los secretos del panel
+// (DB, JWT, PANEL_SECRET_KEY…). El resto sale de su .env.
+const SAFE_ENV = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'TERM', 'TMPDIR',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
+  'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'NODE_USE_ENV_PROXY']
+export function baseEnv(dir: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { NODE_ENV: 'production', PYTHONUNBUFFERED: '1' }
+  for (const k of SAFE_ENV) if (process.env[k] !== undefined) env[k] = process.env[k]
+  // Python: el entorno virtual del bot va primero en el PATH
+  const venv = path.join(dir, '.venv')
+  if (fs.existsSync(path.join(venv, 'bin'))) {
+    env.VIRTUAL_ENV = venv
+    env.PATH = `${path.join(venv, 'bin')}:${env.PATH ?? '/usr/bin:/bin'}`
+  }
+  return env
+}
+
 export type BotStatus =
   | 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
 
 export interface BotMeta {
   id: number
   name: string
-  source: 'upload' | 'git'
+  source: 'upload' | 'git' | 'template'
   repo?: string
+  template?: string
   runCommand: string
   autostart: boolean
   createdAt: string
@@ -142,19 +176,23 @@ export class BotManager {
   // ── Crear ─────────────────────────────────────────────
   async createBot(input: {
     name: string
-    source: 'upload' | 'git'
+    source: 'upload' | 'git' | 'template'
     repo?: string
+    template?: string
     runCommand?: string
     env?: Record<string, string>
     autostart?: boolean
   }): Promise<BotMeta> {
+    const tpl = input.source === 'template' ? listTemplates().find((t) => t.id === input.template) : undefined
+    if (input.source === 'template' && !tpl) throw new Error('Plantilla no encontrada')
     const id = this.nextId++
     const meta: BotMeta = {
       id,
       name: input.name,
       source: input.source,
       repo: input.repo,
-      runCommand: input.runCommand || BOT_CONFIG.defaultRunCommand,
+      template: tpl?.id,
+      runCommand: input.runCommand || tpl?.runCommand || BOT_CONFIG.defaultRunCommand,
       autostart: input.autostart ?? true,
       createdAt: new Date().toISOString(),
       env: input.env || {},
@@ -180,26 +218,31 @@ export class BotManager {
         const detail = err?.stderr?.toString() || err?.stdout?.toString() || err?.message || ''
         throw new Error(`Error clonando repo: ${detail}`.trim())
       }
+    } else if (tpl) {
+      fs.cpSync(path.join(TEMPLATES_DIR, tpl.id), botDir, { recursive: true })
+      const example = path.join(botDir, '.env.example')
+      if (fs.existsSync(example)) fs.renameSync(example, path.join(botDir, '.env'))
     } else {
       fs.mkdirSync(botDir, { recursive: true })
     }
 
-    // Guarda el .env en el servidor (no se expone al frontend)
+    // Guarda el .env en el servidor (no se expone al frontend). En una
+    // plantilla se completan sus variables (DISCORD_TOKEN…) con lo enviado.
     if (meta.env && Object.keys(meta.env).length > 0) {
-      this.writeEnv(botDir, meta.env)
+      const current = this.parseEnvFile(path.join(botDir, '.env'))
+      const given = Object.fromEntries(Object.entries(meta.env).filter(([, v]) => v !== ''))
+      this.writeEnv(botDir, { ...current, ...given })
     }
+    // Los valores quedan solo en el .env del bot (no en bots.json)
+    meta.env = {}
 
     this.metas.set(id, meta)
     this.save()
 
-    // Si es git, instala dependencias de inmediato (visible en la consola)
-    if (meta.source === 'git') {
-      const rt = this.ensureRuntime(id)
-      try {
-        await this.installDeps(id)
-      } catch (err: any) {
-        this.pushLog(id, `[Error] npm install falló: ${err.message}`)
-      }
+    // Git o plantilla: instala dependencias de una vez (visible en la consola)
+    if (meta.source === 'git' || meta.source === 'template') {
+      this.ensureRuntime(id)
+      void this.installDeps(id).catch((err: Error) => this.pushLog(id, `[Error] Instalación falló: ${err.message}`))
     }
 
     return meta
@@ -227,7 +270,7 @@ export class BotManager {
   private spawnCmd(id: number, cmd: string, args: string[]): Promise<void> {
     return new Promise((resolve, reject) => {
       const dir = this.getBotDir(id)
-      const child = spawn(cmd, args, { cwd: dir, shell: true, env: process.env })
+      const child = spawn(cmd, args, { cwd: dir, shell: true, env: baseEnv(dir) })
       const sink = (d: Buffer) => this.pushLog(id, d.toString().replace(/\n+$/, ''))
       child.stdout?.on('data', sink)
       child.stderr?.on('data', sink)
@@ -239,10 +282,39 @@ export class BotManager {
   }
 
   // Instala dependencias (npm install) mostrando salida en la consola
-  private async installDeps(id: number): Promise<void> {
-    this.pushLog(id, '[Sistema] Instalando dependencias (npm install --omit=dev)...')
-    await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund', '--omit=dev'])
-    this.pushLog(id, '[Sistema] Dependencias instaladas.')
+  // Node: npm install · Python: entorno virtual .venv + pip install
+  private async installDeps(id: number, opts: { dev?: boolean } = {}): Promise<void> {
+    const dir = this.getBotDir(id)
+    const rt = detectRuntime(dir)
+    if (rt === 'python') {
+      if (!fs.existsSync(path.join(dir, '.venv', 'bin', 'python'))) {
+        this.pushLog(id, '[Sistema] Creando entorno de Python (.venv)...')
+        await this.spawnCmd(id, 'python3', ['-m', 'venv', '.venv'])
+      }
+      if (fs.existsSync(path.join(dir, 'requirements.txt'))) {
+        this.pushLog(id, '[Sistema] Instalando dependencias (pip install -r requirements.txt)...')
+        await this.spawnCmd(id, '.venv/bin/pip', ['install', '--disable-pip-version-check', '-q', '-r', 'requirements.txt'])
+      } else if (fs.existsSync(path.join(dir, 'pyproject.toml'))) {
+        this.pushLog(id, '[Sistema] Instalando el proyecto (pip install .)...')
+        await this.spawnCmd(id, '.venv/bin/pip', ['install', '--disable-pip-version-check', '-q', '.'])
+      }
+      this.pushLog(id, '[Sistema] Dependencias instaladas.')
+      return
+    }
+    if (rt === 'node') {
+      this.pushLog(id, `[Sistema] Instalando dependencias (npm install${opts.dev ? '' : ' --omit=dev'})...`)
+      await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund', ...(opts.dev ? [] : ['--omit=dev'])])
+      this.pushLog(id, '[Sistema] Dependencias instaladas.')
+      return
+    }
+    this.pushLog(id, '[Sistema] No hay package.json ni requirements.txt: nada que instalar.')
+  }
+
+  private needsInstall(dir: string): boolean {
+    const rt = detectRuntime(dir)
+    if (rt === 'node') return !fs.existsSync(path.join(dir, 'node_modules'))
+    if (rt === 'python') return !fs.existsSync(path.join(dir, '.venv'))
+    return false
   }
 
   // Registra los slash commands si el package.json tiene script "deploy" (una vez)
@@ -286,7 +358,7 @@ export class BotManager {
       return
     }
 
-    if (!fs.existsSync(path.join(botDir, 'node_modules'))) {
+    if (this.needsInstall(botDir)) {
       rt.status = 'installing'
       rt.emit('status', rt.status)
       try {
@@ -294,7 +366,7 @@ export class BotManager {
       } catch (err: any) {
         rt.status = 'crashed'
         rt.emit('status', rt.status)
-        this.pushLog(id, `[Error] Falló npm install: ${err.message}`)
+        this.pushLog(id, `[Error] Falló la instalación de dependencias: ${err.message}`)
         return
       }
     }
@@ -318,7 +390,8 @@ export class BotManager {
     rt.emit('status', rt.status)
 
     const botDir = this.getBotDir(id)
-    const env = { ...process.env, ...(meta.env || {}) }
+    // Entorno limpio + el .env del bot (+ variables antiguas guardadas en bots.json)
+    const env = { ...baseEnv(botDir), ...this.parseEnvFile(path.join(botDir, '.env')), ...(meta.env || {}) }
 
     let proc: ChildProcess
     try {
@@ -561,11 +634,9 @@ export class BotManager {
     if (!meta) throw new Error('Bot no encontrado')
     void (async () => {
       try {
-        this.pushLog(id, `[${meta.name}] [Panel] Instalando dependencias (npm install)...`)
-        await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund'])
-        this.pushLog(id, `[${meta.name}] [OK] Dependencias instaladas.`)
+        await this.installDeps(id, { dev: true })
       } catch (err: any) {
-        this.pushLog(id, `[${meta.name}] [Error] npm install falló: ${err.message}`)
+        this.pushLog(id, `[${meta.name}] [Error] La instalación falló: ${err.message}`)
       }
     })()
   }
@@ -599,8 +670,7 @@ export class BotManager {
         this.pushLog(id, `[${meta.name}] [Panel] Reiniciar e instalar: deteniendo...`)
         this.stopBot(id)
         await this.waitOffline(id)
-        this.pushLog(id, `[${meta.name}] [Panel] Instalando dependencias...`)
-        await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund'])
+        await this.installDeps(id, { dev: true })
         this.pushLog(id, `[${meta.name}] [Panel] Iniciando bot...`)
         this.startBot(id)
         this.pushLog(id, `[${meta.name}] [OK] Bot reiniciado con dependencias actualizadas.`)
@@ -636,8 +706,7 @@ export class BotManager {
           await this.waitOffline(id)
           this.pushLog(id, `[${meta.name}] [Panel] git pull...`)
           this.pullRepo(id)
-          this.pushLog(id, `[${meta.name}] [Panel] Instalando dependencias...`)
-          await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund'])
+          await this.installDeps(id, { dev: true })
           const pkg = this.readPkg(id)
           if (pkg?.scripts?.build) {
             this.pushLog(id, `[${meta.name}] [Panel] Compilando (npm run build)...`)

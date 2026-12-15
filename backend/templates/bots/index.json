@@ -1,0 +1,8 @@
+[
+  { "id": "discordjs", "name": "Bot de Discord (JavaScript)", "runtime": "node", "runCommand": "npm start",
+    "description": "discord.js v14 con comandos /ping y /hola. Solo pega el token.", "env": ["DISCORD_TOKEN"] },
+  { "id": "discordpy", "name": "Bot de Discord (Python)", "runtime": "python", "runCommand": "python main.py",
+    "description": "discord.py con comandos /ping y /hola. Solo pega el token.", "env": ["DISCORD_TOKEN"] },
+  { "id": "mineflayer", "name": "Bot de Minecraft (mineflayer)", "runtime": "node", "runCommand": "npm start",
+    "description": "Entra a un servidor, responde !ping y !pos en el chat y se reconecta solo.", "env": ["MC_HOST", "MC_PORT", "MC_USERNAME", "MC_AUTH"] }
+]

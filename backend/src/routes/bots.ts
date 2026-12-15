@@ -7,7 +7,7 @@ import path from 'path'
 import fs from 'fs'
 import { pipeline } from 'stream/promises'
 import { atLeast, type Access, type Level } from '../services/permissions'
-import { publicMeta } from '../bots/BotManager'
+import { publicMeta, listTemplates } from '../bots/BotManager'
 
 export default async function botsRoutes(fastify: FastifyInstance) {
   const can = (level: Level) => [fastify.requireServer('bot', level)]
@@ -17,24 +17,32 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     return { bots: await fastify.perms.filterList(request.user, 'bot', fastify.bots.listBots()) }
   })
 
+  // ── Plantillas para empezar un bot desde cero ────────
+  fastify.get('/api/bots/templates', { preHandler: [fastify.requireAdmin] }, async () => {
+    return { templates: listTemplates() }
+  })
+
   // ── Crear (solo admin) ───────────────────────────────
   fastify.post<{
     Body: {
       name: string
-      source: 'upload' | 'git'
+      source: 'upload' | 'git' | 'template'
       repo?: string
+      template?: string
       runCommand?: string
       env?: Record<string, string>
       autostart?: boolean
     }
   }>('/api/bots', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
 
-    const { name, source, repo, runCommand, env, autostart } = request.body
+    const { name, source, repo, template, runCommand, env, autostart } = request.body
     if (!name || !source) return reply.status(400).send({ error: 'missing_fields' })
     if (source === 'git' && !repo)
       return reply.status(400).send({ error: 'missing_repo' })
+    if (source === 'template' && !listTemplates().some((t) => t.id === template))
+      return reply.status(400).send({ error: 'invalid_template' })
     try {
-      const bot = await fastify.bots.createBot({ name, source, repo, runCommand, env, autostart })
+      const bot = await fastify.bots.createBot({ name, source, repo, template, runCommand, env, autostart })
       return { success: true, bot }
     } catch (err: any) {
       if (String(err?.message).startsWith('URL de repositorio no válida'))
