@@ -48,3 +48,7 @@ export const restoreDatabase = (id: number, file: File) => {
 
 export const resetDbPassword = (id: number) =>
   api.post(`/api/databases/${id}/password`).then(r => r.data)
+
+// Abre la base en Adminer: el backend deja una cookie limitada a /adminer
+export const openAdminer = (id: number) =>
+  api.post<{ url: string }>(`/api/databases/${id}/adminer`, {}, { withCredentials: true }).then(r => r.data.url)

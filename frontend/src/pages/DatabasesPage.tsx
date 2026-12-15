@@ -7,7 +7,7 @@ import DashboardLayout from '../layouts/DashboardLayout'
 import {
   listDatabases, createDatabase, deleteDatabase,
   startDatabase, stopDatabase, restartDatabase,
-  backupDatabase, restoreDatabase, resetDbPassword,
+  backupDatabase, restoreDatabase, resetDbPassword, openAdminer,
   type DBInstance,
 } from '../services/databases'
 import { toast } from '../components/Toast'
@@ -35,6 +35,27 @@ export default function DatabasesPage() {
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    // Nginx manda aquí si la sesión de Adminer venció
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('adminer') === 'expirado') {
+      toast.error('La sesión de Adminer venció. Ábrelo de nuevo desde la base.')
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [])
+
+  const adminer = async (id: number) => {
+    // La pestaña se abre al tiro (si no, el navegador la bloquea) y después se dirige
+    const tab = window.open('about:blank', '_blank')
+    try {
+      const url = await openAdminer(id)
+      if (tab) tab.location.assign(url)
+      else window.location.assign(url)
+    } catch (e) {
+      tab?.close()
+      flash(getApiError(e, 'No se pudo abrir Adminer'), false)
+    }
+  }
 
   const flash = (msg: string, ok: boolean) => {
     if (ok) toast.success(msg)
@@ -127,6 +148,9 @@ export default function DatabasesPage() {
                   <button className="btn btn-primary" onClick={() => act(() => startDatabase(db.id), 'Iniciado')}>Iniciar</button>
                 )}
                 <button className="btn btn-ghost" onClick={() => act(() => restartDatabase(db.id), 'Reiniciado')}>Reiniciar</button>
+                <button className="btn btn-ghost" disabled={db.status !== 'online'}
+                  title={db.status !== 'online' ? 'Inicia la base primero' : 'Ver y editar tablas en el navegador'}
+                  onClick={() => adminer(db.id)}>Adminer</button>
                 <button className="btn btn-ghost" onClick={() => act(() => backupDatabase(db.id, `backup-${Date.now()}.sql`), 'Respaldo listo')}>Backup</button>
                 <label className="btn btn-ghost db-upload">
                   Restaurar

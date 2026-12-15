@@ -40,6 +40,7 @@ import { TerrariaManager } from "./terraria/TerrariaManager";
 import { TeamSpeakManager } from "./teamspeak/TeamSpeakManager";
 import minecraftRoutes from "./routes/minecraft";
 import databasesRoutes from "./routes/databases";
+import adminerRoutes from "./routes/adminer";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
 import backupRoutes from "./routes/backups";
@@ -421,6 +422,7 @@ async function bootstrap() {
   await fastify.register(teamspeakRoutes);
   await fastify.register(publicRoutes);
   await fastify.register(databasesRoutes);
+  await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
   await fastify.register(logsRoutes);
