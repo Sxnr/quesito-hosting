@@ -183,7 +183,7 @@ elif iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT DROP|-j (DROP|REJECT)$'
 fi
 
 # fail2ban
-if ! command -v fail2ban-client >/dev/null; then apt-get install -y -qq fail2ban >/dev/null; fi
+if ! command -v fail2ban-client >/dev/null; then apt-get update -qq && apt-get install -y -qq fail2ban >/dev/null; fi
 mkdir -p /etc/fail2ban/jail.d
 cat > /etc/fail2ban/jail.d/quesito.conf <<'EOF'
 [sshd]
