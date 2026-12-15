@@ -43,6 +43,7 @@ import databasesRoutes from "./routes/databases";
 import adminerRoutes from "./routes/adminer";
 import webhostingRoutes from "./routes/webhosting";
 import botsRoutes from "./routes/bots";
+import botWebhookRoutes from "./routes/botWebhook";
 import backupRoutes from "./routes/backups";
 import fileRoutes from "./routes/files";
 import monitorRoutes from "./routes/monitor";
@@ -425,6 +426,7 @@ async function bootstrap() {
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
+  await fastify.register(botWebhookRoutes);
   await fastify.register(logsRoutes);
   await fastify.register(addonsRoutes);
 

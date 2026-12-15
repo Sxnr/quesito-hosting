@@ -35,6 +35,22 @@ export interface BotMeta {
   createdAt: string
   // env NO se serializa en las listas (se mantiene en el servidor)
   env?: Record<string, string>
+  // Auto-deploy por webhook de GitHub (secreto cifrado con secretBox)
+  webhook?: BotWebhook
+}
+
+export interface BotWebhook {
+  secret: string
+  branch: string | null        // null = la rama que tiene clonada el bot
+  last?: { at: string; ok: boolean; message: string; commit?: string }
+}
+
+// Lo que se puede mostrar de un bot (sin env ni secreto del webhook)
+export type PublicBotMeta = Omit<BotMeta, 'env' | 'webhook'> & { autoDeploy: boolean }
+export function publicMeta(m: BotMeta): PublicBotMeta {
+  const { env: _env, webhook, ...rest } = m
+  void _env
+  return { ...rest, autoDeploy: !!webhook }
 }
 
 interface BotRuntime extends EventEmitter {
@@ -92,12 +108,12 @@ export class BotManager {
   }
 
   // ── Listado (sin env por seguridad) ───────────────────
-  listBots(): Array<BotMeta & { status: BotStatus; startedAt: number | null }> {
+  listBots(): Array<PublicBotMeta & { status: BotStatus; startedAt: number | null }> {
     this.reload()
     return Array.from(this.metas.values()).map((m) => {
       const rt = this.runtimes.get(m.id)
       return {
-        ...m,
+        ...publicMeta(m),
         status: rt?.status ?? 'offline',
         startedAt: rt?.startedAt ?? null,
       }
@@ -596,29 +612,76 @@ export class BotManager {
 
   // ── Redeploy (git pull + install + build + restart) ─
   redeploy(id: number): void {
+    void this.runRedeploy(id, { startAfter: true })
+  }
+
+  // pull + install + build y (si corresponde) arrancar. Devuelve si salió bien.
+  // Si llega otro pedido mientras corre, se hace UNA vez más al terminar.
+  private deploying = new Map<number, { again: boolean; startAfter: boolean }>()
+  async runRedeploy(id: number, opts: { startAfter: boolean }): Promise<boolean> {
     const meta = this.metas.get(id)
-    if (!meta) throw new Error('Bot no es de origen git')
-    void (async () => {
-      try {
-        this.pushLog(id, `[${meta.name}] [Panel] Redeploy: deteniendo...`)
-        this.stopBot(id)
-        await this.waitOffline(id)
-        this.pushLog(id, `[${meta.name}] [Panel] git pull...`)
-        this.pullRepo(id)
-        this.pushLog(id, `[${meta.name}] [Panel] Instalando dependencias...`)
-        await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund'])
-        const pkg = this.readPkg(id)
-        if (pkg?.scripts?.build) {
-          this.pushLog(id, `[${meta.name}] [Panel] Compilando (npm run build)...`)
-          await this.spawnCmd(id, 'npm', ['run', 'build'])
+    if (!meta) throw new Error('Bot no encontrado')
+    if (meta.source !== 'git') throw new Error('El bot no es de origen git')
+    const running = this.deploying.get(id)
+    if (running) { running.again = true; running.startAfter ||= opts.startAfter; return true }
+    const state = { again: false, startAfter: opts.startAfter }
+    this.deploying.set(id, state)
+    let ok = true
+    try {
+      do {
+        state.again = false
+        try {
+          this.pushLog(id, `[${meta.name}] [Panel] Redeploy: deteniendo...`)
+          this.stopBot(id)
+          await this.waitOffline(id)
+          this.pushLog(id, `[${meta.name}] [Panel] git pull...`)
+          this.pullRepo(id)
+          this.pushLog(id, `[${meta.name}] [Panel] Instalando dependencias...`)
+          await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund'])
+          const pkg = this.readPkg(id)
+          if (pkg?.scripts?.build) {
+            this.pushLog(id, `[${meta.name}] [Panel] Compilando (npm run build)...`)
+            await this.spawnCmd(id, 'npm', ['run', 'build'])
+          }
+          if (state.startAfter) {
+            this.pushLog(id, `[${meta.name}] [Panel] Iniciando bot...`)
+            this.startBot(id)
+          }
+          this.pushLog(id, `[${meta.name}] [OK] Redeploy completado.`)
+          ok = true
+        } catch (err) {
+          ok = false
+          this.pushLog(id, `[${meta.name}] [Error] redeploy falló: ${(err as Error).message}`)
         }
-        this.pushLog(id, `[${meta.name}] [Panel] Iniciando bot...`)
-        this.startBot(id)
-        this.pushLog(id, `[${meta.name}] [OK] Redeploy completado.`)
-      } catch (err: any) {
-        this.pushLog(id, `[${meta.name}] [Error] redeploy falló: ${err.message}`)
-      }
-    })()
+      } while (state.again)
+    } finally {
+      this.deploying.delete(id)
+    }
+    return ok
+  }
+
+  isRunning(id: number): boolean {
+    const st = this.runtimes.get(id)?.status
+    return st === 'online' || st === 'starting' || st === 'installing'
+  }
+
+  // Rama y commit actuales del repo clonado
+  gitHead(id: number): { branch: string | null; commit: string | null } {
+    const cwd = this.getBotDir(id)
+    const run = (args: string[]) => {
+      try { return execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' }).trim() } catch { return null }
+    }
+    const branch = run(['rev-parse', '--abbrev-ref', 'HEAD'])
+    return { branch: branch && branch !== 'HEAD' ? branch : null, commit: run(['rev-parse', '--short', 'HEAD']) }
+  }
+
+  // ── Webhook de GitHub ────────────────────────────────
+  setWebhook(id: number, hook: BotWebhook | null): void {
+    const meta = this.getMeta(id)
+    if (!meta) throw new Error('Bot no encontrado')
+    if (hook) meta.webhook = hook
+    else delete meta.webhook
+    this.save()
   }
 
   private parseEnvFile(filePath: string): Record<string, string> {

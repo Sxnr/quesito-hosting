@@ -296,3 +296,21 @@
 
 .bot-env-textarea { width: 100%; min-height: 160px; resize: vertical; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border); border-radius: 8px; padding: 12px 14px; font-family: var(--font-mono); font-size: 13px; line-height: 1.5; }
 .bot-env-textarea:focus { outline: none; border-color: var(--color-primary); }
+
+/* ── Auto-deploy (webhook de GitHub) ─────────────────── */
+.bot-hook-field {
+  display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  padding: 6px 0; border-bottom: 1px solid var(--border, rgba(255,255,255,.06)); font-size: 13px;
+}
+.bot-hook-field > span { color: var(--text-muted, #999); }
+.bot-hook-field code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.bot-hook-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bot-hook-actions .input { flex: 1 1 200px; min-width: 0; }
+.bot-hook-warn { color: var(--warning, #f5b041); }
+.bot-hook-last { font-size: 13px; margin-top: 10px; }
+.bot-hook-last.ok { color: var(--success, #3ecf8e); }
+.bot-hook-last.bad { color: var(--danger, #f87171); }
+@media (max-width: 520px) {
+  .bot-hook-field { grid-template-columns: minmax(0, 1fr) auto; }
+  .bot-hook-field > span { grid-column: 1 / -1; }
+}

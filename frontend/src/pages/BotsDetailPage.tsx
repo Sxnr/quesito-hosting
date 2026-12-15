@@ -12,6 +12,7 @@ import ConsoleLine from '../components/ConsoleLine'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
 import LogDownloadButton from '../components/LogDownloadButton'
+import BotAutoDeploy from '../components/bots/BotAutoDeploy'
 import '../styles/bots.css'
 
 type Tab = 'console' | 'files' | 'config'
@@ -645,6 +646,10 @@ export default function BotsDetailPage() {
               </div>
             </div>
 
+            )}
+
+            {bot.source === 'git' && can(bot.access, 'files') && (
+              <BotAutoDeploy botId={bot.id} access={bot.access} />
             )}
 
             {bot.access === 'admin' && (

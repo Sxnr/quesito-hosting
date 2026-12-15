@@ -7,6 +7,7 @@ import path from 'path'
 import fs from 'fs'
 import { pipeline } from 'stream/promises'
 import { atLeast, type Access, type Level } from '../services/permissions'
+import { publicMeta } from '../bots/BotManager'
 
 export default async function botsRoutes(fastify: FastifyInstance) {
   const can = (level: Level) => [fastify.requireServer('bot', level)]
@@ -52,7 +53,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       if (!bot) return reply.status(404).send({ error: 'not_found' })
       const rt = fastify.bots.getRuntime(id)
       return {
-        ...bot,
+        ...publicMeta(bot),
         access: (request as typeof request & { access?: Access }).access,
         status: rt?.status ?? 'offline',
         startedAt: rt?.startedAt ?? null,
