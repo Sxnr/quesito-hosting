@@ -51,6 +51,13 @@ fi
 AHORA=$("${G[@]}" rev-parse --short HEAD)
 [ "$ANTES" = "$AHORA" ] && ok "Ya estaba al día ($AHORA)" || ok "$ANTES → $AHORA"
 
+# Helper de root (modo sin root): se reinstala si cambió en el código
+HELPER=/usr/local/sbin/quesito-helper
+if [ -f "$HELPER" ] && ! cmp -s "$APP_DIR/deploy/sin-root/quesito-helper" "$HELPER"; then
+  install -o root -g root -m 0755 "$APP_DIR/deploy/sin-root/quesito-helper" "$HELPER"
+  ok "quesito-helper actualizado"
+fi
+
 paso "2. Backend"
 cd "$APP_DIR/backend"
 run npm ci --no-audit --no-fund --loglevel=error

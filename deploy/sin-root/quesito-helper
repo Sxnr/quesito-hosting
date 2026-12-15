@@ -12,7 +12,10 @@
 #   restart nginx|postgresql|ssh|fail2ban
 #   poweroff
 #   nft-list
-#   nginx-site write <id> <dominio> <carpeta> <puerto-php|0>
+#   nginx-site write <id> <dominio> <carpeta> <puerto-php|0> [ssl 0|1]
+#   ssl issue <dominio> [correo]   (certificado Let's Encrypt, webroot)
+#   ssl status <dominio>           (fecha de vencimiento o "none")
+#   ssl delete <dominio>
 #   nginx-site remove <id> <dominio>
 #   php-pool write <id> <puerto> <carpeta>
 #   php-pool remove <id>
@@ -26,6 +29,8 @@ NGINX_AVAILABLE=/etc/nginx/sites-available
 NGINX_ENABLED=/etc/nginx/sites-enabled
 PHP_POOLS=/etc/php/8.2/fpm/pool.d
 PHP_SERVICE=php8.2-fpm
+ACME_DIR=/var/lib/quesito-acme
+ACME_EMAIL=""
 # shellcheck disable=SC1090
 [[ -f "$CONF" && "$(stat -c %u "$CONF")" == 0 ]] && source "$CONF"
 
@@ -47,6 +52,8 @@ webroot() {
 }
 
 site_file() { echo "completo-web-$1-$2"; }
+email()  { [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "correo inválido"; }
+cert_dir() { echo "/etc/letsencrypt/live/$1"; }
 
 cmd=${1:-}; shift || true
 case "$cmd" in
@@ -76,7 +83,7 @@ case "$cmd" in
     file=$(site_file "$id" "$name")
     case "$sub" in
       write)
-        root=${4:-}; php=${5:-0}
+        root=${4:-}; php=${5:-0}; ssl=${6:-0}
         webroot "$root"
         if [[ "$php" == 0 ]]; then
           phpblock='    location ~ \.php$ { return 403; }'
@@ -87,21 +94,47 @@ case "$cmd" in
       fastcgi_pass 127.0.0.1:$php;
     }"
         fi
-        tmp=$(mktemp)
-        cat > "$tmp" <<CONF
-server {
-    listen 80;
-    server_name $name;
-    root $root;
+        acme="    location ^~ /.well-known/acme-challenge/ { root $ACME_DIR; default_type text/plain; }"
+        body="    root $root;
     index index.html index.htm index.php;
     location / {
         try_files \$uri \$uri/ =404;
     }
 $phpblock
     access_log /var/log/nginx/completo-web-$id.log;
-    error_log /var/log/nginx/completo-web-$id.error.log;
+    error_log /var/log/nginx/completo-web-$id.error.log;"
+        cd_=$(cert_dir "$name")
+        tmp=$(mktemp)
+        if [[ "$ssl" == 1 && -f "$cd_/fullchain.pem" ]]; then
+          cat > "$tmp" <<CONF
+server {
+    listen 80;
+    server_name $name;
+$acme
+    location / { return 301 https://\$host\$request_uri; }
+}
+server {
+    listen 443 ssl http2;
+    server_name $name;
+    ssl_certificate $cd_/fullchain.pem;
+    ssl_certificate_key $cd_/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:quesito_ssl:10m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+$acme
+$body
 }
 CONF
+        else
+          cat > "$tmp" <<CONF
+server {
+    listen 80;
+    server_name $name;
+$acme
+$body
+}
+CONF
+        fi
         install -o root -g root -m 0644 "$tmp" "$NGINX_AVAILABLE/$file"
         rm -f "$tmp"
         ln -sfn "$NGINX_AVAILABLE/$file" "$NGINX_ENABLED/$file" ;;
@@ -137,6 +170,31 @@ CONF
       remove)
         rm -f -- "$file" ;;
       *) die "php-pool: usa write o remove" ;;
+    esac ;;
+
+  ssl)
+    sub=${1:-}; name=${2:-}
+    domain "$name"
+    case "$sub" in
+      issue)
+        mail=${3:-$ACME_EMAIL}
+        if ! command -v certbot >/dev/null; then
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot >/dev/null || die "no se pudo instalar certbot"
+        fi
+        install -d -m 0755 "$ACME_DIR"
+        # Recargar Nginx cuando certbot renueve (el temporizador de certbot ya viene activo)
+        install -d /etc/letsencrypt/renewal-hooks/deploy
+        printf '#!/bin/sh\nnginx -t -q && systemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/deploy/quesito-nginx
+        chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/quesito-nginx
+        if [[ -n "$mail" ]]; then email "$mail"; who=(--email "$mail"); else who=(--register-unsafely-without-email); fi
+        certbot certonly --webroot -w "$ACME_DIR" -d "$name" --non-interactive --agree-tos \
+          --keep-until-expiring "${who[@]}" 2>&1 | tail -15 ;;
+      status)
+        f="$(cert_dir "$name")/fullchain.pem"
+        if [[ -f "$f" ]]; then openssl x509 -enddate -noout -in "$f" | cut -d= -f2; else echo none; fi ;;
+      delete)
+        command -v certbot >/dev/null && certbot delete --cert-name "$name" --non-interactive >/dev/null 2>&1 || true ;;
+      *) die "ssl: usa issue, status o delete" ;;
     esac ;;
 
   *)

@@ -12,6 +12,7 @@ export interface WebSite {
   php_version: string | null
   fpm_port: number | null
   ssl: boolean
+  ssl_expires?: string | null
   status: string
   created_by: number | null
 }
@@ -58,3 +59,9 @@ export const uploadFile = (id: number, path: string, file: File) => {
     headers: { 'Content-Type': 'multipart/form-data' },
   }).then(r => r.data)
 }
+
+export const enableSsl = (id: number) =>
+  api.post<{ success: boolean; expires: string | null }>(`/api/web/${id}/ssl`, {}, { timeout: 320_000 }).then(r => r.data)
+
+export const disableSsl = (id: number) =>
+  api.delete(`/api/web/${id}/ssl`).then(r => r.data)

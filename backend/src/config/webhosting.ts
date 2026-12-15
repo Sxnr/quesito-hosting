@@ -19,6 +19,11 @@ export const WEB_MODULE_CONFIG = {
     '/etc/nginx/sites-enabled',
   nginxReloadCmd: process.env.NGINX_RELOAD_CMD || 'systemctl reload nginx',
 
+  // Let's Encrypt: carpeta para la verificación http-01 y certificados
+  acmeDir: process.env.ACME_DIR || '/var/lib/quesito-acme',
+  acmeEmail: process.env.LETSENCRYPT_EMAIL || '',
+  letsencryptLive: process.env.LETSENCRYPT_LIVE || '/etc/letsencrypt/live',
+
   // Binarios
   phpFpm: process.env.PHP_FPM || 'php-fpm',
   phpFpmPoolsDir: process.env.PHP_FPM_POOLS_DIR || '/etc/php/8.2/fpm/pool.d',

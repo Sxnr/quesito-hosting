@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react'
 import DashboardLayout from '../layouts/DashboardLayout'
 import {
   listSites, createSite, deleteSite, startSite, stopSite,
-  listFiles, readFile, writeFile, deleteFile, uploadFile,
+  listFiles, readFile, writeFile, deleteFile, uploadFile, enableSsl, disableSsl,
   type WebSite, type FileEntry,
 } from '../services/web'
 import { toast } from '../components/Toast'
@@ -21,6 +21,7 @@ export default function WebPage() {
   const [name, setName]   = useState('')
   const [php, setPhp]     = useState(false)
   const [busy, setBusy]   = useState(false)
+  const [sslBusy, setSslBusy] = useState<number | null>(null)
 
   // File manager
   const [current, setCurrent]   = useState<WebSite | null>(null)
@@ -52,6 +53,13 @@ export default function WebPage() {
     try { await fn(); flash(msg, true) }
     catch (e) { flash(getApiError(e, 'Error'), false) }
     finally { load() }
+  }
+
+  const turnOnSsl = async (s: WebSite) => {
+    setSslBusy(s.id)
+    try { await enableSsl(s.id); flash(`HTTPS activo en ${s.name}`, true) }
+    catch (e) { flash(getApiError(e, 'No se pudo activar HTTPS'), false) }
+    finally { setSslBusy(null); load() }
   }
 
   const openSite = async (site: WebSite) => {
@@ -137,6 +145,11 @@ export default function WebPage() {
               </div>
               <div className="db-card-meta">
                 <span>{s.php_enabled ? 'PHP habilitado' : 'Estático'}</span>
+                <span>
+                  {s.ssl
+                    ? <>🔒 HTTPS{s.ssl_expires ? ` · vence ${new Date(s.ssl_expires).toLocaleDateString()} (se renueva solo)` : ''}</>
+                    : 'Sin HTTPS'}
+                </span>
                 <span>{s.root_dir}</span>
               </div>
               <div className="db-card-actions">
@@ -145,6 +158,15 @@ export default function WebPage() {
                   <button className="btn btn-ghost" onClick={() => act(() => stopSite(s.id), 'Sitio detenido')}>Detener</button>
                 ) : (
                   <button className="btn btn-primary" onClick={() => act(() => startSite(s.id), 'Sitio publicado')}>Publicar</button>
+                )}
+                {s.ssl ? (
+                  <button className="btn btn-ghost" onClick={() => act(() => disableSsl(s.id), 'HTTPS desactivado')}>Quitar HTTPS</button>
+                ) : (
+                  <button className="btn btn-ghost" disabled={s.status !== 'online' || sslBusy === s.id}
+                    title={s.status !== 'online' ? 'Publica el sitio primero' : 'Pide un certificado gratis a Let\'s Encrypt'}
+                    onClick={() => turnOnSsl(s)}>
+                    {sslBusy === s.id ? 'Pidiendo certificado…' : 'Activar HTTPS'}
+                  </button>
                 )}
                 <button className="btn btn-danger" onClick={() => act(() => deleteSite(s.id), 'Sitio eliminado')}>Eliminar</button>
               </div>

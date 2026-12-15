@@ -359,6 +359,8 @@ NGINX_RELOAD_CMD=systemctl reload nginx
 PHP_FPM=/usr/sbin/php-fpm8.2
 PHP_FPM_POOLS_DIR=/etc/php/8.2/fpm/pool.d
 WEB_FPM_BASE_PORT=9000
+# HTTPS: botón "Activar HTTPS" en cada sitio (puertos 80 y 443 abiertos en el router)
+# LETSENCRYPT_EMAIL=tu@correo.com
 ```
 
 **frontend/.env**

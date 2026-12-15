@@ -5,7 +5,7 @@
 // Sin Docker.
 // =========================================================
 
-import { execSync } from 'child_process'
+import { execSync, execFileSync } from 'child_process'
 import { helper, isRoot } from '../utils/privileged'
 import { EventEmitter } from 'events'
 import path from 'path'
@@ -27,8 +27,62 @@ interface SiteRow {
 }
 
 
+// Config de Nginx de un sitio. Siempre deja pasar /.well-known/acme-challenge
+// (para emitir y renovar certificados); con SSL y certificado, el puerto 80
+// solo redirige a https. Igual que deploy/sin-root/quesito-helper.
+export function buildNginxConf(
+  site: Pick<SiteRow, 'id' | 'name' | 'root_dir' | 'php_enabled' | 'fpm_port' | 'ssl'>,
+  cert: { fullchain: string; privkey: string } | null,
+  acmeDir = WEB_MODULE_CONFIG.acmeDir,
+): string {
+  const php = site.php_enabled
+    ? `    location ~ \\.php$ {\n      include snippets/fastcgi-php.conf;\n      fastcgi_pass 127.0.0.1:${site.fpm_port};\n    }`
+    : `    location ~ \\.php$ { return 403; }`
+  const acme = `    location ^~ /.well-known/acme-challenge/ { root ${acmeDir}; default_type text/plain; }`
+  const body = [
+    `    root ${site.root_dir};`,
+    `    index index.html index.htm index.php;`,
+    `    location / {`,
+    `        try_files $uri $uri/ =404;`,
+    `    }`,
+    php,
+    `    access_log /var/log/nginx/completo-web-${site.id}.log;`,
+    `    error_log /var/log/nginx/completo-web-${site.id}.error.log;`,
+  ].join('\n')
+  if (site.ssl && cert) {
+    return [
+      `server {`, `    listen 80;`, `    server_name ${site.name};`, acme,
+      `    location / { return 301 https://$host$request_uri; }`, `}`,
+      `server {`, `    listen 443 ssl http2;`, `    server_name ${site.name};`,
+      `    ssl_certificate ${cert.fullchain};`, `    ssl_certificate_key ${cert.privkey};`,
+      `    ssl_protocols TLSv1.2 TLSv1.3;`, `    ssl_session_cache shared:quesito_ssl:10m;`,
+      `    add_header Strict-Transport-Security "max-age=31536000" always;`,
+      acme, body, `}`, ``,
+    ].join('\n')
+  }
+  return [`server {`, `    listen 80;`, `    server_name ${site.name};`, acme, body, `}`, ``].join('\n')
+}
+
+function certPaths(domain: string): { fullchain: string; privkey: string } | null {
+  const dir = path.join(WEB_MODULE_CONFIG.letsencryptLive, domain)
+  const fullchain = path.join(dir, 'fullchain.pem')
+  return fs.existsSync(fullchain) ? { fullchain, privkey: path.join(dir, 'privkey.pem') } : null
+}
+
 function isTextFile(p: string): boolean {
   return /\.(txt|html|htm|css|js|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|md|php|env|lock|gitignore)$/i.test(p)
+}
+
+// Traduce los errores típicos de certbot a algo accionable
+export function sslHint(raw: string): string {
+  const m = raw.toLowerCase()
+  if (m.includes('nxdomain') || m.includes('dns problem')) return 'El dominio no existe o todavía no apunta a tu IP (revisa el DNS).'
+  if (m.includes('timeout') || m.includes('connection refused') || m.includes('fetching http'))
+    return 'Let\'s Encrypt no pudo entrar al sitio por el puerto 80: ábrelo en el router (TCP 80 y 443 hacia este equipo).'
+  if (m.includes('too many') || m.includes('rate limit')) return 'Let\'s Encrypt limitó los intentos para este dominio. Espera una hora y vuelve a probar.'
+  if (m.includes('unauthorized') || m.includes('404')) return 'Let\'s Encrypt llegó a otro servidor: el dominio no apunta a esta casa (o Cloudflare lo está desviando).'
+  const last = raw.trim().split('\n').filter(Boolean).slice(-2).join(' ')
+  return 'No se pudo emitir el certificado: ' + (last || 'error desconocido')
 }
 
 export class WebHostingManager extends EventEmitter {
@@ -58,34 +112,10 @@ export class WebHostingManager extends EventEmitter {
     // Sin root: el helper genera el archivo con datos validados
     if (!isRoot()) {
       helper(['nginx-site', 'write', String(site.id), site.name, site.root_dir,
-        site.php_enabled ? String(site.fpm_port) : '0'])
+        site.php_enabled ? String(site.fpm_port) : '0', site.ssl ? '1' : '0'])
       return
     }
-    const root = site.root_dir
-    const fastcgi = site.php_enabled
-      ? `    location ~ \\.php$ {
-      include snippets/fastcgi-php.conf;
-      fastcgi_pass 127.0.0.1:${site.fpm_port};
-    }\n`
-      : `    location ~ \\.php$ { return 403; }\n`
-
-    const conf = [
-      `server {`,
-      `    listen 80;`,
-      `    server_name ${site.name};`,
-      `    root ${root};`,
-      `    index index.html index.htm index.php;`,
-      `    location / {`,
-      `        try_files $uri $uri/ =404;`,
-      `    }`,
-      fastcgi,
-      `    access_log /var/log/nginx/completo-web-${site.id}.log;`,
-      `    error_log /var/log/nginx/completo-web-${site.id}.error.log;`,
-      `}`,
-      ``,
-    ].join('\n')
-
-    fs.writeFileSync(this.nginxConfPath(site.id, site.name), conf)
+    fs.writeFileSync(this.nginxConfPath(site.id, site.name), buildNginxConf(site, certPaths(site.name)))
     const enabled = this.nginxEnabledPath(site.id, site.name)
     if (fs.existsSync(enabled)) fs.unlinkSync(enabled)
     fs.symlinkSync(this.nginxConfPath(site.id, site.name), enabled)
@@ -188,6 +218,7 @@ export class WebHostingManager extends EventEmitter {
     if (site) {
       this.removeNginxConfig(site)
       this.removePhpPool(site)
+      if (site.ssl) this.deleteCert(site.name)
       if (fs.existsSync(site.root_dir)) fs.rmSync(site.root_dir, { recursive: true, force: true })
     }
     await this.db.query('DELETE FROM web_sites WHERE id=$1', [id])
@@ -214,6 +245,78 @@ export class WebHostingManager extends EventEmitter {
     this.reloadNginx()
     if (site.php_enabled) this.reloadPhpFpm()
     await this.db.query("UPDATE web_sites SET status='offline' WHERE id=$1", [id])
+  }
+
+  // ── SSL (Let's Encrypt) ─────────────────────────────────
+  // Emite el certificado por webroot: el sitio tiene que estar publicado y
+  // el dominio debe apuntar a esta casa con el puerto 80 abierto.
+  async enableSsl(id: number): Promise<{ expires: string | null }> {
+    const site = await this.getSite(id)
+    if (!site) throw new Error('Sitio no encontrado')
+    if (site.status !== 'online') throw new Error('Publica el sitio antes de activar HTTPS')
+    if (!site.name.includes('.')) throw new Error('Para HTTPS el sitio necesita un dominio real (ej: misitio.com)')
+    // 1. Config con la ruta de verificación (sin SSL todavía)
+    this.writeNginxConfig({ ...site, ssl: false })
+    this.reloadNginx()
+    // 2. Pedir el certificado
+    const email = WEB_MODULE_CONFIG.acmeEmail
+    try {
+      if (isRoot()) {
+        fs.mkdirSync(WEB_MODULE_CONFIG.acmeDir, { recursive: true })
+        execFileSync('certbot', ['certonly', '--webroot', '-w', WEB_MODULE_CONFIG.acmeDir, '-d', site.name,
+          '--non-interactive', '--agree-tos', '--keep-until-expiring',
+          ...(email ? ['--email', email] : ['--register-unsafely-without-email'])],
+        { timeout: 180_000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+      } else {
+        helper(['ssl', 'issue', site.name, ...(email ? [email] : [])], 300_000)
+      }
+    } catch (e) {
+      const msg = (e as { stderr?: string; message: string }).stderr || (e as Error).message
+      throw new Error(sslHint(msg))
+    }
+    const expires = this.sslExpiry(site.name)
+    if (!expires) throw new Error('Certbot terminó pero no se encontró el certificado')
+    // 3. Config final con https
+    await this.db.query('UPDATE web_sites SET ssl = true WHERE id = $1', [id])
+    const updated = { ...site, ssl: true }
+    this.sites.set(id, updated)
+    this.writeNginxConfig(updated)
+    this.reloadNginx()
+    return { expires }
+  }
+
+  async disableSsl(id: number): Promise<void> {
+    const site = await this.getSite(id)
+    if (!site) throw new Error('Sitio no encontrado')
+    await this.db.query('UPDATE web_sites SET ssl = false WHERE id = $1', [id])
+    const updated = { ...site, ssl: false }
+    this.sites.set(id, updated)
+    if (site.status === 'online') { this.writeNginxConfig(updated); this.reloadNginx() }
+  }
+
+  private deleteCert(domain: string): void {
+    try {
+      if (isRoot()) execFileSync('certbot', ['delete', '--cert-name', domain, '--non-interactive'], { stdio: 'ignore', timeout: 60_000 })
+      else helper(['ssl', 'delete', domain], 60_000)
+    } catch { /* sin certbot o sin certificado */ }
+  }
+
+  // Fecha de vencimiento del certificado (ISO) o null si no hay
+  sslExpiry(domain: string): string | null {
+    try {
+      let out: string
+      if (isRoot()) {
+        const c = certPaths(domain)
+        if (!c) return null
+        out = execFileSync('openssl', ['x509', '-enddate', '-noout', '-in', c.fullchain], { encoding: 'utf8' })
+          .trim().replace(/^notAfter=/, '')
+      } else {
+        out = helper(['ssl', 'status', domain])
+      }
+      if (!out || out === 'none') return null
+      const d = new Date(out)
+      return Number.isNaN(d.getTime()) ? null : d.toISOString()
+    } catch { return null }
   }
 
   private async _nextFpmPort(): Promise<number> {

@@ -9,7 +9,9 @@ import fs from 'fs'
 export default async function webhostingRoutes(fastify: FastifyInstance) {
   // ── Listar ──────────────────────────────────────────────
   fastify.get('/api/web', { preHandler: [fastify.requireAdmin] }, async () => {
-    return { sites: await fastify.web.listSites() }
+    const sites = await fastify.web.listSites()
+    // Vencimiento del certificado de los sitios con HTTPS
+    return { sites: sites.map(s => ({ ...s, ssl_expires: s.ssl ? fastify.web.sslExpiry(s.name) : null })) }
   })
 
   // ── Crear (solo admin) ──────────────────────────────────
@@ -61,6 +63,21 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
         catch (err: any) { return reply.status(500).send({ error: `${verb}_error`, message: err.message }) }
       })
   }
+
+  // ── HTTPS (Let's Encrypt) ───────────────────────────────
+  fastify.post<{ Params: { id: string } }>('/api/web/:id/ssl', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
+    const id = parseInt(request.params.id)
+    if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
+    try { return { success: true, ...(await fastify.web.enableSsl(id)) } }
+    catch (err) { return reply.status(400).send({ error: 'ssl_error', message: (err as Error).message }) }
+  })
+
+  fastify.delete<{ Params: { id: string } }>('/api/web/:id/ssl', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
+    const id = parseInt(request.params.id)
+    if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
+    try { await fastify.web.disableSsl(id); return { success: true } }
+    catch (err) { return reply.status(400).send({ error: 'ssl_error', message: (err as Error).message }) }
+  })
 
   // ── File manager ────────────────────────────────────────
   fastify.get<{ Params: { id: string }; Querystring: { dir?: string } }>(
