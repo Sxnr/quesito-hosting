@@ -34,7 +34,6 @@
 
 .db-upload { cursor: pointer; display: inline-flex; }
 
-.btn-sm { padding: 4px 8px; font-size: 12px; }
 
 .web-php-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-faint); }
 

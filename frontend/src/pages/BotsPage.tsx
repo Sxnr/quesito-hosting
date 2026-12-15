@@ -2,6 +2,7 @@
 // BOTS PAGE — Lista de bots y creación
 // =========================================================
 
+import PageHelp from '../components/PageHelp'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
@@ -11,27 +12,17 @@ import { getApiError } from '../services/api'
 import Skeleton from '../components/Skeleton'
 import EmptyState from '../components/EmptyState'
 import '../styles/bots.css'
+import '../styles/minecraft.css'
+import ServerIdentity, { StatePill } from '../components/ServerIdentity'
+import { IconArrowRight, IconPlay, IconRestart, IconStop } from '../components/icons'
 import { can, isAdmin } from '../utils/access'
 
 type StatusKey = 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
 
-const STATUS_CLASS: Record<StatusKey, string> = {
-  offline:    'status-dot--offline',
-  starting:   'status-dot--starting',
-  online:     'status-dot--online',
-  stopping:   'status-dot--stopping',
-  crashed:    'status-dot--offline',
-  installing: 'status-dot--starting',
-}
-
-const STATUS_LABEL: Record<StatusKey, string> = {
-  offline:    'Apagado',
-  starting:   'Iniciando',
-  online:     'En línea',
-  stopping:   'Deteniendo',
-  crashed:    'Caído',
-  installing: 'Instalando',
-}
+const SOURCE_LABEL = (bot: Bot) =>
+  bot.source === 'git' ? (bot.repo ?? 'git').replace(/^https?:\/\/(www\.)?github\.com\//, '').replace(/\.git$/, '')
+  : bot.source === 'template' ? `Plantilla ${bot.template ?? ''}`.trim()
+  : 'Archivos subidos'
 
 function BotCard({ bot, onOpen, onAction }: {
   bot: Bot
@@ -39,38 +30,30 @@ function BotCard({ bot, onOpen, onAction }: {
   onAction: (action: 'start' | 'stop' | 'restart') => void
 }) {
   const status = (bot.status as StatusKey) || 'offline'
+  const running = status === 'online' || status === 'starting'
   return (
-    <div className="bot-card card">
-      <div className="bot-card-top">
-        <div className="bot-card-info">
-          <div>
-            <h3 className="bot-card-name">{bot.name}</h3>
-            <span className="bot-card-meta">
-              {bot.source === 'git' ? `git · ${bot.repo ?? '—'}` : bot.source === 'template' ? `plantilla · ${bot.template ?? '—'}` : 'archivos'}
-            </span>
-          </div>
-        </div>
-        <span className={`bot-status bot-status--${status}`}>
-          <span className={`status-dot ${STATUS_CLASS[status]}`} />
-          {STATUS_LABEL[status]}
-        </span>
+    <div className="mc-instance-card bot-card" role="button" tabIndex={0} onClick={onOpen}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen() } }}>
+      <div className="mc-instance-card-header">
+        <ServerIdentity game="bots" state={status} name={bot.name} meta={SOURCE_LABEL(bot)} />
+        <StatePill state={status} />
       </div>
 
       <div className="bot-card-cmd">
-        <span className="bot-card-cmd-label">Comando</span>
+        <span className="bot-card-cmd-label">$</span>
         <code className="bot-card-cmd-value">{bot.runCommand}</code>
       </div>
 
-      <div className="bot-card-actions">
-        {!can(bot.access, 'operate') ? null : status === 'online' || status === 'starting' ? (
-          <button className="btn btn-ghost" onClick={() => onAction('stop')}>Detener</button>
+      <div className="mc-instance-actions" onClick={(e) => e.stopPropagation()}>
+        {can(bot.access, 'operate') && (running ? (
+          <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => onAction('stop')}><IconStop size={11} />Detener</button>
         ) : (
-          <button className="btn btn-primary" onClick={() => onAction('start')}>Iniciar</button>
-        )}
+          <button className="mc-btn mc-btn--success mc-btn--sm" onClick={() => onAction('start')}><IconPlay size={12} />Iniciar</button>
+        ))}
         {can(bot.access, 'operate') && (
-          <button className="btn btn-ghost" onClick={() => onAction('restart')}>Reiniciar</button>
+          <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => onAction('restart')}><IconRestart size={13} />Reiniciar</button>
         )}
-        <button className="btn btn-ghost" onClick={onOpen}>Abrir</button>
+        <button className="mc-btn mc-btn--ghost mc-btn--sm bot-card-open" onClick={onOpen}>Abrir<IconArrowRight size={13} /></button>
       </div>
     </div>
   )
@@ -164,7 +147,7 @@ export default function BotsPage() {
 
   return (
     <DashboardLayout>
-      <div className="dashboard-content">
+      <div className="dashboard-content game-bots">
 
         <div className="page-header">
           <div>
@@ -178,17 +161,10 @@ export default function BotsPage() {
           )}
         </div>
 
-        <div className="page-help">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="16" x2="12" y2="12" />
-            <line x1="12" y1="8" x2="12.01" y2="8" />
-          </svg>
-          <span>
+        <PageHelp id="bots">
             Cada bot corre como un proceso independiente en el servidor y se mantiene <strong>encendido 24/7</strong> (se reinicia solo si falla).
             Sube los archivos del bot o clona un repositorio Git, configura las variables (como el <code>DISCORD_TOKEN</code>) y presiona Iniciar.
-          </span>
-        </div>
+          </PageHelp>
 
         {showForm && (
           <div className="card bot-form">

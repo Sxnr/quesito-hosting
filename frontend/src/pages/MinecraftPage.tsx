@@ -2,6 +2,7 @@
 // MINECRAFT PAGE — Gestión de servidores Minecraft
 // =========================================================
 
+import PageHelp from "../components/PageHelp";
 import { can, isAdmin, type Access } from "../utils/access";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -11,6 +12,8 @@ import "../styles/minecraft.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import { ImportModpackModal } from "../components/ImportModpackModal";
 import ConsoleLine from "../components/ConsoleLine";
+import ServerIdentity, { StatePill } from "../components/ServerIdentity";
+import { IconArrowRight, IconMemory, IconPlay, IconRestart, IconSettings, IconStop, IconTrash, IconUsers } from "../components/icons";
 import AddressRow from "../components/AddressRow";
 import { toast } from "../components/Toast";
 import LogDownloadButton from "../components/LogDownloadButton";
@@ -40,6 +43,11 @@ interface McInstance {
 }
 
 // ── Helpers ───────────────────────────────────────────────
+
+const SOFTWARE_LABEL: Record<string, string> = {
+  vanilla: "Vanilla", paper: "Paper", purpur: "Purpur", spigot: "Spigot", fabric: "Fabric",
+  forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", arclight: "Arclight", bedrock: "Bedrock",
+};
 
 const STATUS_LABEL: Record<string, string> = {
   online: "Online",
@@ -246,23 +254,19 @@ function InstanceCard({
     <div
       className={`mc-instance-card ${selected ? "mc-instance-card--selected" : ""}`}
       onClick={onSelect}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(); } }}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
     >
       <div className="mc-instance-card-header">
-        <div className="mc-instance-info">
-          <span
-            className={`status-dot ${STATUS_CLASS[instance.status] ?? "status-dot--offline"}`}
-          />
-          <div>
-            <div className="mc-instance-name">{instance.name}</div>
-            <div className="mc-instance-meta">
-              {instance.software} {instance.version}
-            </div>
-          </div>
-        </div>
-        <div className="mc-instance-badges">
-          <span className="badge badge-software">{instance.software}</span>
-          <span className="badge badge-edition">{instance.edition}</span>
-        </div>
+        <ServerIdentity
+          game="minecraft"
+          state={instance.status}
+          name={instance.name}
+          meta={`${SOFTWARE_LABEL[instance.software] ?? instance.software} ${instance.version}${instance.edition === "bedrock" ? " · Bedrock" : ""}`}
+        />
+        <StatePill state={instance.status} />
       </div>
 
       <AddressRow
@@ -275,13 +279,8 @@ function InstanceCard({
       )}
 
       <div className="mc-instance-stats">
-        <span>RAM: {instance.ram_mb} MB</span>
-        <span>·</span>
-        <span>{instance.playerCount} jugadores</span>
-        <span>·</span>
-        <span className={`mc-status-text mc-status-text--${instance.status}`}>
-          {STATUS_LABEL[instance.status] ?? instance.status}
-        </span>
+        <span><IconMemory size={13} />{instance.ram_mb >= 1024 ? `${+(instance.ram_mb / 1024).toFixed(1)} GB` : `${instance.ram_mb} MB`}</span>
+        <span><IconUsers size={13} />{instance.playerCount} {instance.playerCount === 1 ? "jugador" : "jugadores"}</span>
       </div>
 
       {/* Acciones */}
@@ -292,7 +291,7 @@ function InstanceCard({
             onClick={onStart}
             disabled={busy}
           >
-            {actionLoading === "start" ? "..." : "▶ Iniciar"}
+            <IconPlay size={12} />{actionLoading === "start" ? "Iniciando…" : "Iniciar"}
           </button>
         )}
         {canOperate && instance.status === "online" && (
@@ -302,14 +301,14 @@ function InstanceCard({
               onClick={onRestart}
               disabled={busy}
             >
-              {actionLoading === "restart" ? "..." : "↺ Reiniciar"}
+              <IconRestart size={13} />{actionLoading === "restart" ? "Reiniciando…" : "Reiniciar"}
             </button>
             <button
               className="mc-btn mc-btn--danger mc-btn--sm"
               onClick={onStop}
               disabled={busy}
             >
-              {actionLoading === "stop" ? "..." : "■ Detener"}
+              <IconStop size={11} />{actionLoading === "stop" ? "Deteniendo…" : "Detener"}
             </button>
           </>
         )}
@@ -325,7 +324,7 @@ function InstanceCard({
           onClick={onDetail}
           title="Ver configuración y archivos"
         >
-          {can(instance.access, "manage") ? "⚙ Configurar" : "Ver detalles"}
+          {can(instance.access, "manage") ? <><IconSettings size={13} />Configurar</> : <>Detalles<IconArrowRight size={13} /></>}
         </button>
 
         {instance.access === "admin" && (
@@ -333,9 +332,10 @@ function InstanceCard({
           className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon"
           onClick={onDelete}
           disabled={busy || instance.status !== "offline"}
-          title="Eliminar instancia (solo cuando está offline)"
+          title="Eliminar instancia (solo cuando está apagada)"
+          aria-label="Eliminar instancia"
         >
-          🗑
+          <IconTrash size={14} />
         </button>
         )}
       </div>
@@ -648,7 +648,7 @@ export default function MinecraftPage() {
 
   return (
     <DashboardLayout>
-      <div className="dashboard-content">
+      <div className="dashboard-content game-minecraft">
         <div className="page-header">
           <div>
             <h1 className="page-title">Minecraft</h1>
@@ -672,18 +672,11 @@ export default function MinecraftPage() {
           </div>}
         </div>
 
-        <div className="page-help">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="16" x2="12" y2="12" />
-            <line x1="12" y1="8" x2="12.01" y2="8" />
-          </svg>
-          <span>
+        <PageHelp id="minecraft">
             Crea servidores de <strong>Minecraft Java</strong> (Paper/Spigot/Fabric/Forge) en segundos. Cada instancia es un
             proceso independiente con su puerto, consola en vivo, editor de <code>server.properties</code> y gestor de archivos/worlds.
             El panel abre el puerto en el firewall y tú solo compartes la IP con tus amigos.
-          </span>
-        </div>
+          </PageHelp>
 
         {loading && (
           <div className="mc-instances-list">

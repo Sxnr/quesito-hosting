@@ -10,6 +10,8 @@ import DashboardLayout from "../layouts/DashboardLayout";
 import { api, getApiError } from "../services/api";
 import { can, isAdmin, type Access } from "../utils/access";
 import AddressRow from "../components/AddressRow";
+import ServerIdentity, { StatePill } from "../components/ServerIdentity";
+import { IconPlay, IconRestart, IconStop, IconTrash, IconUsers } from "../components/icons";
 import { toast } from "../components/Toast";
 import FileManager from "../components/files/FileManager";
 import BackupsTab from "../components/minecraft/BackupsTab";
@@ -663,7 +665,7 @@ export default function TeamSpeakPage() {
 
   return (
     <DashboardLayout>
-      <div className="dashboard-content">
+      <div className="dashboard-content game-teamspeak">
         <div className="page-header">
           <div>
             <h1 className="page-title">TeamSpeak</h1>
@@ -688,29 +690,19 @@ export default function TeamSpeakPage() {
           <div className="mc-layout">
             <div className="mc-instances-list">
               {servers.map((s) => (
-                <div key={s.id} className={`mc-instance-card ${s.id === selectedId ? "mc-instance-card--selected" : ""}`} onClick={() => setSelectedId(s.id)}>
+                <div key={s.id} className={`mc-instance-card ${s.id === selectedId ? "mc-instance-card--selected" : ""}`} onClick={() => setSelectedId(s.id)} role="button" tabIndex={0} aria-pressed={s.id === selectedId} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setSelectedId(s.id); } }}>
                   <div className="mc-instance-card-header">
-                    <div className="mc-instance-info">
-                      <span className={`status-dot ${STATUS_DOT[s.status]}`} />
-                      <div>
-                        <div className="mc-instance-name">{s.name}</div>
-                        <div className="mc-instance-meta">TeamSpeak {s.version}</div>
-                      </div>
-                    </div>
-                    <div className="mc-instance-badges">
-                      {s.has_password && <span className="badge badge-software">🔒</span>}
-                    </div>
+                    <ServerIdentity game="teamspeak" state={s.status} name={s.name} meta={`TeamSpeak ${s.version}${s.has_password ? " · con contraseña" : ""}`} />
+                    <StatePill state={s.status} />
                   </div>
                   <AddressRow address={s.address} domain={s.dns_created} />
                   <div className="mc-instance-stats">
-                    <span>{s.playerCount}/{s.max_clients} conectados</span>
-                    <span>·</span>
-                    <span className={`mc-status-text mc-status-text--${s.status}`}>{STATUS_LABEL[s.status]}</span>
+                    <span><IconUsers size={13} />{s.playerCount}/{s.max_clients} conectados</span>
                   </div>
                   {can(s.access, "operate") && (
                     <div className="mc-instance-actions" onClick={(e) => e.stopPropagation()}>
                       {s.status === "offline" && s.installed && (
-                        <button className="mc-btn mc-btn--success mc-btn--sm" onClick={() => act(s, "start")} disabled={!!busy}>▶ Iniciar</button>
+                        <button className="mc-btn mc-btn--success mc-btn--sm" onClick={() => act(s, "start")} disabled={!!busy}><IconPlay size={12} />Iniciar</button>
                       )}
                       {s.status === "offline" && !s.installed && can(s.access, "files") && (
                         <button className="mc-btn mc-btn--warning mc-btn--sm" onClick={() => act(s, "reinstall")} disabled={!!busy}>Reinstalar</button>
@@ -718,15 +710,15 @@ export default function TeamSpeakPage() {
                       {s.status === "online" && (
                         <>
                           <a className="mc-btn mc-btn--ghost mc-btn--sm" href={tsLink(s)}>Conectarme</a>
-                          <button className="mc-btn mc-btn--warning mc-btn--sm" onClick={() => act(s, "restart")} disabled={!!busy}>↺ Reiniciar</button>
-                          <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(s, "stop")} disabled={!!busy}>■ Detener</button>
+                          <button className="mc-btn mc-btn--warning mc-btn--sm" onClick={() => act(s, "restart")} disabled={!!busy}><IconRestart size={13} />Reiniciar</button>
+                          <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(s, "stop")} disabled={!!busy}><IconStop size={11} />Detener</button>
                         </>
                       )}
                       {s.status === "starting" && (
-                        <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(s, "stop")} disabled={!!busy}>■ Detener</button>
+                        <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(s, "stop")} disabled={!!busy}><IconStop size={11} />Detener</button>
                       )}
                       {s.status === "offline" && s.access === "admin" && (
-                        <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => remove(s)}>Eliminar</button>
+                        <button className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon" onClick={() => remove(s)} title="Eliminar servidor" aria-label="Eliminar servidor"><IconTrash size={14} /></button>
                       )}
                     </div>
                   )}

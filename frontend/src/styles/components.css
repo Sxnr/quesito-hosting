@@ -4,108 +4,85 @@
    ========================================================= */
 
 
-/* ── Botones ─────────────────────────────────────────────── */
+/* ── Botones ─────────────────────────────────────────────
+   Un solo lenguaje para todo el panel. Al pasar el mouse
+   cambia el color; al presionar se encoge un poco (se siente
+   que respondió). Sin saltos ni destellos. */
 
 .btn {
-  /* Estructura base compartida por todos los botones */
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
+  min-height: 36px;
+  padding: 0 var(--space-4);
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 550;
+  line-height: 1;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: all var(--transition);
   text-decoration: none;
   white-space: nowrap;
   user-select: none;
-
-  /* Efecto de elevación base — todos los botones flotan */
-  transform: translateY(0);
-  box-shadow: var(--shadow-sm);
-
-  /* Contexto aislado para el shimmer en hover */
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.btn svg { flex-shrink: 0; }
 
-/* Shimmer de luz que barre el botón al hover */
-.btn::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.30) 50%, transparent 70%);
-  transform: translateX(-120%);
-  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.btn:hover::after { transform: translateX(120%); }
-
-.btn:hover {
-  /* Al hover sube ligeramente — efecto flotante */
-  transform: translateY(-1px);
-}
-
-.btn:active {
-  /* Al click baja — sensación de presión física */
-  transform: translateY(1px);
-  box-shadow: none;
-}
-
-/* Botón primario — acción principal con gradiente de marca */
+/* Primario — la acción principal de la pantalla (una por zona) */
 .btn-primary {
-  background: var(--brand-gradient);
-  color: #2a1804;
-  border-color: transparent;
-  box-shadow: var(--glow-primary);
+  background: var(--color-primary);
+  color: var(--on-brand);
   font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 1px 2px rgba(0,0,0,0.25);
 }
-.btn-primary:hover {
-  background: var(--brand-gradient-hover);
-  box-shadow: var(--glow-primary), 0 8px 28px rgba(106,141,255,0.45);
-}
+.btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
 
-/* Botón de éxito — verde para acciones positivas */
+/* Éxito — encender / iniciar */
 .btn-success {
   background: var(--color-green);
   color: #06160a;
-  border-color: transparent;
-  box-shadow: var(--glow-green);
   font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
 }
-.btn-success:hover {
-  background: #6abf6d;
-  box-shadow: var(--glow-green), 0 8px 28px rgba(87,171,90,0.45);
-}
+.btn-success:hover:not(:disabled) { background: var(--color-success-hover); }
 
-/* Botón de peligro — rojo para acciones destructivas */
+/* Peligro — detener / borrar */
 .btn-danger {
-  background: var(--color-red);
-  color: #2a0805;
-  border-color: transparent;
-  box-shadow: var(--glow-red);
+  background: var(--color-red-dim);
+  color: var(--color-red);
+  border-color: color-mix(in srgb, var(--color-red) 35%, transparent);
   font-weight: 600;
 }
-.btn-danger:hover {
-  background: #f0685f;
-  box-shadow: var(--glow-red), 0 8px 28px rgba(229,83,75,0.45);
+.btn-danger:hover:not(:disabled) {
+  background: var(--color-red);
+  color: #fff;
 }
 
-/* Botón fantasma — sin relleno, solo borde */
+/* Secundario — borde fino, sin relleno */
 .btn-ghost {
   background: transparent;
   color: var(--color-text-muted);
   border-color: var(--color-border);
-  box-shadow: none;
 }
-.btn-ghost:hover {
-  background: var(--color-surface-3);
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-surface-2);
   color: var(--color-text);
-  border-color: var(--color-text-faint);
-  box-shadow: var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--color-text) 18%, var(--color-border));
+}
+
+.btn-sm { min-height: 30px; padding: 0 var(--space-3); font-size: var(--text-xs); }
+
+@media (hover: none) {
+  .btn:active:not(:disabled) { transform: scale(0.96); }
 }
 
 
@@ -232,23 +209,236 @@ select.input {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  margin-bottom: var(--space-5);
-  background: color-mix(in oklch, var(--color-gold) 8%, var(--color-surface));
-  border: 1px solid color-mix(in oklch, var(--color-gold) 22%, var(--glass-border));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  color: var(--color-text-soft);
+  color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: 1.55;
 }
-
-.page-help svg { flex-shrink: 0; color: var(--color-primary); margin-top: 2px; }
+.page-help > svg { flex-shrink: 0; color: var(--color-primary); margin-top: 2px; }
+.page-help-text { flex: 1; min-width: 0; text-wrap: pretty; }
 .page-help strong { color: var(--color-text); font-weight: 600; }
 .page-help code {
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 0.85em;
   padding: 1px 5px;
-  background: rgba(0,0,0,0.3);
+  background: var(--color-surface-2);
   border-radius: var(--radius-sm);
-  color: var(--color-gold);
+  color: var(--color-text);
+}
+.page-help-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: -2px -2px 0 0;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-faint);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.page-help-close:hover { background: var(--color-surface-2); color: var(--color-text); }
+.page-help-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.page-help-toggle:hover { color: var(--color-text); background: var(--color-surface-1); }
+
+/* ── Botones de las secciones de juegos y bots (.mc-btn) ──
+   Mismo lenguaje que .btn. Encender = verde suave que se llena al
+   pasar el mouse (varios botones verdes juntos no gritan). */
+.mc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.mc-btn:active:not(:disabled) { transform: scale(0.97); }
+.mc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.mc-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.mc-btn--sm { min-height: 30px; padding: 0 var(--space-3); font-size: var(--text-xs); }
+.mc-btn--sm svg { width: 13px; height: 13px; }
+
+.mc-btn--primary {
+  background: var(--color-primary);
+  color: var(--on-brand);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+}
+.mc-btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+
+.mc-btn--success {
+  background: var(--color-green-dim);
+  color: var(--color-green);
+  border-color: color-mix(in srgb, var(--color-green) 35%, transparent);
+  font-weight: 600;
+}
+.mc-btn--success:hover:not(:disabled) { background: var(--color-green); color: #06160a; }
+
+.mc-btn--warning {
+  background: var(--color-yellow-dim);
+  color: var(--color-yellow);
+  border-color: color-mix(in srgb, var(--color-yellow) 35%, transparent);
+  font-weight: 600;
+}
+.mc-btn--warning:hover:not(:disabled) { background: var(--color-yellow); color: var(--on-brand); }
+
+.mc-btn--danger {
+  background: var(--color-red-dim);
+  color: var(--color-red);
+  border-color: color-mix(in srgb, var(--color-red) 35%, transparent);
+  font-weight: 600;
+}
+.mc-btn--danger:hover:not(:disabled) { background: var(--color-red); color: #fff; }
+
+.mc-btn--ghost {
+  background: transparent;
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+}
+.mc-btn--ghost:hover:not(:disabled) {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.mc-btn--icon, .mc-btn--sm.mc-btn--icon { padding: 0; width: 30px; }
+.mc-btn--icon svg { width: 14px; height: 14px; }
+
+
+/* ── Identidad de servidor (ServerIdentity.tsx) ───────────── */
+.game-minecraft { --game: var(--game-minecraft); }
+.game-terraria  { --game: var(--game-terraria); }
+.game-teamspeak { --game: var(--game-teamspeak); }
+.game-bots      { --game: var(--game-bots); }
+
+.srv-id { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.srv-id-text { min-width: 0; }
+
+.srv-icon {
+  --c: var(--game, var(--color-primary));
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent);
+}
+.srv-icon--minecraft { --c: var(--game-minecraft); }
+.srv-icon--terraria  { --c: var(--game-terraria); }
+.srv-icon--teamspeak { --c: var(--game-teamspeak); }
+.srv-icon--bots      { --c: var(--game-bots); }
+
+/* Punto de estado sobre la esquina del ícono */
+.srv-state {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--color-surface-1);
+  background: var(--color-text-faint);
+}
+.srv-state--online   { background: var(--color-green); }
+.srv-state--crashed  { background: var(--color-red); }
+.srv-state--starting,
+.srv-state--stopping,
+.srv-state--installing { background: var(--color-yellow); animation: srv-breathe 1.4s var(--ease-in-out) infinite; }
+.srv-state--online::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--color-green);
+  opacity: 0;
+  animation: srv-ping 2.4s var(--ease-out) infinite;
+}
+
+.srv-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.srv-meta {
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pastilla de estado */
+.srv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  background: var(--color-surface-2);
+}
+.srv-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.srv-pill--online   { color: var(--color-green);  background: var(--color-green-dim); }
+.srv-pill--crashed  { color: var(--color-red);    background: var(--color-red-dim); }
+.srv-pill--starting,
+.srv-pill--stopping,
+.srv-pill--installing { color: var(--color-yellow); background: var(--color-yellow-dim); }
+.srv-pill--starting .srv-pill-dot,
+.srv-pill--stopping .srv-pill-dot,
+.srv-pill--installing .srv-pill-dot { animation: srv-breathe 1.4s var(--ease-in-out) infinite; }
+
+@keyframes srv-ping {
+  0%   { transform: scale(1);   opacity: 0.6; }
+  70%  { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@keyframes srv-breathe { 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .srv-state--online::after { animation: none; }
+  .srv-state, .srv-pill-dot { animation: none !important; }
 }

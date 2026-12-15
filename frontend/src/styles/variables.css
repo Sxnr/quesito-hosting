@@ -37,22 +37,65 @@
   --radius-xl:   16px;
   --radius-full: 9999px;
 
-  /* ── Transiciones ────────────────────────────────────── */
-  --transition: 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-slow: 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* ── Movimiento ──────────────────────────────────────────
+     Rápido y con salida suave: la interfaz responde al instante
+     y frena al llegar. Nada dura más de ~300 ms. */
+  --ease-out:    cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-fast:    120ms;
+  --dur:         180ms;
+  --dur-slow:    280ms;
+  --transition: var(--dur) var(--ease-out);
+  --transition-slow: var(--dur-slow) var(--ease-out);
+  --transition-interactive: var(--dur-fast) var(--ease-out);
 
   /* ── Gradiente de marca (naranja → amarillo, Quesito) ── */
   --brand-gradient:        linear-gradient(135deg, #ff9f1c 0%, #ffd23f 100%);
   --brand-gradient-hover:   linear-gradient(135deg, #ffb347 0%, #ffe06b 100%);
   --brand-gradient-soft:   linear-gradient(135deg, rgba(255,159,28,0.18), rgba(255,210,63,0.14));
 
-  /* ── Glows (halos de color) ─────────────────────────── */
-  --glow-primary: 0 0 22px rgba(255,159,28,0.50);
-  --glow-yellow:  0 0 22px rgba(255,210,63,0.45);
-  --glow-purple:  0 0 22px rgba(199,155,240,0.45);
-  --glow-teal:    0 0 18px rgba(84,207,214,0.40);
-  --glow-green:   0 0 18px rgba(108,196,111,0.40);
-  --glow-red:     0 0 18px rgba(255,107,94,0.40);
+  /* ── Halos: muy suaves, solo para dar profundidad ──────── */
+  --glow-primary: 0 0 0 1px rgba(255,159,28,0.18), 0 6px 20px -8px rgba(255,159,28,0.45);
+  --glow-yellow:  0 6px 20px -8px rgba(255,210,63,0.40);
+  --glow-purple:  0 6px 20px -8px rgba(199,155,240,0.40);
+  --glow-teal:    0 6px 20px -8px rgba(84,207,214,0.35);
+  --glow-green:   0 6px 20px -8px rgba(108,196,111,0.35);
+  --glow-red:     0 6px 20px -8px rgba(255,107,94,0.40);
+
+  /* ── Colores semánticos (alias que usaban varias páginas
+        y no existían: los botones de los juegos salían sin color) ── */
+  --color-success:           var(--color-green);
+  --color-success-hover:     color-mix(in srgb, var(--color-green) 86%, #fff);
+  --color-success-highlight: var(--color-green-dim);
+  --color-warning:           var(--color-yellow);
+  --color-warning-hover:     color-mix(in srgb, var(--color-yellow) 86%, #fff);
+  --color-error:             var(--color-red);
+  --color-error-highlight:   var(--color-red-dim);
+  --color-notification:      var(--color-red);
+  --color-notification-hover: color-mix(in srgb, var(--color-red) 86%, #fff);
+  --color-primary-hover:     color-mix(in srgb, var(--color-primary) 88%, #fff);
+  --color-primary-highlight: var(--color-primary-dim);
+  --color-accent:            var(--color-primary);
+  --accent:                  var(--color-primary);
+  --color-bg-input:          var(--color-surface-2);
+  --color-text-dim:          var(--color-text-faint);
+  --color-text-inverse:      var(--on-brand);
+  --text-muted:              var(--color-text-muted);
+  --text-secondary:          var(--color-text-muted);
+  --border:                  var(--color-border);
+  --success:                 var(--color-green);
+  --warning:                 var(--color-yellow);
+  --danger:                  var(--color-red);
+
+  /* ── Identidad de cada sección (ícono, borde de la tarjeta) ── */
+  --game-minecraft: var(--hue-minecraft);
+  --game-terraria:  var(--hue-terraria);
+  --game-teamspeak: var(--hue-teamspeak);
+  --game-bots:      var(--hue-bots);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; }
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -64,17 +107,23 @@
   color-scheme: dark;
 
   /* ── Superficies abisales ── */
-  --color-bg:           #0a0a0a;
-  --color-surface-1:    #121212;
-  --color-surface-2:    #1c1c1c;
-  --color-surface-3:    #262626;
-  --color-border:       #333333;
-  --color-divider:      #1c1c1c;
+  --color-bg:           #0b0a09;
+  --color-surface-1:    #131211;
+  --color-surface-2:    #1b1a18;
+  --color-surface-3:    #24221f;
+  --color-border:       #2c2926;
+  --color-divider:      #1d1b19;
 
-  /* ── Texto (gris claro / blanco — contraste máximo) ── */
-  --color-text:         #f5f5f5;
-  --color-text-muted:   #cfcfcf;
-  --color-text-faint:   #9a9a9a;
+  /* ── Texto: tres niveles bien separados (jerarquía clara) ── */
+  --color-text:         #f4f1ec;
+  --color-text-muted:   #b4ada3;
+  --color-text-faint:   #7f786f;
+
+  /* ── Tono de cada sección ── */
+  --hue-minecraft: #6cc04a;
+  --hue-terraria:  #3fb8a4;
+  --hue-teamspeak: #5b8cff;
+  --hue-bots:      #a28bfa;
 
   /* ── Acentos Quesito (paleta bloqueada: naranja + amarillo) ── */
   --color-primary:      #ff9f1c;
@@ -141,8 +190,14 @@
 
   /* ── Texto oscuro y nítido ── */
   --color-text:         #1a160f;
-  --color-text-muted:   #463d2f;
-  --color-text-faint:   #7a6f5d;
+  --color-text-muted:   #4f4638;
+  --color-text-faint:   #857a68;
+
+  /* ── Tono de cada sección (más oscuro para fondo claro) ── */
+  --hue-minecraft: #3f8f22;
+  --hue-terraria:  #18877a;
+  --hue-teamspeak: #2f5fd6;
+  --hue-bots:      #6d4fe0;
 
   /* ── Acentos Quesito — brillantes sobre fondo claro ── */
   --color-primary:      #e07800;

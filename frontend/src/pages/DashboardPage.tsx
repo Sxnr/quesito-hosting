@@ -2,6 +2,7 @@
 // DASHBOARD PAGE — Overview completo con métricas y gráficos
 // =========================================================
 
+import PageHelp from '../components/PageHelp'
 import DashboardLayout   from '../layouts/DashboardLayout'
 import MetricCard        from '../components/MetricCard'
 import MetricChart       from '../components/MetricChart'
@@ -60,19 +61,12 @@ export default function DashboardPage() {
         {metrics && <ServerInfoStrip metrics={metrics} />}
 
         {/* ── Banner de ayuda ─────────────────────────── */}
-        <div className="page-help">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="16" x2="12" y2="12" />
-            <line x1="12" y1="8" x2="12.01" y2="8" />
-          </svg>
-          <span>
+        <PageHelp id="dashboard">
             Este panel muestra el estado en tiempo real de tu servidor: uso de <strong>CPU</strong>,
             <strong> RAM</strong>, <strong>disco</strong> y <strong>red</strong>, además del uptime y los discos montados.
             Los gráficos se actualizan cada 2 segundos vía WebSocket. Usa el menú lateral para gestionar
             procesos, Minecraft, bases de datos, web hosting y bots.
-          </span>
-        </div>
+          </PageHelp>
 
         {/* ── Skeleton mientras carga ─────────────────── */}
         {loading && (

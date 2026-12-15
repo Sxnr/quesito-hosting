@@ -22,41 +22,58 @@
   padding-right: var(--space-1);
 }
 
-/* ── Card de instancia ────────────────────────────────── */
+/* ── Tarjeta de servidor (Minecraft, Terraria y TeamSpeak) ──
+   El color de la sección (--game) marca la tarjeta elegida. */
 .mc-instance-card {
+  --c: var(--game, var(--color-primary));
+  position: relative;
   min-width: 0;
-  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-surface-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
   cursor: pointer;
-  transition: border-color var(--transition-interactive),
-              box-shadow var(--transition-interactive);
+  transition:
+    border-color var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out);
 }
-
 .mc-instance-card:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--c) 45%, var(--color-border));
 }
-
 .mc-instance-card--selected {
-  border-color: var(--color-primary);
-  background: color-mix(in oklch, var(--color-primary) 6%, var(--color-surface));
-  box-shadow: var(--shadow-md);
+  border-color: color-mix(in srgb, var(--c) 70%, transparent);
+  background: color-mix(in srgb, var(--c) 5%, var(--color-surface-1));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 12%, transparent);
 }
+/* Barrita de color a la izquierda de la elegida */
+.mc-instance-card--selected::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--c);
+}
+.mc-instance-card:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
 
 .mc-instance-card-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-2);
 }
 
 .mc-instance-info {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .mc-instance-name {
@@ -75,8 +92,8 @@
 .mc-instance-desc {
   font-size: var(--text-xs);
   color: var(--color-text-muted);
-  margin-bottom: var(--space-2);
   max-width: 100%;
+  line-height: 1.5;
 }
 
 .mc-instance-badges {
@@ -85,21 +102,28 @@
   flex-shrink: 0;
 }
 
+/* Datos en fila: íconos chicos + texto tenue */
 .mc-instance-stats {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   font-size: var(--text-xs);
   color: var(--color-text-muted);
-  margin-bottom: var(--space-3);
+  font-variant-numeric: tabular-nums;
 }
+.mc-instance-stats > span { display: inline-flex; align-items: center; gap: 5px; }
+.mc-instance-stats svg { color: var(--color-text-faint); }
 
 .mc-instance-actions {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-divider);
 }
+.mc-instance-actions .mc-btn--ghost:last-child:not(:first-child) { margin-left: auto; }
 
 .mc-status-text--online   { color: var(--color-success); }
 .mc-status-text--offline  { color: var(--color-text-muted); }
@@ -242,69 +266,6 @@
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-lg);
 }
-
-/* ── Botones ──────────────────────────────────────────── */
-.mc-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: background var(--transition-interactive),
-              border-color var(--transition-interactive),
-              opacity var(--transition-interactive);
-}
-
-.mc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.mc-btn--sm { padding: var(--space-1) var(--space-3); font-size: var(--text-xs); }
-
-.mc-btn--primary {
-  background: var(--color-primary);
-  color: #241405;
-  border-color: var(--color-primary);
-  font-weight: 600;
-}
-.mc-btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); }
-
-.mc-btn--success {
-  background: var(--color-success);
-  color: #06160a;
-  border-color: var(--color-success);
-  font-weight: 600;
-}
-.mc-btn--success:hover:not(:disabled) { background: var(--color-success-hover); }
-
-.mc-btn--warning {
-  background: var(--color-warning);
-  color: #241405;
-  border-color: var(--color-warning);
-  font-weight: 600;
-}
-.mc-btn--warning:hover:not(:disabled) { background: var(--color-warning-hover); }
-
-.mc-btn--danger {
-  background: var(--color-notification);
-  color: #fff;
-  border-color: var(--color-notification);
-}
-.mc-btn--danger:hover:not(:disabled) { background: var(--color-notification-hover); }
-
-.mc-btn--ghost {
-  background: transparent;
-  color: var(--color-text-muted);
-  border-color: var(--color-border);
-}
-.mc-btn--ghost:hover:not(:disabled) {
-  background: var(--color-surface-offset);
-  color: var(--color-text);
-}
-
-.mc-btn--icon { padding: var(--space-1) var(--space-2); }
 
 .mc-btn-loading {
   font-size: var(--text-xs);
