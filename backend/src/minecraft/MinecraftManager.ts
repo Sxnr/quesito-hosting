@@ -8,7 +8,6 @@ import { removeLogs } from '../utils/diskLog'
 import { CrashGuard } from '../utils/crashGuard'
 import path from 'path'
 import fs   from 'fs'
-import axios from 'axios'
 import { execSync, execFileSync } from 'child_process'
 import type { Pool } from 'pg'
 import { MinecraftInstance, type InstanceStatus } from './MinecraftInstance'
@@ -22,9 +21,8 @@ import {
   type ServerLayout, type JavaRuntime,
 } from './serverLayout'
 import { asError, errMsg } from '../utils/errors'
+import { JarDownloader, isValidJar } from './jars'
 
-// Fill v3 (PaperMC) exige un User-Agent identificable
-const PAPER_UA = 'CompletosHosting/0.2 (https://quesitohosting.shop)'
 
 interface InstanceRow {
   id:            number
@@ -54,7 +52,6 @@ interface InstanceRow {
 }
 
 
-interface MojangVersion { id: string; type: string; url: string }
 export interface ImportableFolder {
   name:   string
   path:   string
@@ -87,11 +84,7 @@ export class MinecraftManager {
 
   private db:               Pool
   private instances:        Map<number, MinecraftInstance> = new Map()
-  private downloadProgress: Map<string, {
-    percent: number
-    status:  'downloading' | 'done' | 'error'
-    message: string
-  }> = new Map()
+  private jars = new JarDownloader()
 
   // TPS, RAM y CPU de cada servidor encendido, cada minuto (24 h en memoria)
   readonly stats = new StatsService({
@@ -415,23 +408,6 @@ export class MinecraftManager {
   }
 
   // Verifica que un archivo JAR sea un ZIP válido (no truncado/corrupto).
-  // Un JAR/ZIP válido termina en la firma del End Of Central Directory:
-  // bytes "PK\x05\x06" (magic 0x06054b50). Si el archivo quedó a medio
-  // descargar, esa firma no está al final → devuelve false.
-  private _isValidJar(filePath: string): boolean {
-    try {
-      const fd = fs.openSync(filePath, 'r')
-      const size = fs.fstatSync(fd).size
-      if (size < 22) { fs.closeSync(fd); return false }
-      const tail = Buffer.alloc(22)
-      fs.readSync(fd, tail, 0, 22, size - 22)
-      fs.closeSync(fd)
-      return tail.indexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])) !== -1
-    } catch {
-      return false
-    }
-  }
-
 
   // Reinicio automático tras una caída (si el servidor lo tiene activado)
   private async _autoRestart(id: number, instance: MinecraftInstance): Promise<void> {
@@ -446,7 +422,7 @@ export class MinecraftManager {
     instance.log(`[Panel] El servidor se cayó: se vuelve a encender en ${Math.round(d.delayMs / 1000)} s (intento ${d.attempt}/${d.max})`, 'WARN')
     this.crashGuard.schedule(id, d.delayMs, () => {
       this.startInstance(id, { auto: true }).catch((err) =>
-        instance.log(`[Panel] No se pudo reiniciar solo: ${(err as Error).message}`, 'ERROR'),
+        instance.log(`[Panel] No se pudo reiniciar solo: ${errMsg(err)}`, 'ERROR'),
       )
     })
   }
@@ -502,10 +478,10 @@ export class MinecraftManager {
     // Limpia jars corruptos/incompletos para no reutilizarlos: si el de la
     // instancia está dañado, se re-copiará desde el cache; si el del cache
     // está dañado, se re-descargará abajo.
-    if (fs.existsSync(jarInInstance) && !this._isValidJar(jarInInstance)) {
+    if (fs.existsSync(jarInInstance) && !isValidJar(jarInInstance)) {
       fs.unlinkSync(jarInInstance)
     }
-    if (fs.existsSync(jarInCache) && !this._isValidJar(jarInCache)) {
+    if (fs.existsSync(jarInCache) && !isValidJar(jarInCache)) {
       fs.unlinkSync(jarInCache)
     }
 
@@ -784,79 +760,14 @@ export class MinecraftManager {
     return instance
   }
 
-  // ── Progreso de descarga ──────────────────────────────
+  // ── Descarga de JARs (minecraft/jars.ts) ──────────────
 
   getDownloadProgress(software: string, version: string) {
-    return this.downloadProgress.get(`${software}-${version}`) ?? null
+    return this.jars.progress(software, version)
   }
 
-  // ── Descarga de JARs ──────────────────────────────────
-
-  async downloadJar(software: string, version: string): Promise<string> {
-    const key      = `${software}-${version}`
-    const destDir  = path.join(MC_CONFIG.jarsDir, software)
-    const destPath = path.join(destDir, `${version}.jar`)
-
-    if (fs.existsSync(destPath)) {
-      this.downloadProgress.set(key, { percent: 100, status: 'done', message: 'JAR ya disponible en caché' })
-      // Si el archivo existente está corrupto/incompleto, no reutilizarlo:
-      // hay que descargarlo de nuevo (evita el bucle de "JAR inválido").
-      if (this._isValidJar(destPath)) return destPath
-      fs.unlinkSync(destPath)
-    }
-
-    fs.mkdirSync(destDir, { recursive: true })
-    this.downloadProgress.set(key, { percent: 0, status: 'downloading', message: 'Obteniendo URL de descarga...' })
-
-    try {
-      const url = await this._getDownloadUrl(software, version)
-      this.downloadProgress.set(key, { percent: 5, status: 'downloading', message: `Descargando ${software} ${version}...` })
-
-      const response = await axios.get(url, {
-        responseType: 'stream',
-        timeout:      180_000,
-        headers:      { 'User-Agent': PAPER_UA },
-      })
-
-      const totalLength = parseInt(String(response.headers['content-length'] ?? '0'), 10)
-      let downloaded = 0
-
-      await new Promise<void>((resolve, reject) => {
-        const writer = fs.createWriteStream(destPath)
-
-        response.data.on('data', (chunk: Buffer) => {
-          downloaded += chunk.length
-          if (totalLength > 0) {
-            const percent = Math.round((downloaded / totalLength) * 95) + 5
-            this.downloadProgress.set(key, {
-              percent,
-              status:  'downloading',
-              message: `Descargando... ${formatBytes(downloaded)} / ${formatBytes(totalLength)}`,
-            })
-          }
-        })
-
-        response.data.pipe(writer)
-        writer.on('finish', resolve)
-        writer.on('error',  reject)
-      })
-
-      // Valida que lo descargado sea un ZIP/JAR íntegro (no truncado).
-      // Si falla la validación, se borra y se lanza un error claro para que
-      // el siguiente intento vuelva a descargarlo.
-      if (!this._isValidJar(destPath)) {
-        fs.unlinkSync(destPath)
-        throw new Error('JAR descargado incompleto o corrupto')
-      }
-
-      this.downloadProgress.set(key, { percent: 100, status: 'done', message: '¡JAR descargado correctamente!' })
-      return destPath
-
-    } catch (err) {
-      if (fs.existsSync(destPath)) fs.unlinkSync(destPath)
-      this.downloadProgress.set(key, { percent: 0, status: 'error', message: errMsg(err) })
-      throw err
-    }
+  downloadJar(software: string, version: string): Promise<string> {
+    return this.jars.download(software, version)
   }
 
   // ── Privados ──────────────────────────────────────────
@@ -996,48 +907,8 @@ export class MinecraftManager {
     ]
     fs.writeFileSync(path.join(dir, 'server.properties'), lines.join('\n'))
   }
-
-  private async _getDownloadUrl(software: string, version: string): Promise<string> {
-    switch (software) {
-      case 'vanilla': {
-        const manifest = await axios.get('https://launchermeta.mojang.com/mc/game/version_manifest.json')
-        const ver = (manifest.data.versions as MojangVersion[]).find((v) => v.id === version)
-        if (!ver) throw new Error(`Versión vanilla ${version} no encontrada`)
-        const verMeta = await axios.get(ver.url)
-        return verMeta.data.downloads.server.url
-      }
-
-      case 'paper': {
-        const res = await axios.get(
-          `https://fill.papermc.io/v3/projects/paper/versions/${version}/builds/latest`,
-          { headers: { 'User-Agent': PAPER_UA } }
-        )
-        const url = res.data?.downloads?.["server:default"]?.url
-        if (!url) throw new Error(`No se encontró el JAR para Paper ${version}`)
-        return url
-      }
-
-      case 'purpur':
-        return `https://api.purpurmc.org/v2/purpur/${version}/latest/download`
-
-      case 'fabric': {
-        const loaderRes       = await axios.get('https://meta.fabricmc.net/v2/versions/loader')
-        const latestLoader    = loaderRes.data[0].version
-        const installerRes    = await axios.get('https://meta.fabricmc.net/v2/versions/installer')
-        const latestInstaller = installerRes.data[0].version
-        return `https://meta.fabricmc.net/v2/versions/loader/${version}/${latestLoader}/${latestInstaller}/server/jar`
-      }
-
-      default:
-        throw new Error(`Descarga automática no soportada para ${software}. Sube el JAR manualmente.`)
-    }
-  }
 }
 
-function formatBytes(b: number): string {
-  if (b < 1024 ** 2) return `${(b / 1024).toFixed(0)} KB`
-  return `${(b / 1024 ** 2).toFixed(1)} MB`
-}
 // Tamaño aproximado de una carpeta en MB (du es mucho más rápido que recorrerla en JS)
 function dirSizeMb(dir: string): number | null {
   try {
