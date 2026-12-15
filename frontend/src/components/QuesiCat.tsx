@@ -154,10 +154,10 @@ export default function QuesiCat() {
         <span
           className="mt-1 inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-red-400"
           role="img"
-          aria-label={`Proceso caído: ${alertNames}`}
+          aria-label={`Problemas: ${alertNames}`}
         >
           <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
-          {alerts.length === 1 ? alerts[0].name : `${alerts.length} procesos caídos`}
+          {alerts.length === 1 ? alerts[0].name : `${alerts.length} problemas`}
         </span>
       )}
     </div>

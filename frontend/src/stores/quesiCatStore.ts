@@ -25,7 +25,8 @@ export type QuesiCatEyes = 'open' | 'blink' | 'closed'
 
 // Proceso caído / crash-loop detectado (para diagnóstico accesible)
 export interface QuesiCatAlert {
-  kind: 'bot' | 'system'
+  kind: 'bot' | 'minecraft' | 'terraria' | 'teamspeak' | 'system'
+  id?: number | null
   name: string
   status: string
   detail?: string

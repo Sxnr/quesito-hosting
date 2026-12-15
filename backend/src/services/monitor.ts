@@ -16,6 +16,7 @@ import type { MinecraftManager } from '../minecraft/MinecraftManager'
 import type { BotManager } from '../bots/BotManager'
 import type { TerrariaManager } from '../terraria/TerrariaManager'
 import type { TeamSpeakManager } from '../teamspeak/TeamSpeakManager'
+import { LiveFeed } from './liveFeed'
 
 export interface MonitorSettings {
   enabled: boolean
@@ -91,6 +92,9 @@ export class MonitorService {
     temp: { count: 0, alerted: false, peak: 0 },
   }
   private botStatus = new Map<number, string>()
+  private feedTimer: NodeJS.Timeout | null = null
+  // Problemas y avisos en vivo para el panel (WS /api/events/live)
+  readonly feed = new LiveFeed()
 
   constructor(
     private db: Pool,
@@ -113,12 +117,13 @@ export class MonitorService {
     this.sampleTimer = setInterval(() => { void this.sample() }, 10_000)
     this.minuteTimer = setInterval(() => { void this.flushMinute() }, 60_000)
     this.pruneTimer = setInterval(() => { void this.prune() }, 60 * 60_000)
+    this.feedTimer = setInterval(() => this.refreshFeed(), 3_000)
     void this.prune()
     this.logger.info('📈 Monitor de métricas iniciado')
   }
 
   stop(): void {
-    for (const t of [this.sampleTimer, this.minuteTimer, this.pruneTimer]) if (t) clearInterval(t)
+    for (const t of [this.sampleTimer, this.minuteTimer, this.pruneTimer, this.feedTimer]) if (t) clearInterval(t)
   }
 
   // ── Configuración ─────────────────────────────────────
@@ -247,6 +252,10 @@ export class MonitorService {
     if (value >= limit) {
       st.count++
       st.peak = Math.max(st.peak, value)
+      if (st.count >= needed) {
+        this.feed.set({ key: `system:${metric}`, kind: 'system', id: null, name: METRIC_LABEL[metric], status: 'high',
+          detail: `${METRIC_LABEL[metric]} en ${value.toFixed(0)}${unit} (umbral ${limit}${unit})` })
+      }
       if (!st.alerted && st.count >= needed) {
         st.alerted = true
         const extra = metric === 'disk' ? '' : ` durante ${st.count} min`
@@ -255,11 +264,33 @@ export class MonitorService {
       }
     } else if (value < limit - (metric === 'temp' ? 5 : 5)) {
       // Histeresis de 5 puntos para no alertar en bucle en el límite
+      this.feed.clear(`system:${metric}`)
       if (st.alerted) {
         await this.alert(metric, 'resolved',
           `${METRIC_LABEL[metric]} volvió a la normalidad: ${value.toFixed(0)}${unit} (pico ${st.peak.toFixed(0)}${unit})`)
       }
       st.count = 0; st.alerted = false; st.peak = 0
+    }
+  }
+
+  // Estado en vivo: bots caídos y servidores que volvieron a encender
+  private refreshFeed(): void {
+    try {
+      const keep = new Set<string>()
+      for (const b of this.bots.listBots()) {
+        if (b.status !== 'crashed') continue
+        keep.add(`bot:${b.id}`)
+        this.feed.set({ kind: 'bot', id: b.id, name: b.name, status: 'crashed', detail: 'Bot caído o en crash-loop' })
+      }
+      this.feed.sync('bot', keep)
+    } catch { /* BotManager no inicializado */ }
+    const games = [['minecraft', this.mc], ['terraria', this.terraria], ['teamspeak', this.teamspeak]] as const
+    for (const [kind, mgr] of games) {
+      for (const st of mgr.memStats()) {
+        if ((st.status === 'online' || st.status === 'starting') && this.feed.has(`${kind}:${st.id}`)) {
+          this.feed.clear(`${kind}:${st.id}`)
+        }
+      }
     }
   }
 
@@ -276,8 +307,10 @@ export class MonitorService {
   }
 
   private async onMcCrash(id: number, code: number | string | null): Promise<void> {
-    if (!this.settings.mcCrash) return
     const row = await this.mc.getInstance(id).catch(() => null)
+    this.feed.event({ kind: 'minecraft', id, name: row?.name ?? `#${id}`, level: 'alert',
+      message: `Se cayó${row?.auto_restart ? ': se vuelve a encender solo' : ''}` })
+    if (!this.settings.mcCrash) return
     await this.alert('mc_crash', 'alert',
       `El servidor de Minecraft **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}). ` +
       (row?.auto_restart ? 'Se intentará encender solo.' : 'Revisa la consola.'))
@@ -290,22 +323,28 @@ export class MonitorService {
         ? await this.terraria.get(id).catch(() => null)
         : await this.teamspeak.get(id).catch(() => null)
     const label = game === 'minecraft' ? 'Minecraft' : game === 'terraria' ? 'Terraria' : 'TeamSpeak'
+    this.feed.set({ kind: game, id, name: row?.name ?? `#${id}`, status: 'gave_up',
+      detail: `Se cayó ${crashes} veces en ${windowMin} min y quedó apagado` })
     await this.alert(`${game === 'minecraft' ? 'mc' : game}_crash`, 'alert',
       `El servidor de ${label} **${row?.name ?? `#${id}`}** se cayó ${crashes} veces en ${windowMin} min. ` +
       'Se dejó apagado: revisa la consola antes de encenderlo de nuevo.')
   }
 
   private async onTerrariaCrash(id: number, code: number | string | null): Promise<void> {
-    if (!this.settings.mcCrash) return
     const row = await this.terraria.get(id).catch(() => null)
+    this.feed.event({ kind: 'terraria', id, name: row?.name ?? `#${id}`, level: 'alert',
+      message: `Se cayó${row?.auto_restart ? ': se vuelve a encender solo' : ''}` })
+    if (!this.settings.mcCrash) return
     await this.alert('terraria_crash', 'alert',
       `El servidor de Terraria **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).` +
       (row?.auto_restart ? ' Se intentará encender solo.' : ''))
   }
 
   private async onTeamSpeakCrash(id: number, code: number | string | null): Promise<void> {
-    if (!this.settings.mcCrash) return
     const row = await this.teamspeak.get(id).catch(() => null)
+    this.feed.event({ kind: 'teamspeak', id, name: row?.name ?? `#${id}`, level: 'alert',
+      message: `Se cayó${row?.auto_restart ? ': se vuelve a encender solo' : ''}` })
+    if (!this.settings.mcCrash) return
     await this.alert('teamspeak_crash', 'alert',
       `El servidor de TeamSpeak **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).` +
       (row?.auto_restart ? ' Se intentará encender solo.' : ''))

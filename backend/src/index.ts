@@ -47,6 +47,7 @@ import botWebhookRoutes from "./routes/botWebhook";
 import backupRoutes from "./routes/backups";
 import fileRoutes from "./routes/files";
 import monitorRoutes from "./routes/monitor";
+import eventsRoutes from "./routes/events";
 import terrariaRoutes from "./routes/terraria";
 import teamspeakRoutes from "./routes/teamspeak";
 import publicRoutes from "./routes/public";
@@ -419,6 +420,7 @@ async function bootstrap() {
   await fastify.register(backupRoutes);
   await fastify.register(fileRoutes);
   await fastify.register(monitorRoutes);
+  await fastify.register(eventsRoutes);
   await fastify.register(terrariaRoutes);
   await fastify.register(teamspeakRoutes);
   await fastify.register(publicRoutes);

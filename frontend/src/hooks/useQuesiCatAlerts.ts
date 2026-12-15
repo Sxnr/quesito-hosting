@@ -1,66 +1,82 @@
 // =========================================================
 // HOOK — useQuesiCatAlerts
-// Conecta el "Quesi-Cat" con el estado real del supervisor
-// (PM2 / BotManager). Sondea /api/bots en intervalos y, si
-// algún bot está en estado 'crashed' o en crash-loop, activa
-// la alerta global de la mascota (reportError) con diagnóstico.
-//
-// Cumple ISO/IEC 25010 (funcionalidad + mantenibilidad: la
-// lógica de monitoreo vive aislada de la UI) e ISO 9241-110
-// (el sistema informa proactivamente del estado al usuario).
+// Conecta el Quesi-Cat con los problemas reales del servidor por
+// WebSocket (/api/events/live): bots caídos, servidores que se
+// dejaron apagados tras caerse varias veces y CPU/RAM/disco alto.
+// El backend avisa al instante cuando algo cambia (sin sondeo).
+// Los avisos de un momento (un servidor se cayó y se reinicia
+// solo) salen como notificación.
 // =========================================================
 
-import { useEffect, useCallback, useRef } from 'react'
-import { api } from '../services/api'
+import { useEffect } from 'react'
+import { wsUrl } from '../services/wsTicket'
+import { toast } from '../components/Toast'
 import { useQuesiCatStore, type QuesiCatAlert } from '../stores/quesiCatStore'
 
-// Estados considerados "proceso caído / crash-loop"
-const ALERT_STATUSES = new Set(['crashed', 'stopping'])
+interface Problem {
+  key: string
+  kind: QuesiCatAlert['kind']
+  id: number | null
+  name: string
+  status: string
+  detail: string
+}
 
-const POLL_MS = 5000
+interface FeedEvent {
+  kind: QuesiCatAlert['kind']
+  name: string
+  level: 'alert' | 'resolved' | 'info'
+  message: string
+}
+
+const KIND_LABEL: Record<QuesiCatAlert['kind'], string> = {
+  bot: 'Bot', minecraft: 'Minecraft', terraria: 'Terraria', teamspeak: 'TeamSpeak', system: 'Servidor',
+}
 
 export function useQuesiCatAlerts() {
   const reportError = useQuesiCatStore((s) => s.reportError)
-  const firstRun = useRef(true)
-
-  const checkAlerts = useCallback(async () => {
-    try {
-      const { data } = await api.get('/api/bots')
-      const bots = Array.isArray(data?.bots) ? data.bots : []
-      const alerts: QuesiCatAlert[] = bots
-        .filter((b: { status?: string }) => b.status && ALERT_STATUSES.has(b.status))
-        .map((b: { name: string; status?: string }) => ({
-          kind: 'bot' as const,
-          name: b.name,
-          status: b.status as string,
-          detail: b.status === 'stopping' ? 'Bot deteniéndose (posible cierre)' : 'Bot caído o en crash-loop',
-        }))
-
-      const hasError = alerts.length > 0
-
-      // En la primera ejecución no interrumpir nada si no hay errores
-      if (!hasError && firstRun.current) {
-        firstRun.current = false
-        reportError(false, [])
-        return
-      }
-      firstRun.current = false
-
-      if (hasError || alerts.length > 0) {
-        reportError(hasError, alerts)
-      } else {
-        reportError(false, [])
-      }
-    } catch {
-      // Sin backend / sin sesión: no alterar el estado del gato
-    }
-  }, [reportError])
 
   useEffect(() => {
-    checkAlerts()
-    const interval = setInterval(checkAlerts, POLL_MS)
-    return () => clearInterval(interval)
-  }, [checkAlerts])
+    let ws: WebSocket | null = null
+    let closed = false
+    let retry = 0
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    const connect = async () => {
+      const url = await wsUrl('/api/events/live')
+      if (closed) return
+      ws = new WebSocket(url)
+      ws.onopen = () => { retry = 0 }
+      ws.onmessage = (ev) => {
+        let msg: { type?: string; problems?: Problem[]; event?: FeedEvent; error?: string }
+        try { msg = JSON.parse(ev.data) } catch { return }
+        if (msg.type === 'problems' && Array.isArray(msg.problems)) {
+          const alerts: QuesiCatAlert[] = msg.problems.map((p) => ({
+            kind: p.kind, id: p.id, name: p.name, status: p.status, detail: p.detail,
+          }))
+          reportError(alerts.length > 0, alerts)
+        } else if (msg.type === 'event' && msg.event) {
+          const e = msg.event
+          const text = `${KIND_LABEL[e.kind]} · ${e.name}: ${e.message}`
+          if (e.level === 'alert') toast.error(text)
+          else toast.success(text)
+        }
+      }
+      ws.onclose = () => {
+        if (closed) return
+        // Reintento con espera creciente (1 s, 2 s, 4 s… hasta 30 s)
+        const wait = Math.min(30_000, 1000 * 2 ** retry++)
+        timer = setTimeout(() => { void connect() }, wait)
+      }
+    }
+
+    void connect()
+    return () => {
+      closed = true
+      if (timer) clearTimeout(timer)
+      ws?.close()
+    }
+  }, [reportError])
 }
 
 export default useQuesiCatAlerts
