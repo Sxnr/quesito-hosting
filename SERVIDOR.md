@@ -393,6 +393,35 @@ Un servidor apagado no puede avisar que se apagó: lo tiene que notar alguien de
 Opcional, para revisar también que la página responda desde internet: en **UptimeRobot** crea un monitor HTTP(s) a
 `https://dashboard.quesitohosting.shop/api/health` cada 5 minutos.
 
+## 11. Funciones extra del panel
+
+### 11.1 Enrutador de Minecraft por dominio (un solo puerto)
+Minecraft → **Enrutador por dominio** (solo admin). Eliges un puerto (ej. 25565), lo abres en el router de
+casa y todos los servidores con dominio publicado entran por ahí: el panel lee el dominio que escribió el
+jugador y lo manda al servidor correcto. Los registros SRV se actualizan solos.
+- El puerto del enrutador no puede ser el de un servidor: si eliges 25565, cambia antes el `server-port` del servidor que lo usa.
+- Los servidores ven a los jugadores como `127.0.0.1` (los baneos por IP no sirven; por nombre sí).
+
+### 11.2 HTTPS para los sitios (Let's Encrypt)
+Web Hosting → **Activar HTTPS** en un sitio publicado. Necesita:
+- que el dominio apunte a tu IP de casa, y
+- los puertos **80 y 443 TCP** abiertos en el router hacia el servidor (y en ufw si lo usas: `sudo ufw allow 80,443/tcp`).
+
+El certificado se renueva solo (temporizador de certbot). Opcional: `LETSENCRYPT_EMAIL=` en `backend/.env` para avisos.
+
+### 11.3 Adminer (ver y editar bases de datos)
+Una vez:
+```bash
+sudo bash /opt/completo-hosting/deploy/adminer/instalar.sh
+```
+Después: Bases de datos → **Adminer** en una base encendida. Se abre ya conectado a esa base; nadie puede
+entrar a `/adminer/` sin pasar por el panel.
+
+### 11.4 Auto-deploy de bots desde GitHub
+Bot (creado desde un repositorio) → Configuración → **Auto-deploy desde GitHub** → Activar. Copia la
+*Payload URL* y el *Secret* en GitHub (Settings → Webhooks → Add webhook, `application/json`, solo *push*).
+Cada push a la rama elegida hace git pull → npm install → build → reinicio.
+
 ## 🧯 Problemas comunes
 
 | Síntoma | Causa probable | Solución |
