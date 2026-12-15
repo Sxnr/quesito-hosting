@@ -135,7 +135,10 @@ export class WebHostingManager extends EventEmitter {
   }
 
   private reloadNginx(): void {
-    if (!isRoot() && !process.env.NGINX_RELOAD_CMD) {
+    // Sin root, "systemctl reload nginx" (el valor de los .env antiguos) no
+    // funciona: se recarga por quesito-helper. Solo un comando distinto se respeta.
+    const custom = (process.env.NGINX_RELOAD_CMD || '').trim()
+    if (!isRoot() && (!custom || /^(sudo\s+)?systemctl\s+(reload|restart)\s+nginx(\.service)?$/.test(custom))) {
       try { helper(['reload', 'nginx']) } catch (e) { throw new Error('No se pudo recargar Nginx: ' + (e as Error).message) }
       return
     }
