@@ -13,10 +13,30 @@ import {
 } from '../services/databases'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
+import ServerIdentity, { StatePill } from '../components/ServerIdentity'
+import CopyField from '../components/CopyField'
+import {
+  IconDatabase, IconDownload, IconExternal, IconKey, IconPlay, IconPlus, IconRestart, IconStop, IconTrash, IconUpload,
+} from '../components/icons'
+import '../styles/minecraft.css'
 import '../styles/databases.css'
 
-const ENGINE_LABEL: Record<string, string> = {
-  postgresql: 'PostgreSQL', mariadb: 'MariaDB', mysql: 'MySQL',
+type Engine = DBInstance['engine']
+
+const ENGINES: Record<Engine, { label: string; version: string; hint: string }> = {
+  postgresql: { label: 'PostgreSQL', version: '16',    hint: 'La más completa, ideal para apps' },
+  mariadb:    { label: 'MariaDB',    version: '10.11', hint: 'Compatible con MySQL, liviana' },
+  mysql:      { label: 'MySQL',      version: '8.0',   hint: 'La clásica de WordPress y PHP' },
+}
+const ENGINE_LABEL: Record<string, string> = Object.fromEntries(
+  Object.entries(ENGINES).map(([k, v]) => [k, v.label]))
+
+/** Cadena de conexión lista para pegar en un .env */
+function connUrl(db: DBInstance): string {
+  const pass = encodeURIComponent(db.db_password)
+  return db.engine === 'postgresql'
+    ? `postgresql://${db.db_user}:${pass}@127.0.0.1:${db.port}/postgres`
+    : `mysql://${db.db_user}:${pass}@127.0.0.1:${db.port}`
 }
 
 export default function DatabasesPage() {
@@ -26,7 +46,7 @@ export default function DatabasesPage() {
 
   // Formulario de creación
   const [name, setName]       = useState('')
-  const [engine, setEngine]   = useState('postgresql')
+  const [engine, setEngine]   = useState<Engine>('postgresql')
   const [version, setVersion] = useState('16')
   const [busy, setBusy]       = useState(false)
 
@@ -83,78 +103,123 @@ export default function DatabasesPage() {
     catch (e) { flash(getApiError(e, 'Error al restaurar'), false) }
   }
 
+  const askDelete = (db: DBInstance) => {
+    if (!window.confirm(`¿Eliminar la base "${db.name}"? Se borran todos sus datos y no se puede deshacer.`)) return
+    act(() => deleteDatabase(db.id), 'Base eliminada')
+  }
+
+  const pickEngine = (e: Engine) => { setEngine(e); setVersion(ENGINES[e].version) }
+
   return (
     <DashboardLayout>
-      <div className="dashboard-content">
+      <div className="dashboard-content game-database">
 
         <div className="page-header">
           <div>
             <h1 className="page-title">Bases de Datos</h1>
-            <p className="page-subtitle">Instancias nativas en el servidor (PostgreSQL / MariaDB / MySQL)</p>
-        <PageHelp id="databases">
-            Crea y administra <strong>bases de datos nativas</strong> en el servidor (no es Docker). Cada instancia corre
-            con su propio puerto y usuario. Desde aquí puedes activar/desactivar la instancia, abrir puertos en el firewall,
-            generar <strong>backups</strong> y descargarlos. Ideal para apps, bots y sitios web.
-          </PageHelp>
+            <p className="page-subtitle">PostgreSQL, MariaDB y MySQL nativos, listos para tus bots y páginas</p>
           </div>
         </div>
+
+        <PageHelp id="databases">
+          Cada base corre en el servidor con <strong>su propio puerto, usuario y contraseña</strong>. Copia los datos de
+          conexión en tu bot o página (desde el mismo servidor se usa <code>127.0.0.1</code>), ábrela en
+          <strong> Adminer</strong> para ver y editar tablas, y saca <strong>respaldos</strong> cuando quieras.
+        </PageHelp>
 
         {error && <div className="login-error">{error}</div>}
 
         {/* Crear */}
-        <div className="db-create card">
-          <span className="section-title">Nueva instancia</span>
+        <form className="db-create card" onSubmit={e => { e.preventDefault(); handleCreate() }}>
+          <div className="db-create-head">
+            <span className="section-title">Nueva base de datos</span>
+          </div>
+          <div className="db-engines" role="radiogroup" aria-label="Motor">
+            {(Object.keys(ENGINES) as Engine[]).map(k => (
+              <button type="button" key={k} role="radio" aria-checked={engine === k}
+                className={`db-engine${engine === k ? ' is-active' : ''}`} onClick={() => pickEngine(k)}>
+                <span className="db-engine-name">{ENGINES[k].label}</span>
+                <span className="db-engine-hint">{ENGINES[k].hint}</span>
+              </button>
+            ))}
+          </div>
           <div className="db-create-row">
-            <input className="input" placeholder="Nombre" value={name} onChange={e => setName(e.target.value)} />
-            <select className="input" value={engine} onChange={e => setEngine(e.target.value)}>
-              <option value="postgresql">PostgreSQL</option>
-              <option value="mariadb">MariaDB</option>
-              <option value="mysql">MySQL</option>
-            </select>
-            <input className="input" placeholder="Versión (label)" value={version} onChange={e => setVersion(e.target.value)} />
-            <button className="btn btn-primary" onClick={handleCreate} disabled={busy}>
-              {busy ? 'Creando…' : 'Crear'}
+            <label className="db-field db-field--grow">
+              <span>Nombre</span>
+              <input className="input" placeholder="ej. tienda, bot-musica" value={name} onChange={e => setName(e.target.value)} />
+            </label>
+            <label className="db-field db-field--version">
+              <span>Versión</span>
+              <input className="input" value={version} onChange={e => setVersion(e.target.value)} />
+            </label>
+            <button type="submit" className="btn btn-primary db-create-btn" disabled={busy || !name.trim()}>
+              <IconPlus size={15} /> {busy ? 'Creando…' : 'Crear base'}
             </button>
           </div>
-        </div>
+        </form>
 
         {/* Lista */}
         <div className="db-grid">
           {loading ? (
-            <div className="card skeleton" style={{ height: 120 }} />
+            <div className="card skeleton" style={{ height: 220 }} />
           ) : items.length === 0 ? (
-            <div className="card db-empty">No hay instancias. Crea una para empezar.</div>
-          ) : items.map(db => (
-            <div key={db.id} className="db-card card">
-              <div className="db-card-head">
-                <span className="db-card-name">{db.name}</span>
-                <span className={`badge ${db.status === 'online' ? 'badge-online' : 'badge-offline'}`}>{db.status}</span>
-              </div>
-              <div className="db-card-meta">
-                <span>{ENGINE_LABEL[db.engine]} · v{db.version}</span>
-                <span>Puerto {db.port}</span>
-                <span>Usuario: <code>{db.db_user}</code></span>
-              </div>
-              <div className="db-card-actions">
-                {db.status === 'online' ? (
-                  <button className="btn btn-ghost" onClick={() => act(() => stopDatabase(db.id), 'Detenido')}>Detener</button>
-                ) : (
-                  <button className="btn btn-primary" onClick={() => act(() => startDatabase(db.id), 'Iniciado')}>Iniciar</button>
-                )}
-                <button className="btn btn-ghost" onClick={() => act(() => restartDatabase(db.id), 'Reiniciado')}>Reiniciar</button>
-                <button className="btn btn-ghost" disabled={db.status !== 'online'}
-                  title={db.status !== 'online' ? 'Inicia la base primero' : 'Ver y editar tablas en el navegador'}
-                  onClick={() => adminer(db.id)}>Adminer</button>
-                <button className="btn btn-ghost" onClick={() => act(() => backupDatabase(db.id, `backup-${Date.now()}.sql`), 'Respaldo listo')}>Backup</button>
-                <label className="btn btn-ghost db-upload">
-                  Restaurar
-                  <input type="file" accept=".sql" hidden onChange={e => handleRestore(db.id, e.target.files?.[0])} />
-                </label>
-                <button className="btn btn-ghost" onClick={() => act(() => resetDbPassword(db.id).then(() => load()), 'Contraseña rotada')}>Rotar pass</button>
-                <button className="btn btn-danger" onClick={() => act(() => deleteDatabase(db.id), 'Eliminada')}>Eliminar</button>
-              </div>
+            <div className="card db-empty">
+              <IconDatabase size={28} />
+              <strong>Todavía no hay bases</strong>
+              <span>Elige un motor arriba, ponle nombre y presiona Crear base.</span>
             </div>
-          ))}
+          ) : items.map(db => {
+            const online = db.status === 'online'
+            return (
+              <article key={db.id} className="mc-instance-card db-card">
+                <div className="mc-instance-card-header">
+                  <ServerIdentity game="database" state={db.status} name={db.name}
+                    meta={`${ENGINE_LABEL[db.engine] ?? db.engine} ${db.version}`} />
+                  <StatePill state={db.status} />
+                </div>
+
+                <div className="db-conn">
+                  <CopyField label="Host" value={`127.0.0.1:${db.port}`} />
+                  <CopyField label="Usuario" value={db.db_user} />
+                  <CopyField label="Clave" value={db.db_password} secret />
+                  <CopyField label="URL" value={connUrl(db)} secret />
+                </div>
+
+                <div className="db-tools">
+                  <button className="db-tool" disabled={!online}
+                    title={online ? 'Ver y editar tablas en el navegador' : 'Inicia la base primero'}
+                    onClick={() => adminer(db.id)}><IconExternal size={14} /> Adminer</button>
+                  <button className="db-tool" onClick={() => act(() => backupDatabase(db.id, `backup-${Date.now()}.sql`), 'Respaldo listo')}>
+                    <IconDownload size={14} /> Respaldo</button>
+                  <label className="db-tool">
+                    <IconUpload size={14} /> Restaurar
+                    <input type="file" accept=".sql" hidden onChange={e => handleRestore(db.id, e.target.files?.[0])} />
+                  </label>
+                  <button className="db-tool" onClick={() => {
+                    if (window.confirm('¿Generar una contraseña nueva? Tendrás que actualizarla en tus bots o páginas.')) {
+                      act(() => resetDbPassword(db.id), 'Contraseña nueva lista')
+                    }
+                  }}><IconKey size={14} /> Nueva clave</button>
+                </div>
+
+                <div className="mc-instance-actions">
+                  {online ? (
+                    <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(() => stopDatabase(db.id), 'Detenida')}>
+                      <IconStop size={12} /> Detener</button>
+                  ) : (
+                    <button className="mc-btn mc-btn--success mc-btn--sm" onClick={() => act(() => startDatabase(db.id), 'Iniciada')}>
+                      <IconPlay size={12} /> Iniciar</button>
+                  )}
+                  {online && (
+                    <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => act(() => restartDatabase(db.id), 'Reiniciada')}>
+                      <IconRestart size={13} /> Reiniciar</button>
+                  )}
+                  <button className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon db-del" aria-label={`Eliminar ${db.name}`}
+                    title="Eliminar" onClick={() => askDelete(db)}><IconTrash /></button>
+                </div>
+              </article>
+            )
+          })}
         </div>
 
       </div>

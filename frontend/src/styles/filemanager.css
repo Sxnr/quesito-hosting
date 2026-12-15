@@ -89,7 +89,7 @@
   position: sticky; top: 0; z-index: 1;
 }
 .fm-row--head:hover { background: var(--color-surface-2); }
-.fm-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--color-primary); cursor: pointer; }
+.fm-row input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
 
 .fm-name {
   display: flex; align-items: center; gap: 8px; min-width: 0;

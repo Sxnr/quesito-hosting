@@ -4,9 +4,9 @@
 // nombre y una línea de detalle.
 // =========================================================
 
-import { IconBot, IconMinecraft, IconTeamSpeak, IconTerraria, type GameKind } from './icons'
+import { IconBot, IconDatabase, IconGlobe, IconMinecraft, IconTeamSpeak, IconTerraria, type GameKind } from './icons'
 
-const GAME_ICON = { minecraft: IconMinecraft, terraria: IconTerraria, teamspeak: IconTeamSpeak, bots: IconBot }
+const GAME_ICON = { minecraft: IconMinecraft, terraria: IconTerraria, teamspeak: IconTeamSpeak, bots: IconBot, database: IconDatabase, web: IconGlobe }
 
 export type ServerState = 'online' | 'offline' | 'starting' | 'stopping' | 'crashed' | 'installing' | string
 

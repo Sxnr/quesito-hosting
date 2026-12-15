@@ -124,6 +124,8 @@
   --hue-terraria:  #3fb8a4;
   --hue-teamspeak: #5b8cff;
   --hue-bots:      #a28bfa;
+  --hue-database:  #e8a33d;
+  --hue-web:       #3fa9e8;
 
   /* ── Acentos Quesito (paleta bloqueada: naranja + amarillo) ── */
   --color-primary:      #ff9f1c;
@@ -198,6 +200,8 @@
   --hue-terraria:  #18877a;
   --hue-teamspeak: #2f5fd6;
   --hue-bots:      #6d4fe0;
+  --hue-database:  #b06b0c;
+  --hue-web:       #1474b8;
 
   /* ── Acentos Quesito — brillantes sobre fondo claro ── */
   --color-primary:      #e07800;

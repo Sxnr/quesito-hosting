@@ -76,4 +76,50 @@ export const IconBot = (p: IconProps) => (
   </Svg>
 )
 
-export type GameKind = 'minecraft' | 'terraria' | 'teamspeak' | 'bots'
+export const IconDatabase = (p: IconProps) => (
+  <Svg {...p}>
+    <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" /><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+  </Svg>
+)
+export const IconGlobe = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+  </Svg>
+)
+
+// ── Utilidades ──────────────────────────────────────────
+export const IconCopy = (p: IconProps) => (
+  <Svg {...p}><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></Svg>
+)
+export const IconCheck = (p: IconProps) => (
+  <Svg {...p}><path d="M20 6 9 17l-5-5" /></Svg>
+)
+export const IconEye = (p: IconProps) => (
+  <Svg {...p}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Svg>
+)
+export const IconEyeOff = (p: IconProps) => (
+  <Svg {...p}><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20" /></Svg>
+)
+export const IconDownload = (p: IconProps) => (
+  <Svg {...p}><path d="M12 3v12M7 10l5 5 5-5M4 21h16" /></Svg>
+)
+export const IconUpload = (p: IconProps) => (
+  <Svg {...p}><path d="M12 21V9M7 14l5-5 5 5M4 3h16" /></Svg>
+)
+export const IconKey = (p: IconProps) => (
+  <Svg {...p}><circle cx="7.5" cy="15.5" r="4.5" /><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2 2" /></Svg>
+)
+export const IconExternal = (p: IconProps) => (
+  <Svg {...p}><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Svg>
+)
+export const IconLock = (p: IconProps) => (
+  <Svg {...p}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Svg>
+)
+export const IconFolder = (p: IconProps) => (
+  <Svg {...p}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Svg>
+)
+export const IconPlus = (p: IconProps) => (
+  <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>
+)
+
+export type GameKind = 'minecraft' | 'terraria' | 'teamspeak' | 'bots' | 'database' | 'web'

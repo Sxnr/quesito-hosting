@@ -2,38 +2,81 @@
    DATABASES + WEB MODULES — estilos compartidos
    ========================================================= */
 
-.db-create {
-  padding: 16px;
-  margin-bottom: 16px;
-}
+.db-create { padding: 18px; margin: 16px 0 20px; display: flex; flex-direction: column; gap: 14px; }
+.db-create-head { display: flex; align-items: center; justify-content: space-between; }
 
-.db-create-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-  align-items: center;
+/* Selector de motor: tres opciones grandes */
+.db-engines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.db-engine {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
+.db-engine:hover { border-color: color-mix(in srgb, var(--game) 45%, var(--color-border)); }
+.db-engine:active { transform: scale(.98); }
+.db-engine.is-active {
+  border-color: var(--game);
+  background: color-mix(in srgb, var(--game) 9%, var(--color-bg));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--game) 16%, transparent);
+}
+.db-engine-name { font-weight: 600; font-size: var(--text-sm); color: var(--color-text); }
+.db-engine-hint { font-size: var(--text-xs); color: var(--color-text-faint); }
 
-.db-create-row .input { flex: 1; min-width: 140px; }
+.db-create-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.db-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-xs); color: var(--color-text-muted); font-weight: 500; }
+.db-field--grow { flex: 1 1 240px; min-width: 0; }
+.db-field--version { flex: 0 0 110px; }
+.db-create-btn { min-height: 38px; gap: 6px; }
 
 .db-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(370px, 100%), 1fr));
+  gap: 14px;
 }
+.db-card { cursor: default; --c: var(--hue-database); }
 
-.db-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.db-card-head { display: flex; justify-content: space-between; align-items: center; }
-.db-card-name { font-weight: 600; font-size: 15px; }
-.db-card-meta { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--color-text-faint); }
-.db-card-meta code { color: var(--color-text); }
-.db-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+/* Datos de conexión */
+.db-conn {
+  display: flex; flex-direction: column;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.db-conn .copy-field + .copy-field { border-top: 1px solid var(--color-border); }
 
-.db-empty { padding: 24px; color: var(--color-text-faint); text-align: center; }
+.db-tools { display: flex; flex-wrap: wrap; gap: 4px 2px; margin: -2px -6px; }
+.db-tool {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 8px;
+  font-size: var(--text-xs); font-weight: 500;
+  color: var(--color-text-muted);
+  background: transparent; border: 0; border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.db-tool:hover:not(:disabled) { color: var(--color-text); background: var(--color-surface-2); }
+.db-tool:disabled { opacity: .45; cursor: not-allowed; }
+.db-del { margin-left: auto; }
 
-.db-upload { cursor: pointer; display: inline-flex; }
+.db-empty {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 40px 24px; text-align: center;
+  color: var(--color-text-faint); font-size: var(--text-sm);
+}
+.db-empty svg { color: var(--game); margin-bottom: 4px; }
+.db-empty strong { color: var(--color-text); font-size: var(--text-base); }
 
+@media (max-width: 640px) {
+  .db-engines { grid-template-columns: 1fr; }
+  .db-field--version { flex: 1 1 100px; }
+}
 
 .web-php-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-faint); }
 

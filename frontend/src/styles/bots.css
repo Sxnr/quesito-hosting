@@ -112,7 +112,7 @@
   cursor: pointer;
 }
 
-.bot-toggle input { width: 16px; height: 16px; accent-color: var(--color-primary); }
+.bot-toggle input { width: 16px; height: 16px; }
 
 .bot-form-actions {
   display: flex;
