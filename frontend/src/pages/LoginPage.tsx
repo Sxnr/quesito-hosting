@@ -16,7 +16,7 @@ import axios from 'axios'
 import { login, verify2fa } from '../services/auth'
 import { toast } from '../components/Toast'
 import { useQuesiCatStore } from '../stores/quesiCatStore'
-import { useThemeStore } from '../stores/themeStore'
+import CatArt from '../components/cat/CatArt'
 
 export default function LoginPage() {
   const [username, setUsername] = useState('')
@@ -36,7 +36,6 @@ export default function LoginPage() {
   const setQuesiPose = useQuesiCatStore((s) => s.setPose)
   const setQuesiRevealed = useQuesiCatStore((s) => s.setRevealed)
   const setQuesiMode = useQuesiCatStore((s) => s.setMode)
-  const theme = useThemeStore((s) => s.theme)
 
   // Posición de la mascota con resorte (suave y fluida)
   const catX = useMotionValue(0)
@@ -111,7 +110,6 @@ export default function LoginPage() {
     }
   }
 
-  const isDark = theme === 'dark'
 
   return (
     <motion.div
@@ -144,7 +142,7 @@ export default function LoginPage() {
         }}
         transition={{ type: 'spring', stiffness: 60, damping: 18 }}
       >
-        <Cat isDark={isDark} />
+        <Cat />
       </motion.div>
 
       <AnimatePresence>
@@ -286,29 +284,9 @@ export default function LoginPage() {
   )
 }
 
-// ── SVG del gato para el login (misma identidad que sidebar) ─
-function Cat({ isDark }: { isDark: boolean }) {
+// ── Gato del login: mira hacia donde escribes y se tapa los ojos con la contraseña ─
+function Cat() {
   const eyes = useQuesiCatStore((s) => s.eyes)
-  const closed = eyes === 'closed'
-  const body = isDark ? '#ffb347' : '#e8890f'
-
-  return (
-    <svg width="88" height="88" viewBox="0 0 64 64" fill="none">
-      <path d="M14 40 C12 28 20 20 32 20 C44 20 52 28 50 40 C50 48 42 54 32 54 C22 54 14 48 14 40 Z" fill={body} />
-      <path d="M20 26 L15 12 L28 20 Z" fill={body} />
-      <path d="M44 26 L49 12 L36 20 Z" fill={body} />
-      {closed ? (
-        <g stroke="#2a1804" strokeWidth="2.2" strokeLinecap="round">
-          <line x1="22" y1="31" x2="30" y2="31" />
-          <line x1="34" y1="31" x2="42" y2="31" />
-        </g>
-      ) : (
-        <g>
-          <circle cx="26" cy="30" r="2.8" fill="#2a1804" />
-          <circle cx="38" cy="30" r="2.8" fill="#2a1804" />
-        </g>
-      )}
-      <path d="M30 36 L34 36 L32 39 Z" fill="#5a3410" />
-    </svg>
-  )
+  const pose = useQuesiCatStore((s) => s.pose)
+  return <CatArt size={96} mood="happy" eyesClosed={eyes === 'closed'} look={{ x: pose.x / 90, y: pose.y / 90 }} />
 }

@@ -56,7 +56,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'terraria', label: 'Terraria', path: '/terraria',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'terraria' as const, available: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -69,7 +69,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'teamspeak', label: 'TeamSpeak', path: '/teamspeak',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'teamspeak' as const, available: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -106,7 +106,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'webhosting', label: 'Web Hosting', path: '/web',
-    catMode: 'neutral' as const, available: true, adminOnly: true,
+    catMode: 'web' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -128,7 +128,7 @@ const NAV_ITEMS = [
   },
   {
     id: 'databases', label: 'Bases de Datos', path: '/databases',
-    catMode: 'neutral' as const, available: true, adminOnly: true,
+    catMode: 'database' as const, available: true, adminOnly: true,
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -178,7 +178,6 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // Mascota: modo según ruta activa
   const setRouteMode = useQuesiCatStore((s) => s.setRouteMode)
-  const catRevealed = useQuesiCatStore((s) => s.revealed)
 
   // Monitoreo global del Quesi-Cat (conecta alertas PM2/bots)
   useQuesiCatAlerts()
@@ -282,7 +281,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           <motion.div
             className="sidebar-cat"
             initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: catRevealed ? 1 : 0.4, scale: 1 }}
+            animate={{ opacity: 1, scale: 1 }}
             transition={{ type: 'spring', stiffness: 200, damping: 20 }}
           >
             <QuesiCat />

@@ -9,11 +9,16 @@
 import { create } from 'zustand'
 
 // ── Modos de aspecto del Quesi-Cat según la ruta activa ──
-export type QuesiCatMode =
+export type QuesiCatRouteMode =
   | 'neutral'     // Ruta general — observa métricas
-  | 'bots'        // /bots — con auriculares gestionando bots
-  | 'minecraft'   // /minecraft — con pico y acentos naranjas
-  | 'alert'       // Error PM2 — proceso caído / crash-loop
+  | 'minecraft'   // con pico
+  | 'terraria'    // con espada
+  | 'teamspeak'   // con audífonos
+  | 'bots'        // con antena
+  | 'web'         // con lentes
+  | 'database'    // con lentes
+
+export type QuesiCatMode = QuesiCatRouteMode | 'alert'   // alerta: algo se cayó
 
 // Posición fluida de la mascota (usada por Framer Motion)
 export interface QuesiCatPose {
@@ -32,8 +37,6 @@ export interface QuesiCatAlert {
   detail?: string
 }
 
-// Posible modo según la ruta (sin considerar alertas)
-export type QuesiCatRouteMode = 'neutral' | 'bots' | 'minecraft'
 
 interface QuesiCatState {
   // Modo visual según contexto (puede ser forzado a 'alert' por hasError)
