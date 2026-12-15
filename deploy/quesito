@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# =========================================================
+# quesito — comando para administrar el panel desde la terminal
+# Se instala en /usr/local/bin/quesito (install.sh / actualizar.sh)
+#   sudo quesito estado | logs | reiniciar | actualizar | ...
+# =========================================================
+set -euo pipefail
+
+APP_DIR=${QUESITO_DIR:-/opt/completo-hosting}
+BACKEND=$APP_DIR/backend
+U=quesito
+APP=completo-hosting-backend
+BACKUPS=/var/backups/quesito
+
+c_ok()   { printf '\e[32m%s\e[0m' "$*"; }
+c_bad()  { printf '\e[31m%s\e[0m' "$*"; }
+c_dim()  { printf '\e[2m%s\e[0m' "$*"; }
+fail()   { printf '\e[31m✘ %s\e[0m\n' "$*" >&2; exit 1; }
+
+need_root() { [ "$(id -u)" -eq 0 ] || fail "Este comando necesita sudo: sudo quesito $*"; }
+
+# PM2 del usuario que corre el panel (o root si aún no se migró)
+pm2_u() {
+  if id "$U" >/dev/null 2>&1 && [ -f "/etc/sudoers.d/$U" ]; then
+    if [ "$(id -un)" = "$U" ]; then pm2 "$@"
+    else sudo -u "$U" -H env PATH="/usr/local/bin:/usr/bin:/bin:$PATH" pm2 "$@"; fi
+  else
+    pm2 "$@"
+  fi
+}
+
+env_get() { sed -nE "s#^$1=(.*)#\\1#p" "$BACKEND/.env" 2>/dev/null | tail -1; }
+
+ayuda() {
+  cat <<EOF
+Uso: quesito <comando>
+
+  estado               Si el panel responde, memoria, disco y versión
+  logs [líneas]        Últimas líneas del log del panel (por defecto 80)
+  seguir               Log en vivo (Ctrl+C para salir)
+  reiniciar            Reinicia el panel (los servidores de juego se guardan antes)
+  actualizar           Baja la última versión de GitHub y la instala
+  admin <usuario>      Crea un admin o le pone una contraseña nueva
+  respaldo-db          Copia de la base de datos en $BACKUPS
+  red                  Diagnóstico de red y puertos
+  version              Commit instalado
+
+Ejemplo:  sudo quesito admin pancho
+EOF
+}
+
+estado() {
+  local health ver up
+  printf 'Panel:     '
+  if health=$(curl -fsS --max-time 3 http://127.0.0.1:3001/health 2>/dev/null); then
+    c_ok "en línea"; echo
+  else
+    c_bad "no responde"; echo " $(c_dim '(prueba: quesito logs)')"
+  fi
+  up=$(pm2_u jlist 2>/dev/null | node -e "
+    let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{
+      const a=JSON.parse(s).find(p=>p.name==='$APP');if(!a)return console.log('no está en PM2');
+      const m=Math.round(a.monit.memory/1048576),t=Math.round((Date.now()-a.pm2_env.pm_uptime)/60000);
+      console.log(a.pm2_env.status+' · '+m+' MB · encendido hace '+(t>=60?Math.floor(t/60)+' h '+t%60+' min':t+' min')+' · reinicios '+a.pm2_env.restart_time)
+    }catch{console.log('?')}})" 2>/dev/null || echo '?')
+  echo "Proceso:   $up"
+  ver=$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" log -1 --format='%h · %s · %cr' 2>/dev/null || echo '?')
+  echo "Versión:   $ver"
+  echo "Disco:     $(df -h "$APP_DIR" | awk 'NR==2{print $3" usados de "$2" ("$5")"}')"
+  echo "Memoria:   $(free -h | awk '/^Mem/{print $3" usada de "$2}')"
+  echo "Carga:     $(cut -d' ' -f1-3 /proc/loadavg)"
+  [ -n "${health:-}" ] || return 1
+}
+
+cmd=${1:-ayuda}
+shift || true
+case "$cmd" in
+  estado|status)  estado ;;
+  logs)           pm2_u logs "$APP" --nostream --lines "${1:-80}" ;;
+  seguir|tail)    pm2_u logs "$APP" ;;
+  reiniciar|restart)
+    pm2_u restart "$APP" --update-env >/dev/null
+    for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:3001/health >/dev/null 2>&1 && break; sleep 1; done
+    estado ;;
+  actualizar|update)
+    need_root actualizar
+    bash "$APP_DIR/deploy/actualizar.sh" "$@" ;;
+  admin)
+    need_root admin
+    [ -n "${1:-}" ] || fail "Falta el usuario: sudo quesito admin <usuario>"
+    [[ "$1" =~ ^[A-Za-z0-9_.-]{3,32}$ ]] || fail "Usuario no válido"
+    sudo -u "$(stat -c %U "$BACKEND")" -H env PATH="/usr/local/bin:/usr/bin:/bin" \
+      bash -c "cd '$BACKEND' && npm run -s create-admin -- '$1'" | grep -E 'Usuario:|Contraseña:' ;;
+  respaldo-db|backup-db)
+    need_root respaldo-db
+    db=$(env_get DB_NAME); [ -n "$db" ] || fail "No encontré DB_NAME en $BACKEND/.env"
+    install -d -m 0700 "$BACKUPS"
+    f="$BACKUPS/$db-$(date +%F-%H%M).sql.gz"
+    sudo -u postgres pg_dump "$db" | gzip > "$f"
+    chmod 600 "$f"
+    echo "Respaldo: $f ($(du -h "$f" | cut -f1))"
+    # Se guardan los últimos 10
+    ls -1t "$BACKUPS"/"$db"-*.sql.gz 2>/dev/null | tail -n +11 | xargs -r rm -f ;;
+  red)            bash "$APP_DIR/deploy/diagnostico-red.sh" "$@" ;;
+  version|-v|--version) git -c safe.directory="$APP_DIR" -C "$APP_DIR" log -1 --format='%h %s (%cd)' --date=short ;;
+  ayuda|help|-h|--help) ayuda ;;
+  *) ayuda; exit 1 ;;
+esac

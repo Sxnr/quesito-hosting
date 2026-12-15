@@ -57,6 +57,11 @@ if [ -f "$HELPER" ] && ! cmp -s "$APP_DIR/deploy/sin-root/quesito-helper" "$HELP
   install -o root -g root -m 0755 "$APP_DIR/deploy/sin-root/quesito-helper" "$HELPER"
   ok "quesito-helper actualizado"
 fi
+# Comando "quesito" (estado, logs, reiniciar…)
+if ! cmp -s "$APP_DIR/deploy/quesito" /usr/local/bin/quesito 2>/dev/null; then
+  install -o root -g root -m 0755 "$APP_DIR/deploy/quesito" /usr/local/bin/quesito
+  ok "Comando quesito instalado/actualizado"
+fi
 
 paso "2. Backend"
 cd "$APP_DIR/backend"

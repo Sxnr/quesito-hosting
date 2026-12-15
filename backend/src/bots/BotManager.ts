@@ -289,7 +289,13 @@ export class BotManager {
     if (rt === 'python') {
       if (!fs.existsSync(path.join(dir, '.venv', 'bin', 'python'))) {
         this.pushLog(id, '[Sistema] Creando entorno de Python (.venv)...')
-        await this.spawnCmd(id, 'python3', ['-m', 'venv', '.venv'])
+        try {
+          await this.spawnCmd(id, 'python3', ['-m', 'venv', '.venv'])
+        } catch (err) {
+          fs.rmSync(path.join(dir, '.venv'), { recursive: true, force: true })
+          this.pushLog(id, '[Error] No se pudo crear el entorno de Python. En el servidor: sudo apt install python3-venv')
+          throw err
+        }
       }
       if (fs.existsSync(path.join(dir, 'requirements.txt'))) {
         this.pushLog(id, '[Sistema] Instalando dependencias (pip install -r requirements.txt)...')

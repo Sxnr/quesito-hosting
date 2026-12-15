@@ -65,6 +65,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Sintaxis
-        run: for f in deploy/*.sh deploy/*/*.sh deploy/sin-root/quesito-helper; do bash -n "$f"; done
+        run: for f in deploy/*.sh deploy/*/*.sh deploy/sin-root/quesito-helper deploy/quesito; do bash -n "$f"; done
       - name: ShellCheck
-        run: shellcheck -S error deploy/*.sh deploy/*/*.sh deploy/sin-root/quesito-helper
+        run: shellcheck -S error deploy/*.sh deploy/*/*.sh deploy/sin-root/quesito-helper deploy/quesito
