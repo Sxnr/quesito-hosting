@@ -5,6 +5,8 @@
 import type { FastifyInstance } from 'fastify'
 import { pipeline } from 'stream/promises'
 import fs from 'fs'
+import { errMsg } from '../utils/errors'
+import type { DBEngine } from '../services/databases'
 
 export default async function databasesRoutes(fastify: FastifyInstance) {
   // ── Listar ──────────────────────────────────────────────
@@ -26,11 +28,11 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
       }
       try {
         const inst = await fastify.databases.createInstance({
-          name, engine: engine as any, version, createdBy: (request.user as any).id,
+          name, engine: engine as DBEngine, version, createdBy: request.user.id,
         })
         return { success: true, instance: inst }
-      } catch (err: any) {
-        return reply.status(500).send({ error: 'create_error', message: err.message })
+      } catch (err) {
+        return reply.status(500).send({ error: 'create_error', message: errMsg(err) })
       }
     })
 
@@ -52,7 +54,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
     const id = parseInt(request.params.id)
     if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
     try { await fastify.databases.deleteInstance(id); return { success: true } }
-    catch (err: any) { return reply.status(500).send({ error: 'delete_error', message: err.message }) }
+    catch (err) { return reply.status(500).send({ error: 'delete_error', message: errMsg(err) }) }
   })
 
   // ── Start / Stop / Restart ──────────────────────────────
@@ -61,8 +63,8 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
       `/api/databases/:id/${verb}`, { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
         const id = parseInt(request.params.id)
         if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
-        try { await (fastify.databases as any)[method](id); return { success: true } }
-        catch (err: any) { return reply.status(500).send({ error: `${verb}_error`, message: err.message }) }
+        try { await fastify.databases[method](id); return { success: true } }
+        catch (err) { return reply.status(500).send({ error: `${verb}_error`, message: errMsg(err) }) }
       })
   }
 
@@ -77,7 +79,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
       try {
         const path = await fastify.databases.backup(id, fileName)
         return { success: true, path }
-      } catch (err: any) { return reply.status(500).send({ error: 'backup_error', message: err.message }) }
+      } catch (err) { return reply.status(500).send({ error: 'backup_error', message: errMsg(err) }) }
     })
 
   // ── Restore (subir dump) ────────────────────────────────
@@ -92,7 +94,7 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
       const tmp = `/tmp/restore-${id}-${Date.now()}.sql`
       await pipeline(data.file, fs.createWriteStream(tmp))
       try { await fastify.databases.restore(id, tmp); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'restore_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'restore_error', message: errMsg(err) }) }
       finally { if (fs.existsSync(tmp)) fs.unlinkSync(tmp) }
     })
 
@@ -104,6 +106,6 @@ export default async function databasesRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { const pw = await fastify.databases.resetPassword(id); return { success: true, newPassword: pw } }
-      catch (err: any) { return reply.status(500).send({ error: 'password_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'password_error', message: errMsg(err) }) }
     })
 }

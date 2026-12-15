@@ -16,6 +16,7 @@ import { safeResolve } from '../utils/safePath'
 import { cloudflareService, normalizeSubdomain } from './cloudflare'
 import { isReservedSubdomain, subdomainTaken } from './subdomains'
 import { MC_CONFIG } from '../config/minecraft'
+import { errMsg } from '../utils/errors'
 
 interface SiteRow {
   id: number
@@ -139,7 +140,7 @@ export class WebHostingManager extends EventEmitter {
       return
     }
     try { execSync(WEB_MODULE_CONFIG.nginxReloadCmd, { timeout: 10000 }) }
-    catch (e: any) { throw new Error('No se pudo recargar Nginx: ' + e.message) }
+    catch (e) { throw new Error('No se pudo recargar Nginx: ' + errMsg(e)) }
   }
 
   // ── PHP-FPM (best-effort, nativo) ───────────────────────
@@ -361,7 +362,7 @@ export class WebHostingManager extends EventEmitter {
   }
 
   // ── File manager (mismo disco del host) ──────────────────
-  listFiles(id: number, dir = ''): any[] {
+  listFiles(id: number, dir = ''): Array<{ name: string; isDir: boolean; size: number | null; modified: string }> {
     const site = this._row(id)
     const target = safeResolve(site.root_dir, dir)
     const entries = fs.readdirSync(target, { withFileTypes: true })

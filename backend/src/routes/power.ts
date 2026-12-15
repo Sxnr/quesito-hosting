@@ -8,6 +8,7 @@
 
 import type { FastifyInstance } from 'fastify'
 import { getPowerStatus, powerOn, powerOff } from '../services/power'
+import { errMsg } from '../utils/errors'
 
 export default async function powerRoutes(fastify: FastifyInstance) {
   // ── Estado ──────────────────────────────────────────────
@@ -33,8 +34,8 @@ export default async function powerRoutes(fastify: FastifyInstance) {
       const message = await powerOn()
       fastify.log.info(`Encendido solicitado por ${user.username}`)
       return { success: true, message }
-    } catch (err: any) {
-      return reply.status(500).send({ error: 'power_on_error', message: err.message })
+    } catch (err) {
+      return reply.status(500).send({ error: 'power_on_error', message: errMsg(err) })
     }
   })
 
@@ -50,8 +51,8 @@ export default async function powerRoutes(fastify: FastifyInstance) {
       const message = await powerOff()
       fastify.log.warn(`Apagado solicitado por ${user.username}`)
       return { success: true, message }
-    } catch (err: any) {
-      return reply.status(500).send({ error: 'power_off_error', message: err.message })
+    } catch (err) {
+      return reply.status(500).send({ error: 'power_off_error', message: errMsg(err) })
     }
   })
 }

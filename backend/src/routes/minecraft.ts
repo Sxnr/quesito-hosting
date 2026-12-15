@@ -11,6 +11,7 @@ import { CHUNK_MAX_BYTES, stagedPath, uploadChunk } from "../utils/fileManager";
 import { importMinecraftWorld, validWorldName } from "../minecraft/worldImport";
 import { MC_CONFIG } from "../config/minecraft";
 import { atLeast } from "../services/permissions";
+import { asError, errMsg } from '../utils/errors';
 
 
 // Propiedades que abren puertos o accesos remotos: solo un admin las toca
@@ -62,7 +63,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
     { preHandler: [fastify.requireAdmin] },
     async (request, reply) => {
       const user = request.user as { id: number };
-      const { name, path: srcPath, ramMb, copy } = request.body ?? ({} as any);
+      const { name, path: srcPath, ramMb, copy } = request.body ?? ({} as Partial<{ name: string; path: string; ramMb: number; copy: boolean }>);
       if (!name?.trim() || !srcPath) {
         return reply.status(400).send({ error: "missing_fields", message: "name y path son requeridos" });
       }
@@ -75,9 +76,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
           copy: !!copy,
         });
         return { success: true, instance };
-      } catch (err: any) {
+      } catch (err) {
+        const e = asError(err);
         fastify.log.error(err);
-        return reply.status(err.statusCode || 500).send({ error: "import_error", message: err.message });
+        return reply.status(e.statusCode || 500).send({ error: "import_error", message: e.message });
       }
     },
   );
@@ -177,11 +179,12 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
             : undefined,
         });
         return { success: true, instance };
-      } catch (err: any) {
+      } catch (err) {
+        const e = asError(err);
         fastify.log.error(err);
         return reply
-          .status(err.statusCode || 500)
-          .send({ error: "create_error", message: err.message });
+          .status(e.statusCode || 500)
+          .send({ error: "create_error", message: e.message });
       }
     },
   );
@@ -229,10 +232,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         fastify.mcBackups.removeAllFiles(id); // las filas se borran en cascada
         await fastify.perms.removeServer("minecraft", id);
         return { success: true };
-      } catch (err: any) {
+      } catch (err) {
         return reply
           .status(500)
-          .send({ error: "delete_error", message: err.message });
+          .send({ error: "delete_error", message: errMsg(err) });
       }
     },
   );
@@ -249,10 +252,11 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       try {
         await fastify.minecraft.startInstance(id);
         return { success: true, message: "Servidor iniciando..." };
-      } catch (err: any) {
+      } catch (err) {
+        const e = asError(err);
         return reply
-          .status(err.statusCode || 500)
-          .send({ error: "start_error", message: err.message });
+          .status(e.statusCode || 500)
+          .send({ error: "start_error", message: e.message });
       }
     },
   );
@@ -269,10 +273,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       try {
         await fastify.minecraft.stopInstance(id);
         return { success: true, message: "Servidor deteniéndose..." };
-      } catch (err: any) {
+      } catch (err) {
         return reply
           .status(500)
-          .send({ error: "stop_error", message: err.message });
+          .send({ error: "stop_error", message: errMsg(err) });
       }
     },
   );
@@ -289,10 +293,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       try {
         await fastify.minecraft.restartInstance(id);
         return { success: true, message: "Servidor reiniciando..." };
-      } catch (err: any) {
+      } catch (err) {
         return reply
           .status(500)
-          .send({ error: "restart_error", message: err.message });
+          .send({ error: "restart_error", message: errMsg(err) });
       }
     },
   );
@@ -353,23 +357,24 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       try {
         const info = await fastify.minecraft.provisionNetwork(id, subdomain);
         return { success: true, network: info };
-      } catch (err: any) {
+      } catch (err) {
+        const e = asError(err);
         fastify.log.error(err);
         // Mapeo de errores conocidos a códigos claros para el frontend
-        if (err.code === "SUBDOMAIN_TAKEN") {
+        if (e.code === "SUBDOMAIN_TAKEN") {
           return reply
             .status(400)
-            .send({ error: "subdomain_taken", message: err.message });
+            .send({ error: "subdomain_taken", message: e.message });
         }
-        if (err.code === "INVALID_SUBDOMAIN") {
+        if (e.code === "INVALID_SUBDOMAIN") {
           return reply
             .status(400)
-            .send({ error: "invalid_subdomain", message: err.message });
+            .send({ error: "invalid_subdomain", message: e.message });
         }
         // Cloudflare no configurado o fallo de red → 500 con detalle
         return reply
           .status(500)
-          .send({ error: "network_error", message: err.message });
+          .send({ error: "network_error", message: e.message });
       }
     },
   );
@@ -402,10 +407,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
 
         instance.sendCommand(command);
         return { success: true };
-      } catch (err: any) {
+      } catch (err) {
         return reply
           .status(500)
-          .send({ error: "command_error", message: err.message });
+          .send({ error: "command_error", message: errMsg(err) });
       }
     },
   );
@@ -586,10 +591,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       try {
         const versions = await _fetchVersions(software);
         return { versions };
-      } catch (err: any) {
+      } catch (err) {
         return reply
           .status(500)
-          .send({ error: "fetch_error", message: err.message });
+          .send({ error: "fetch_error", message: errMsg(err) });
       }
     },
   );
@@ -845,8 +850,8 @@ async function _fetchVersions(software: string): Promise<string[]> {
           "https://launchermeta.mojang.com/mc/game/version_manifest.json",
         );
         return res.data.versions
-          .filter((v: any) => v.type === "release")
-          .map((v: any) => v.id)
+          .filter((v: { type: string }) => v.type === "release")
+          .map((v: { id: string }) => v.id)
           .reverse();
       }
 
@@ -856,7 +861,7 @@ async function _fetchVersions(software: string): Promise<string[]> {
           "https://fill.papermc.io/v3/projects/paper/versions",
           { headers: { "User-Agent": PAPER_UA } },
         );
-        return (res.data.versions ?? []).map((v: any) => v.version.id);
+        return ((res.data.versions ?? []) as Array<{ version: { id: string } }>).map((v) => v.version.id);
       }
 
       case "purpur": {

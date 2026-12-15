@@ -8,6 +8,7 @@ import fs from 'fs'
 import { pipeline } from 'stream/promises'
 import { atLeast, type Access, type Level } from '../services/permissions'
 import { publicMeta, listTemplates } from '../bots/BotManager'
+import { errMsg } from '../utils/errors'
 
 export default async function botsRoutes(fastify: FastifyInstance) {
   const can = (level: Level) => [fastify.requireServer('bot', level)]
@@ -44,11 +45,11 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     try {
       const bot = await fastify.bots.createBot({ name, source, repo, template, runCommand, env, autostart })
       return { success: true, bot }
-    } catch (err: any) {
-      if (String(err?.message).startsWith('URL de repositorio no válida'))
-        return reply.status(400).send({ error: 'invalid_repo', message: err.message })
+    } catch (err) {
+      if (String(errMsg(err)).startsWith('URL de repositorio no válida'))
+        return reply.status(400).send({ error: 'invalid_repo', message: errMsg(err) })
       request.log.error({ err }, 'Error creando bot')
-      return reply.status(500).send({ error: 'create_error', message: err.message })
+      return reply.status(500).send({ error: 'create_error', message: errMsg(err) })
     }
   })
 
@@ -80,7 +81,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
         await fastify.perms.removeServer('bot', id)
         return { success: true }
       }
-      catch (err: any) { return reply.status(500).send({ error: 'delete_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'delete_error', message: errMsg(err) }) }
     })
 
   // ── Start / Stop / Restart ───────────────────────────
@@ -89,8 +90,8 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       `/api/bots/:id/${verb}`, { preHandler: can('operate') }, async (request, reply) => {
         const id = parseInt(request.params.id)
         if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
-        try { (fastify.bots as any)[method](id); return { success: true, message: `Bot ${verb}` } }
-        catch (err: any) { return reply.status(500).send({ error: `${verb}_error`, message: err.message }) }
+        try { fastify.bots[method](id); return { success: true, message: `Bot ${verb}` } }
+        catch (err) { return reply.status(500).send({ error: `${verb}_error`, message: errMsg(err) }) }
       })
   }
 
@@ -100,7 +101,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.pullRepo(id); return { success: true, message: 'git pull ejecutado' } }
-      catch (err: any) { return reply.status(500).send({ error: 'pull_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'pull_error', message: errMsg(err) }) }
     })
 
   // ── git pull forzado (sobreescribe cambios locales) ──
@@ -109,7 +110,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.forcePullRepo(id); return { success: true, message: 'git pull forzado ejecutado' } }
-      catch (err: any) { return reply.status(500).send({ error: 'pull_force_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'pull_force_error', message: errMsg(err) }) }
     })
 
   // ── Install dependencies ─────────────────────────────
@@ -118,7 +119,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.installDependencies(id); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'install_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'install_error', message: errMsg(err) }) }
     })
 
   // ── Rebuild (npm run build) ──────────────────────────
@@ -127,7 +128,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.rebuild(id); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'rebuild_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'rebuild_error', message: errMsg(err) }) }
     })
 
   // ── Restart and install ──────────────────────────────
@@ -136,7 +137,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.restartAndInstall(id); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'restart_install_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'restart_install_error', message: errMsg(err) }) }
     })
 
   // ── Redeploy (pull + install + build + restart) ──────
@@ -145,7 +146,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.redeploy(id); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'redeploy_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'redeploy_error', message: errMsg(err) }) }
     })
 
   // ── Leer contenido crudo del .env ────────────────────
@@ -154,7 +155,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return { content: fastify.bots.getEnvRaw(id) } }
-      catch (err: any) { return reply.status(500).send({ error: 'env_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'env_error', message: errMsg(err) }) }
     })
 
   // ── Guardar .env (editor crudo) ──────────────────────
@@ -163,7 +164,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.updateEnv(id, request.body.content || ''); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'env_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'env_error', message: errMsg(err) }) }
     })
 
   // ── Enviar comando a la consola ──────────────────────
@@ -174,7 +175,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const { command } = request.body
       if (!command?.trim()) return reply.status(400).send({ error: 'missing_command' })
       try { fastify.bots.sendCommand(id, command.trim()); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'command_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'command_error', message: errMsg(err) }) }
     })
 
   // ── Limpiar consola ───────────────────────────────────
@@ -183,7 +184,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.clearConsole(id); return { success: true } }
-      catch (err: any) { return reply.status(500).send({ error: 'clear_error', message: err.message }) }
+      catch (err) { return reply.status(500).send({ error: 'clear_error', message: errMsg(err) }) }
     })
 
   // ── Historial de consola ─────────────────────────────
@@ -247,7 +248,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return fastify.bots.listFiles(id, request.query.dir || '') }
-      catch (err: any) { return reply.status(400).send({ error: 'list_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'list_error', message: errMsg(err) }) }
     })
 
   fastify.get<{ Params: { id: string }; Querystring: { path: string } }>(
@@ -255,7 +256,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return fastify.bots.readFile(id, request.query.path) }
-      catch (err: any) { return reply.status(400).send({ error: 'read_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'read_error', message: errMsg(err) }) }
     })
 
   fastify.put<{ Params: { id: string }; Body: { path: string; content: string } }>(
@@ -263,7 +264,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.writeFile(id, request.body.path, request.body.content); return { success: true } }
-      catch (err: any) { return reply.status(400).send({ error: 'write_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'write_error', message: errMsg(err) }) }
     })
 
   fastify.delete<{ Params: { id: string }; Querystring: { path: string } }>(
@@ -271,7 +272,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.bots.deletePath(id, request.query.path); return { success: true } }
-      catch (err: any) { return reply.status(400).send({ error: 'delete_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'delete_error', message: errMsg(err) }) }
     })
 
   fastify.post<{ Params: { id: string } }>(
@@ -280,12 +281,12 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       const data = await request.file()
       if (!data) return reply.status(400).send({ error: 'missing_file' })
-      const rel = ((data.fields as any)?.path?.value as string) || data.filename
+      const rel = ((data.fields as Record<string, { value?: unknown } | undefined>)?.path?.value as string) || data.filename
       try {
         const chunks: Buffer[] = []
         for await (const c of data.file) chunks.push(c as Buffer)
         const saved = fastify.bots.uploadFile(id, rel, Buffer.concat(chunks))
         return { success: true, path: saved }
-      } catch (err: any) { return reply.status(400).send({ error: 'upload_error', message: err.message }) }
+      } catch (err) { return reply.status(400).send({ error: 'upload_error', message: errMsg(err) }) }
     })
 }

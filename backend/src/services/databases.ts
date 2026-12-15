@@ -4,7 +4,7 @@
 // con su datadir en el disco del servidor. Sin Docker.
 // =========================================================
 
-import { spawn } from 'child_process'
+import { spawn, type ChildProcess } from 'child_process'
 import { EventEmitter } from 'events'
 import path from 'path'
 import fs from 'fs'
@@ -44,7 +44,7 @@ export class DatabaseInstance extends EventEmitter {
   readonly creds: { user: string; password: string }
   readonly version: string
 
-  private process: any = null
+  private process: ChildProcess | null = null
   private _status: DBStatus = 'offline'
 
   constructor(
@@ -72,7 +72,7 @@ export class DatabaseInstance extends EventEmitter {
     fs.mkdirSync(this.datadir, { recursive: true })
     this._setStatus('initializing')
 
-    const bins = DB_MODULE_CONFIG.binaries[this.engine] as any
+    const bins = DB_MODULE_CONFIG.binaries[this.engine] as Record<string, string>
     if (this.engine === 'postgresql') {
       await runProcess(bins.initdb, ['-D', this.datadir, '-U', this.creds.user, '--auth=trust'])
     } else {
@@ -104,9 +104,10 @@ export class DatabaseInstance extends EventEmitter {
       ]
     }
 
-    this.process = spawn(bins.server, args, { cwd: this.datadir, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(bins.server, args, { cwd: this.datadir, stdio: ['ignore', 'pipe', 'pipe'] })
+    this.process = child
 
-    this.process.stdout.on('data', (chunk: Buffer) => {
+    child.stdout.on('data', (chunk: Buffer) => {
       const text = chunk.toString()
       if (/ready for connections|database system is ready|ready to accept/i.test(text)) {
         if (this._status !== 'online') {
@@ -115,8 +116,8 @@ export class DatabaseInstance extends EventEmitter {
         }
       }
     })
-    this.process.stderr.on('data', () => { /* logs útiles pero ruidosos */ })
-    this.process.on('close', (code: number | null) => {
+    child.stderr.on('data', () => { /* logs útiles pero ruidosos */ })
+    child.on('close', (code: number | null) => {
       this.process = null
       this._setStatus('offline')
       this.emit('exit', code)
@@ -129,7 +130,7 @@ export class DatabaseInstance extends EventEmitter {
 
   // Tras arrancar: fija contraseña / crea el usuario de la app
   private async _postStartSetup(): Promise<void> {
-    const bins = DB_MODULE_CONFIG.binaries[this.engine] as any
+    const bins = DB_MODULE_CONFIG.binaries[this.engine] as Record<string, string>
     if (this.engine === 'postgresql') {
       await runProcess(bins.client, [
         '-h', 'localhost', '-p', String(this.port), '-U', this.creds.user,
@@ -162,7 +163,7 @@ export class DatabaseInstance extends EventEmitter {
 
   // ── Backup (dump) ───────────────────────────────────────
   async backup(targetPath: string): Promise<void> {
-    const bins = DB_MODULE_CONFIG.binaries[this.engine] as any
+    const bins = DB_MODULE_CONFIG.binaries[this.engine] as Record<string, string>
     fs.mkdirSync(path.dirname(targetPath), { recursive: true })
     if (this.engine === 'postgresql') {
       await runProcess(bins.dump, [
@@ -180,7 +181,7 @@ export class DatabaseInstance extends EventEmitter {
 
   // ── Restore (desde archivo) ──────────────────────────────
   async restore(sourcePath: string): Promise<void> {
-    const bins = DB_MODULE_CONFIG.binaries[this.engine] as any
+    const bins = DB_MODULE_CONFIG.binaries[this.engine] as Record<string, string>
     if (this.engine === 'postgresql') {
       await runProcess(bins.client, [
         '-h', 'localhost', '-p', String(this.port), '-U', this.creds.user,

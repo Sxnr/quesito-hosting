@@ -21,6 +21,7 @@ import {
   detectServerLayout, listJavaRuntimes, pickJava, requiredJava,
   type ServerLayout, type JavaRuntime,
 } from './serverLayout'
+import { asError, errMsg } from '../utils/errors'
 
 // Fill v3 (PaperMC) exige un User-Agent identificable
 const PAPER_UA = 'CompletosHosting/0.2 (https://quesitohosting.shop)'
@@ -52,6 +53,8 @@ interface InstanceRow {
   auto_restart?:   boolean
 }
 
+
+interface MojangVersion { id: string; type: string; url: string }
 export interface ImportableFolder {
   name:   string
   path:   string
@@ -260,12 +263,12 @@ export class MinecraftManager {
       const all = await this.getAllProvisioned(id, subdomain, allocatedPort)
       try {
         await cloudflareService.ensureTunnelPublicHostname(all)
-      } catch (err: any) {
+      } catch (err) {
         // Si no se pudo configurar el enrutamiento remoto, la conexión por
         // dominio fallará: lo reportamos de forma explícita.
         throw Object.assign(
           new Error(
-            `Dominio publicado pero el túnel no enrutó el tráfico: ${err?.message || err}`,
+            `Dominio publicado pero el túnel no enrutó el tráfico: ${errMsg(err) || err}`,
           ),
           { code: 'NETWORK_ERROR' },
         )
@@ -667,8 +670,9 @@ export class MinecraftManager {
     } else {
       try {
         fs.renameSync(src, dest)
-      } catch (err: any) {
-        if (err.code !== 'EXDEV') throw err
+      } catch (err) {
+        const e = asError(err)
+        if (e.code !== 'EXDEV') throw err
         // Distinto disco/partición: copia y luego borra el original
         fs.cpSync(src, dest, { recursive: true })
         fs.rmSync(src, { recursive: true, force: true })
@@ -848,9 +852,9 @@ export class MinecraftManager {
       this.downloadProgress.set(key, { percent: 100, status: 'done', message: '¡JAR descargado correctamente!' })
       return destPath
 
-    } catch (err: any) {
+    } catch (err) {
       if (fs.existsSync(destPath)) fs.unlinkSync(destPath)
-      this.downloadProgress.set(key, { percent: 0, status: 'error', message: err.message })
+      this.downloadProgress.set(key, { percent: 0, status: 'error', message: errMsg(err) })
       throw err
     }
   }
@@ -997,7 +1001,7 @@ export class MinecraftManager {
     switch (software) {
       case 'vanilla': {
         const manifest = await axios.get('https://launchermeta.mojang.com/mc/game/version_manifest.json')
-        const ver = manifest.data.versions.find((v: any) => v.id === version)
+        const ver = (manifest.data.versions as MojangVersion[]).find((v) => v.id === version)
         if (!ver) throw new Error(`Versión vanilla ${version} no encontrada`)
         const verMeta = await axios.get(ver.url)
         return verMeta.data.downloads.server.url

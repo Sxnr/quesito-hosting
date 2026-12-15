@@ -7,6 +7,7 @@ import { pipeline } from 'stream/promises'
 import fs from 'fs'
 import { MC_CONFIG } from '../config/minecraft'
 import { cloudflareService } from '../services/cloudflare'
+import { errMsg } from '../utils/errors'
 
 export default async function webhostingRoutes(fastify: FastifyInstance) {
   // ── Listar ──────────────────────────────────────────────
@@ -61,7 +62,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     const id = parseInt(request.params.id)
     if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
     try { await fastify.web.deleteSite(id); return { success: true } }
-    catch (err: any) { return reply.status(500).send({ error: 'delete_error', message: err.message }) }
+    catch (err) { return reply.status(500).send({ error: 'delete_error', message: errMsg(err) }) }
   })
 
   // ── Start / Stop ────────────────────────────────────────
@@ -70,8 +71,8 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
       `/api/web/:id/${verb}`, { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
         const id = parseInt(request.params.id)
         if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
-        try { await (fastify.web as any)[method](id); return { success: true } }
-        catch (err: any) { return reply.status(500).send({ error: `${verb}_error`, message: err.message }) }
+        try { await fastify.web[method](id); return { success: true } }
+        catch (err) { return reply.status(500).send({ error: `${verb}_error`, message: errMsg(err) }) }
       })
   }
 
@@ -96,7 +97,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return { path: request.query.dir || '/', files: fastify.web.listFiles(id, request.query.dir || '') } }
-      catch (err: any) { return reply.status(400).send({ error: 'list_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'list_error', message: errMsg(err) }) }
     })
 
   fastify.get<{ Params: { id: string }; Querystring: { path: string } }>(
@@ -104,7 +105,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { return { path: request.query.path, content: fastify.web.readFile(id, request.query.path) } }
-      catch (err: any) { return reply.status(400).send({ error: 'read_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'read_error', message: errMsg(err) }) }
     })
 
   fastify.put<{ Params: { id: string }; Body: { path: string; content: string } }>(
@@ -114,7 +115,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.web.writeFile(id, request.body.path, request.body.content); return { success: true } }
-      catch (err: any) { return reply.status(400).send({ error: 'write_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'write_error', message: errMsg(err) }) }
     })
 
   fastify.delete<{ Params: { id: string }; Querystring: { path: string } }>(
@@ -124,7 +125,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try { fastify.web.deletePath(id, request.query.path); return { success: true } }
-      catch (err: any) { return reply.status(400).send({ error: 'delete_error', message: err.message }) }
+      catch (err) { return reply.status(400).send({ error: 'delete_error', message: errMsg(err) }) }
     })
 
   fastify.post<{ Params: { id: string } }>(
@@ -135,12 +136,12 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       const data = await request.file()
       if (!data) return reply.status(400).send({ error: 'missing_file' })
-      const rel = ((data.fields as any)?.path?.value as string) || data.filename
+      const rel = ((data.fields as Record<string, { value?: unknown } | undefined>)?.path?.value as string) || data.filename
       try {
         const chunks: Buffer[] = []
         for await (const c of data.file) chunks.push(c as Buffer)
         fastify.web.uploadFile(id, rel, Buffer.concat(chunks))
         return { success: true, path: rel }
-      } catch (err: any) { return reply.status(400).send({ error: 'upload_error', message: err.message }) }
+      } catch (err) { return reply.status(400).send({ error: 'upload_error', message: errMsg(err) }) }
     })
 }

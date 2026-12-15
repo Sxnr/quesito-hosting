@@ -29,6 +29,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { MC_CONFIG } from '../config/minecraft'
+import { errMsg } from '../utils/errors'
 
 // La API de Cloudflare devuelve errores con detalle en data.errors
 interface CfErrorBody {
@@ -247,10 +248,10 @@ class CloudflareServiceClass {
     try {
       const get = await api.get(base)
       remote = get.data?.result ?? {}
-    } catch (err: any) {
+    } catch (err) {
       // Si el token no tiene acceso al túnel, fallará aquí de forma clara.
       throw new Error(
-        `No se pudo leer la configuración del túnel (${tunnel}). Revisa que CLOUDFLARE_ACCOUNT_ID y el token tengan permiso de Cloudflare Tunnel: ${err?.message || err}`,
+        `No se pudo leer la configuración del túnel (${tunnel}). Revisa que CLOUDFLARE_ACCOUNT_ID y el token tengan permiso de Cloudflare Tunnel: ${errMsg(err) || err}`,
       )
     }
 

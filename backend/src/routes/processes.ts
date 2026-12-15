@@ -60,7 +60,7 @@ export default async function processesRoutes(fastify: FastifyInstance) {
     try {
       if (isRoot()) execSync(`systemctl restart ${service}`, { timeout: 15000 })
       else helper(['restart', service], 30_000)
-      fastify.log.info(`Servicio ${service} reiniciado por usuario ${(request.user as any).username}`)
+      fastify.log.info(`Servicio ${service} reiniciado por usuario ${request.user.username}`)
       return { success: true, message: `${service} reiniciado correctamente` }
     } catch (err) {
       fastify.log.error({ err }, `Error reiniciando ${service}`)

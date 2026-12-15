@@ -14,6 +14,7 @@ import fs from 'fs'
 import path from 'path'
 import { BOT_CONFIG } from '../config/bots'
 import { safeResolve } from '../utils/safePath'
+import { asError, errMsg } from '../utils/errors'
 
 // URL de repositorio aceptada para clonar bots
 function isValidRepoUrl(url: string): boolean {
@@ -54,6 +55,8 @@ export function baseEnv(dir: string): NodeJS.ProcessEnv {
   }
   return env
 }
+
+interface PackageJson { name?: string; main?: string; scripts?: Record<string, string> }
 
 export type BotStatus =
   | 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
@@ -212,10 +215,11 @@ export class BotManager {
         execFileSync('git', ['clone', '--depth', '1', '--', meta.repo, botDir], {
           stdio: 'pipe',
         })
-      } catch (err: any) {
+      } catch (err) {
+        const e = asError(err)
         // Limpia y propaga con el detalle real
         fs.rmSync(botDir, { recursive: true, force: true })
-        const detail = err?.stderr?.toString() || err?.stdout?.toString() || err?.message || ''
+        const detail = e.stderr?.toString() || e.stdout?.toString() || e.message || ''
         throw new Error(`Error clonando repo: ${detail}`.trim())
       }
     } else if (tpl) {
@@ -328,7 +332,7 @@ export class BotManager {
     const dir = this.getBotDir(id)
     const pkgPath = path.join(dir, 'package.json')
     if (!fs.existsSync(pkgPath)) return
-    let pkg: any
+    let pkg: PackageJson
     try { pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) } catch { return }
     if (!pkg?.scripts?.deploy) return
     const marker = path.join(dir, '.deployed_commands')
@@ -369,18 +373,18 @@ export class BotManager {
       rt.emit('status', rt.status)
       try {
         await this.installDeps(id)
-      } catch (err: any) {
+      } catch (err) {
         rt.status = 'crashed'
         rt.emit('status', rt.status)
-        this.pushLog(id, `[Error] Falló la instalación de dependencias: ${err.message}`)
+        this.pushLog(id, `[Error] Falló la instalación de dependencias: ${errMsg(err)}`)
         return
       }
     }
 
     try {
       await this.maybeDeploy(id)
-    } catch (err: any) {
-      this.pushLog(id, `[Aviso] No se pudo registrar comandos: ${err.message}`)
+    } catch (err) {
+      this.pushLog(id, `[Aviso] No se pudo registrar comandos: ${errMsg(err)}`)
     }
 
     this.launch(id)
@@ -412,10 +416,10 @@ export class BotManager {
         detached: true,
         stdio: ['pipe', 'pipe', 'pipe'],
       })
-    } catch (err: any) {
+    } catch (err) {
       rt.status = 'crashed'
       rt.emit('status', rt.status)
-      rt.emit('console', `[Error] No se pudo iniciar: ${err.message}`)
+      rt.emit('console', `[Error] No se pudo iniciar: ${errMsg(err)}`)
       return
     }
 
@@ -582,8 +586,9 @@ export class BotManager {
     try {
       const out = execSync('git pull', { cwd: botDir, stdio: 'pipe' }).toString().trim()
       this.pushLog(id, `[${meta.name}] git pull:\n${out || '(sin cambios)'}`)
-    } catch (err: any) {
-      const detail = err?.stderr?.toString() || err?.stdout?.toString() || err?.message || ''
+    } catch (err) {
+      const e = asError(err)
+      const detail = e.stderr?.toString() || e.stdout?.toString() || e.message || ''
       this.pushLog(id, `[${meta.name}] [Error] git pull falló:\n${detail}`)
       throw err
     }
@@ -610,15 +615,16 @@ export class BotManager {
       execFileSync('git', ['reset', '--hard', upstream], { cwd: botDir, stdio: 'pipe' }).toString().trim()
       execSync('git clean -fdx', { cwd: botDir, stdio: 'pipe' }).toString().trim()
       this.pushLog(id, `[${meta.name}] git pull forzado: repo actualizado a ${upstream} (cambios locales descartados)`)
-    } catch (err: any) {
-      const detail = err?.stderr?.toString() || err?.stdout?.toString() || err?.message || ''
+    } catch (err) {
+      const e = asError(err)
+      const detail = e.stderr?.toString() || e.stdout?.toString() || e.message || ''
       this.pushLog(id, `[${meta.name}] [Error] git pull forzado falló:\n${detail}`)
       throw err
     }
   }
 
   // Lee el package.json del bot (o null)
-  private readPkg(id: number): any | null {
+  private readPkg(id: number): PackageJson | null {
     const pkgPath = path.join(this.getBotDir(id), 'package.json')
     if (!fs.existsSync(pkgPath)) return null
     try { return JSON.parse(fs.readFileSync(pkgPath, 'utf8')) } catch { return null }
@@ -641,8 +647,8 @@ export class BotManager {
     void (async () => {
       try {
         await this.installDeps(id, { dev: true })
-      } catch (err: any) {
-        this.pushLog(id, `[${meta.name}] [Error] La instalación falló: ${err.message}`)
+      } catch (err) {
+        this.pushLog(id, `[${meta.name}] [Error] La instalación falló: ${errMsg(err)}`)
       }
     })()
   }
@@ -661,8 +667,8 @@ export class BotManager {
         this.pushLog(id, `[${meta.name}] [Panel] Compilando (npm run build)...`)
         await this.spawnCmd(id, 'npm', ['run', 'build'])
         this.pushLog(id, `[${meta.name}] [OK] Compilación terminada.`)
-      } catch (err: any) {
-        this.pushLog(id, `[${meta.name}] [Error] npm run build falló: ${err.message}`)
+      } catch (err) {
+        this.pushLog(id, `[${meta.name}] [Error] npm run build falló: ${errMsg(err)}`)
       }
     })()
   }
@@ -680,8 +686,8 @@ export class BotManager {
         this.pushLog(id, `[${meta.name}] [Panel] Iniciando bot...`)
         this.startBot(id)
         this.pushLog(id, `[${meta.name}] [OK] Bot reiniciado con dependencias actualizadas.`)
-      } catch (err: any) {
-        this.pushLog(id, `[${meta.name}] [Error] restart & install falló: ${err.message}`)
+      } catch (err) {
+        this.pushLog(id, `[${meta.name}] [Error] restart & install falló: ${errMsg(err)}`)
       }
     })()
   }
@@ -794,8 +800,8 @@ export class BotManager {
   autoStartAll(): void {
     for (const meta of this.metas.values()) {
       if (meta.autostart) {
-        try { this.startBot(meta.id) } catch (err: any) {
-          console.error(`[BotManager] No se pudo autostart bot ${meta.id}:`, err.message)
+        try { this.startBot(meta.id) } catch (err) {
+          console.error(`[BotManager] No se pudo autostart bot ${meta.id}:`, errMsg(err))
         }
       }
     }

@@ -8,7 +8,8 @@
 import dgram from 'dgram'
 import { execSync } from 'child_process'
 import { helper, isRoot } from '../utils/privileged'
-import axios from 'axios'
+import axios, { type Method } from 'axios'
+import { errMsg } from '../utils/errors'
 
 const DRIVER = (process.env.POWER_DRIVER || 'wol').toLowerCase()
 
@@ -67,7 +68,7 @@ function sendWoL(mac: string, broadcast: string, port: number): void {
 async function httpTrigger(url: string): Promise<void> {
   await axios({
     url,
-    method: HTTP_METHOD as any,
+    method: HTTP_METHOD as Method,
     headers: { 'Content-Type': 'application/json', ...HTTP_HEADERS },
     data: HTTP_BODY ? JSON.parse(HTTP_BODY) : undefined,
     timeout: 10000,
@@ -108,7 +109,7 @@ export async function powerOff(): Promise<string> {
   try {
     execSync(OFF_COMMAND, { timeout: 5000 })
     return `Comando de apagado enviado al sistema (${OFF_COMMAND})`
-  } catch (e: any) {
-    throw new Error(`No se pudo apagar el sistema: ${e.message}`)
+  } catch (e) {
+    throw new Error(`No se pudo apagar el sistema: ${errMsg(e)}`)
   }
 }
