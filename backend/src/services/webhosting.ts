@@ -13,6 +13,9 @@ import fs from 'fs'
 import type { Pool } from 'pg'
 import { WEB_MODULE_CONFIG } from '../config/webhosting'
 import { safeResolve } from '../utils/safePath'
+import { cloudflareService, normalizeSubdomain } from './cloudflare'
+import { isReservedSubdomain, subdomainTaken } from './subdomains'
+import { MC_CONFIG } from '../config/minecraft'
 
 interface SiteRow {
   id: number
@@ -24,6 +27,8 @@ interface SiteRow {
   ssl: boolean
   status: string
   created_by: number | null
+  subdomain?: string | null
+  dns_created?: boolean
 }
 
 
@@ -176,8 +181,20 @@ export class WebHostingManager extends EventEmitter {
 
   // ── CRUD ────────────────────────────────────────────────
   async createSite(opts: {
-    name: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; createdBy?: number;
+    name: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; createdBy?: number; subdomain?: string;
   }): Promise<SiteRow> {
+    // Subdominio automático: misitio.<dominio del panel> con DNS en Cloudflare
+    let sub: string | null = null
+    if (opts.subdomain) {
+      sub = normalizeSubdomain(opts.subdomain)
+      if (!sub || sub.length < 2) throw Object.assign(new Error('Subdominio no válido'), { statusCode: 400 })
+      if (isReservedSubdomain(sub)) throw Object.assign(new Error('Ese subdominio está reservado'), { statusCode: 400 })
+      if (await subdomainTaken(this.db, sub)) throw Object.assign(new Error('Ese subdominio ya lo usa otro servidor o sitio'), { statusCode: 409 })
+      if (!cloudflareService.isConfigured()) throw Object.assign(new Error('Cloudflare no está configurado: no se pueden crear subdominios'), { statusCode: 400 })
+      opts = { ...opts, name: `${sub}.${MC_CONFIG.domain}` }
+    }
+    const dup = await this.db.query('SELECT 1 FROM web_sites WHERE lower(name) = lower($1)', [opts.name])
+    if (dup.rowCount) throw Object.assign(new Error('Ya hay un sitio con ese dominio'), { statusCode: 409 })
     const folder = opts.name.toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now()
     const rootDir = path.join(WEB_MODULE_CONFIG.baseDir, folder)
     fs.mkdirSync(rootDir, { recursive: true })
@@ -192,7 +209,19 @@ export class WebHostingManager extends EventEmitter {
        VALUES ($1,$2,$3,$4,$5,$6,$7,'offline') RETURNING *`,
       [opts.name, rootDir, opts.phpEnabled ?? false, opts.phpVersion ?? null, fpmPort, opts.ssl ?? false, opts.createdBy ?? null],
     )
-    const site = rows[0]
+    let site = rows[0]
+    if (sub) {
+      try {
+        await cloudflareService.ensureWebRecord(sub)
+        const up = await this.db.query<SiteRow>(
+          'UPDATE web_sites SET subdomain = $1, dns_created = true WHERE id = $2 RETURNING *', [sub, site.id])
+        site = up.rows[0]
+      } catch (err) {
+        await this.db.query('DELETE FROM web_sites WHERE id = $1', [site.id])
+        fs.rmSync(rootDir, { recursive: true, force: true })
+        throw new Error('No se pudo crear el subdominio en Cloudflare: ' + (err as Error).message)
+      }
+    }
     this.sites.set(site.id, site)
 
     this.writeNginxConfig(site)
@@ -219,6 +248,9 @@ export class WebHostingManager extends EventEmitter {
       this.removeNginxConfig(site)
       this.removePhpPool(site)
       if (site.ssl) this.deleteCert(site.name)
+      if (site.subdomain && site.dns_created) {
+        try { await cloudflareService.deleteDns(site.subdomain) } catch { /* se borra igual el sitio */ }
+      }
       if (fs.existsSync(site.root_dir)) fs.rmSync(site.root_dir, { recursive: true, force: true })
     }
     await this.db.query('DELETE FROM web_sites WHERE id=$1', [id])

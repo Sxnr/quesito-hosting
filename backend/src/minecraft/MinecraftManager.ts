@@ -14,6 +14,7 @@ import type { Pool } from 'pg'
 import { MinecraftInstance, type InstanceStatus } from './MinecraftInstance'
 import { MC_CONFIG } from '../config/minecraft'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
+import { isReservedSubdomain, subdomainTaken } from '../services/subdomains'
 import { extractToTemp } from '../utils/fileManager'
 import { isInside } from '../utils/safePath'
 import {
@@ -222,16 +223,13 @@ export class MinecraftManager {
       throw Object.assign(new Error('Subdominio inválido'), { code: 'INVALID_SUBDOMAIN' })
     }
 
-    // Validación de unicidad: ¿alguien más usa este subdominio?
-    const taken = await this.db.query<{ id: number }>(
-      `SELECT id FROM minecraft_instances WHERE subdomain = $1 AND id <> $2
-       UNION ALL SELECT id FROM terraria_instances WHERE subdomain = $1
-       UNION ALL SELECT id FROM teamspeak_instances WHERE subdomain = $1`,
-      [subdomain, id],
-    )
-    if (taken.rows[0]) {
+    if (isReservedSubdomain(subdomain)) {
+      throw Object.assign(new Error(`El subdominio "${subdomain}" está reservado`), { code: 'INVALID_SUBDOMAIN' })
+    }
+    // Validación de unicidad: ¿alguien más (juego o sitio web) usa este subdominio?
+    if (await subdomainTaken(this.db, subdomain, { kind: 'minecraft', id })) {
       throw Object.assign(
-        new Error(`El subdominio "${subdomain}" ya está en uso por otra instancia`),
+        new Error(`El subdominio "${subdomain}" ya está en uso por otra instancia o sitio`),
         { code: 'SUBDOMAIN_TAKEN' },
       )
     }

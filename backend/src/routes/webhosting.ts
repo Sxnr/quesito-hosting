@@ -5,33 +5,44 @@
 import type { FastifyInstance } from 'fastify'
 import { pipeline } from 'stream/promises'
 import fs from 'fs'
+import { MC_CONFIG } from '../config/minecraft'
+import { cloudflareService } from '../services/cloudflare'
 
 export default async function webhostingRoutes(fastify: FastifyInstance) {
   // ── Listar ──────────────────────────────────────────────
   fastify.get('/api/web', { preHandler: [fastify.requireAdmin] }, async () => {
     const sites = await fastify.web.listSites()
     // Vencimiento del certificado de los sitios con HTTPS
-    return { sites: sites.map(s => ({ ...s, ssl_expires: s.ssl ? fastify.web.sslExpiry(s.name) : null })) }
+    return {
+      sites: sites.map(s => ({ ...s, ssl_expires: s.ssl ? fastify.web.sslExpiry(s.name) : null })),
+      // Para el formulario: subdominios automáticos de este dominio
+      domain: MC_CONFIG.domain,
+      subdomains: cloudflareService.isConfigured(),
+    }
   })
 
   // ── Crear (solo admin) ──────────────────────────────────
-  fastify.post<{ Body: { name: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean } }>(
+  fastify.post<{ Body: { name?: string; subdomain?: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean } }>(
     '/api/web', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
-      const { name, phpEnabled, phpVersion, ssl } = request.body
-      if (!name) return reply.status(400).send({ error: 'missing_name' })
+      const { phpEnabled, phpVersion, ssl, subdomain } = request.body
+      const name = request.body.name ?? ''
+      if (!name && !subdomain) return reply.status(400).send({ error: 'missing_name', message: 'Escribe un dominio o un subdominio' })
       // Solo un dominio válido: el nombre se escribe en la config de Nginx
-      if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(name) || name.includes('..')) {
+      if (!subdomain && (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(name) || name.includes('..'))) {
         return reply.status(400).send({ error: 'invalid_name', message: 'Usa un dominio válido, por ejemplo misitio.com' })
       }
       try {
         const site = await fastify.web.createSite({
-          name, phpEnabled: phpEnabled ?? request.body.phpEnabled ?? false,
-          phpVersion, ssl, createdBy: (request.user as any).id,
+          name, subdomain, phpEnabled: phpEnabled ?? false,
+          phpVersion, ssl, createdBy: (request.user as { id: number }).id,
         })
         return { success: true, site }
-      } catch (err: any) { return reply.status(500).send({ error: 'create_error', message: err.message }) }
+      } catch (err) {
+        const e = err as Error & { statusCode?: number }
+        return reply.status(e.statusCode || 500).send({ error: 'create_error', message: e.message })
+      }
     })
 
   // ── Detalle ─────────────────────────────────────────────

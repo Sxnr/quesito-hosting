@@ -13,6 +13,7 @@ export interface WebSite {
   fpm_port: number | null
   ssl: boolean
   ssl_expires?: string | null
+  subdomain?: string | null
   status: string
   created_by: number | null
 }
@@ -27,7 +28,10 @@ export interface FileEntry {
 export const listSites = () =>
   api.get<{ sites: WebSite[] }>('/api/web').then(r => r.data.sites)
 
-export const createSite = (body: { name: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean }) =>
+export const getWebInfo = () =>
+  api.get<{ sites: WebSite[]; domain: string; subdomains: boolean }>('/api/web').then(r => r.data)
+
+export const createSite = (body: { name?: string; subdomain?: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean }) =>
   api.post('/api/web', body).then(r => r.data)
 
 export const deleteSite = (id: number) =>

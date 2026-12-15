@@ -13,6 +13,7 @@ import { removeLogs } from '../utils/diskLog'
 import { syncToServer as syncPlugins } from './plugins'
 import fs from 'fs'
 import { CrashGuard } from '../utils/crashGuard'
+import { isReservedSubdomain, subdomainTaken } from '../services/subdomains'
 import { MC_CONFIG } from '../config/minecraft'
 import path from 'path'
 import axios from 'axios'
@@ -525,12 +526,8 @@ export class TerrariaManager {
 
     const sub = normalizeSubdomain(input)
     if (!sub || sub.length < 2) throw bad('Subdominio no válido')
-    if (['www', 'dashboard', 'panel', 'api', 'mail', 'menu', MC_CONFIG.baseRecord].includes(sub)) throw bad('Ese subdominio está reservado')
-    const taken = await this.db.query(
-      `SELECT 1 FROM minecraft_instances WHERE subdomain = $1
-       UNION SELECT 1 FROM terraria_instances WHERE subdomain = $1 AND id <> $2
-       UNION SELECT 1 FROM teamspeak_instances WHERE subdomain = $1`, [sub, id])
-    if (taken.rowCount) throw bad('Ese subdominio ya lo usa otro servidor')
+    if (isReservedSubdomain(sub)) throw bad('Ese subdominio está reservado')
+    if (await subdomainTaken(this.db, sub, { kind: 'terraria', id })) throw bad('Ese subdominio ya lo usa otro servidor o sitio')
 
     if (row.subdomain && row.subdomain !== sub && row.dns_created) await cloudflareService.deleteDns(row.subdomain)
     // Terraria no entiende registros SRV: basta un A (sin proxy) a la IP pública

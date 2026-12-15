@@ -5,7 +5,7 @@
 import { useState, useEffect } from 'react'
 import DashboardLayout from '../layouts/DashboardLayout'
 import {
-  listSites, createSite, deleteSite, startSite, stopSite,
+  getWebInfo, createSite, deleteSite, startSite, stopSite,
   listFiles, readFile, writeFile, deleteFile, uploadFile, enableSsl, disableSsl,
   type WebSite, type FileEntry,
 } from '../services/web'
@@ -19,6 +19,8 @@ export default function WebPage() {
   const [error, setError]       = useState<string | null>(null)
 
   const [name, setName]   = useState('')
+  const [domain, setDomain] = useState<string | null>(null)
+  const [useSub, setUseSub] = useState(true)
   const [php, setPhp]     = useState(false)
   const [busy, setBusy]   = useState(false)
   const [sslBusy, setSslBusy] = useState<number | null>(null)
@@ -30,7 +32,10 @@ export default function WebPage() {
   const [editing, setEditing]   = useState<{ path: string; content: string } | null>(null)
 
   const load = async () => {
-    try { setSites(await listSites()); setError(null) }
+    try {
+      const info = await getWebInfo()
+      setSites(info.sites); setDomain(info.subdomains ? info.domain : null); setError(null)
+    }
     catch { setError('Error cargando sitios') }
     finally { setLoading(false) }
   }
@@ -44,7 +49,11 @@ export default function WebPage() {
   const handleCreate = async () => {
     if (!name.trim()) return flash('Nombre requerido', false)
     setBusy(true)
-    try { await createSite({ name, phpEnabled: php, phpVersion: '8.2' }); flash('Sitio creado', true); setName('') }
+    const sub = !!domain && useSub
+    try {
+      await createSite({ ...(sub ? { subdomain: name.trim() } : { name: name.trim() }), phpEnabled: php, phpVersion: '8.2' })
+      flash('Sitio creado', true); setName('')
+    }
     catch (e) { flash(getApiError(e, 'Error al crear'), false) }
     finally { setBusy(false); load() }
   }
@@ -122,7 +131,20 @@ export default function WebPage() {
         <div className="db-create card">
           <span className="section-title">Nuevo sitio</span>
           <div className="db-create-row">
-            <input className="input" placeholder="Dominio o nombre (ej: mi-sitio.com)" value={name} onChange={e => setName(e.target.value)} />
+            {domain && (
+              <select className="input web-kind" value={useSub ? 'sub' : 'own'} onChange={e => setUseSub(e.target.value === 'sub')} aria-label="Tipo de dirección">
+                <option value="sub">Subdominio gratis</option>
+                <option value="own">Dominio propio</option>
+              </select>
+            )}
+            {domain && useSub ? (
+              <span className="web-sub-input">
+                <input className="input" placeholder="misitio" value={name} onChange={e => setName(e.target.value)} />
+                <span className="web-sub-suffix">.{domain}</span>
+              </span>
+            ) : (
+              <input className="input" placeholder="Dominio (ej: mi-sitio.com)" value={name} onChange={e => setName(e.target.value)} />
+            )}
             <label className="web-php-toggle">
               <input type="checkbox" checked={php} onChange={e => setPhp(e.target.checked)} /> PHP
             </label>

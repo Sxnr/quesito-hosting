@@ -21,6 +21,7 @@ import { TeamSpeakInstance, type TsClient } from './TeamSpeakInstance'
 import { withQuery, cmd, tsEscape, type Exec, type TsRow } from './query'
 import { hostListeningPorts } from '../utils/ports'
 import { CrashGuard } from '../utils/crashGuard'
+import { isReservedSubdomain, subdomainTaken } from '../services/subdomains'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
 import { encrypt, decrypt, isEncrypted } from '../utils/secretBox'
 
@@ -603,12 +604,8 @@ export class TeamSpeakManager {
     }
     const sub = normalizeSubdomain(input)
     if (!sub || sub.length < 2) throw bad('Subdominio no válido')
-    if (['www', 'dashboard', 'panel', 'api', 'mail', 'menu', MC_CONFIG.baseRecord].includes(sub)) throw bad('Ese subdominio está reservado')
-    const taken = await this.db.query(
-      `SELECT 1 FROM minecraft_instances WHERE subdomain = $1
-       UNION SELECT 1 FROM terraria_instances WHERE subdomain = $1
-       UNION SELECT 1 FROM teamspeak_instances WHERE subdomain = $1 AND id <> $2`, [sub, id])
-    if (taken.rowCount) throw bad('Ese subdominio ya lo usa otro servidor')
+    if (isReservedSubdomain(sub)) throw bad('Ese subdominio está reservado')
+    if (await subdomainTaken(this.db, sub, { kind: 'teamspeak', id })) throw bad('Ese subdominio ya lo usa otro servidor o sitio')
     if (row.subdomain && row.subdomain !== sub && row.dns_created) await cloudflareService.deleteDns(row.subdomain)
     await cloudflareService.ensureARecord(sub)
     const { rows } = await this.db.query<TeamSpeakRow>(

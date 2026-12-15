@@ -158,6 +158,18 @@ class CloudflareServiceClass {
     return fqdn
   }
 
+  // ── Sitio web: registro A CON la nube naranja ──────────
+  // Cloudflare pone HTTPS y esconde la IP de la casa (solo HTTP/HTTPS
+  // pasa por el proxy, que es justo lo que necesita un sitio).
+  async ensureWebRecord(subdomain: string): Promise<string> {
+    this.api()
+    const fqdn = `${subdomain}.${MC_CONFIG.domain}`
+    const ip = await this.getHomeIp()
+    await this.deleteRecords('CNAME', fqdn)
+    await this.upsertRecord({ type: 'A', name: fqdn, content: ip, proxied: true })
+    return fqdn
+  }
+
   // ── Borrar todos los registros de un subdominio ────────
   // Se usa al eliminar una instancia o al cambiarle el subdominio.
   async deleteDns(subdomain: string): Promise<void> {
@@ -169,8 +181,8 @@ class CloudflareServiceClass {
   }
 
   // ── Apuntar un registro A a una IP (usado por el DDNS) ──
-  async setARecord(fqdn: string, ip: string): Promise<void> {
-    await this.upsertRecord({ type: 'A', name: fqdn, content: ip, proxied: false })
+  async setARecord(fqdn: string, ip: string, proxied = false): Promise<void> {
+    await this.upsertRecord({ type: 'A', name: fqdn, content: ip, proxied })
   }
 
   // Lee el contenido actual de un registro A (null si no existe)

@@ -70,7 +70,17 @@ export class DdnsService {
       this.status.lastCheck = new Date().toISOString()
 
       const fqdns = await this.managedFqdns()
+      const webs = await this.webFqdns()
+      const home = webs.length ? await cloudflareService.getHomeIp() : ip
       let changed = 0
+      // Sitios web: van a la casa con la nube naranja (no por el relay)
+      for (const fqdn of webs) {
+        const current = await cloudflareService.getARecord(fqdn)
+        if (current !== home) {
+          await cloudflareService.setARecord(fqdn, home, true)
+          changed++
+        }
+      }
       for (const fqdn of fqdns) {
         // Se compara contra Cloudflare (no solo en memoria) para corregir
         // también registros que quedaron mal tras un reinicio del backend.
@@ -97,6 +107,14 @@ export class DdnsService {
       this.running = false
     }
     return this.getStatus()
+  }
+
+  private async webFqdns(): Promise<string[]> {
+    try {
+      const { rows } = await this.db.query<{ subdomain: string }>(
+        'SELECT subdomain FROM web_sites WHERE dns_created = true AND subdomain IS NOT NULL')
+      return rows.map((r) => `${r.subdomain}.${MC_CONFIG.domain}`)
+    } catch { return [] }   // antes de la migración 013
   }
 
   private async managedFqdns(): Promise<string[]> {

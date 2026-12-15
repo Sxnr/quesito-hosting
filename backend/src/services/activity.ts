@@ -148,7 +148,7 @@ export const ACTIVITY: Record<string, Rule> = {
   'POST /api/services/restart': { build: (_r, b) => ({ kind: 'power', title: 'Servicio reiniciado', detail: `\`${str(b.service)}\`` }) },
   'POST /api/databases': { build: (_r, b) => ({ kind: 'create', title: 'Base de datos creada', detail: `**${str(b.name)}** · ${str(b.engine ?? b.type)}` }) },
   'DELETE /api/databases/:id': { name: nameFrom('database_instances'), build: (_r, _b, n) => ({ kind: 'delete', title: 'Base de datos eliminada', detail: `**${n ?? '?'}**` }) },
-  'POST /api/web': { build: (_r, b) => ({ kind: 'create', title: 'Sitio web creado', detail: `**${str(b.name)}**` }) },
+  'POST /api/web': { build: (_r, b) => ({ kind: 'create', title: 'Sitio web creado', detail: `**${str(b.name || b.subdomain)}**` }) },
   'DELETE /api/web/:id': { name: nameFrom('web_sites'), build: (_r, _b, n) => ({ kind: 'delete', title: 'Sitio web eliminado', detail: `**${n ?? '?'}**` }) },
   'PUT /api/monitor/settings': { build: () => ({ title: 'Ajustes de monitoreo y avisos cambiados' }) },
 }
