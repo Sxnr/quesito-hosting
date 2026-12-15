@@ -59,7 +59,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 # ── 1. Paquetes ───────────────────────────────────────────
 paso "1. Paquetes del sistema"
-apt-get update -qq
+apt-get update -qq || warn "apt-get update tuvo errores (revisa /etc/apt/sources.list.d). Sigo igual."
 apt-get install -y -qq ca-certificates curl gnupg git sudo openssl nginx postgresql \
   python3 python3-venv python3-pip unzip tar build-essential >/dev/null
 ok "Nginx, PostgreSQL, Python, Git y herramientas"

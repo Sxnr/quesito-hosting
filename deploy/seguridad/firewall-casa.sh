@@ -41,7 +41,7 @@ warn() { printf '  \e[33m⚠\e[0m %s\n' "$*"; }
 die()  { printf '  \e[31m✘\e[0m %s\n' "$*"; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "Ejecútalo con sudo"
-command -v nft >/dev/null || { apt-get update -qq && apt-get install -y -qq nftables; }
+command -v nft >/dev/null || { apt-get update -qq || true; apt-get install -y -qq nftables; }
 
 if [[ "$MODE" == "relay" ]]; then
   ip link show wg0 >/dev/null 2>&1 || die "No existe wg0: primero corre relay-casa.sh"
@@ -183,7 +183,7 @@ elif iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT DROP|-j (DROP|REJECT)$'
 fi
 
 # fail2ban
-if ! command -v fail2ban-client >/dev/null; then apt-get update -qq && apt-get install -y -qq fail2ban >/dev/null; fi
+if ! command -v fail2ban-client >/dev/null; then apt-get update -qq || true; apt-get install -y -qq fail2ban >/dev/null; fi
 mkdir -p /etc/fail2ban/jail.d
 cat > /etc/fail2ban/jail.d/quesito.conf <<'EOF'
 [sshd]

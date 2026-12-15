@@ -25,7 +25,7 @@ fail() { printf '  \e[31m✘ %s\e[0m\n' "$*"; exit 1; }
 
 echo "== 1. PHP"
 PKGS=(php-fpm php-pgsql php-mysql)
-apt-get update -qq
+apt-get update -qq || warn "apt-get update tuvo errores (algún repositorio de /etc/apt/sources.list.d está mal). Sigo igual."
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${PKGS[@]}" >/dev/null
 PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 systemctl enable -q --now "php$PHPV-fpm"
