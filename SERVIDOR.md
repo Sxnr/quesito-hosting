@@ -422,6 +422,51 @@ Bot (creado desde un repositorio) → Configuración → **Auto-deploy desde Git
 *Payload URL* y el *Secret* en GitHub (Settings → Webhooks → Add webhook, `application/json`, solo *push*).
 Cada push a la rama elegida hace git pull → npm install → build → reinicio.
 
+### 11.5 Bots desde plantilla y bots en Python
+Bots → **+ Nuevo Bot** → Origen: *Empezar con una plantilla* (discord.js, discord.py o mineflayer).
+Pega el `DISCORD_TOKEN` (o los datos del servidor de Minecraft) y listo. Para los bots en Python
+el panel crea un entorno `.venv` propio; en Debian hace falta una vez:
+
+```bash
+sudo apt install -y python3-venv
+```
+
+Los bots ya **no** reciben las variables del panel (base de datos, JWT…): solo las de su propio `.env`.
+
+### 11.6 Comando `quesito`
+`actualizar.sh` lo instala en `/usr/local/bin`. Lo más útil:
+
+```bash
+sudo quesito estado
+```
+
+```bash
+sudo quesito logs 100
+```
+
+```bash
+sudo quesito admin tu_usuario
+```
+
+`sudo quesito respaldo-db` guarda una copia de la base de datos en `/var/backups/quesito` (se quedan las 10 últimas).
+
+### 11.7 Documentación de la API
+Con `API_DOCS=1` en `backend/.env` (y `sudo quesito reiniciar`) se abre Swagger en `/api/docs`.
+Déjalo en `0` si no la estás usando: muestra todas las rutas del panel.
+
+### 11.8 Instalar en un equipo nuevo (Debian 12)
+En un Debian 12 limpio, un solo script deja todo listo (Nginx, PostgreSQL, Java 21, Node 22, usuario `quesito`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sxnr/quesito-hosting/main/deploy/install.sh -o install.sh
+```
+
+```bash
+sudo bash install.sh --dominio dashboard.quesitohosting.shop
+```
+
+Muestra la contraseña del admin una sola vez al final. Se puede volver a correr si algo falla a mitad.
+
 ## 🧯 Problemas comunes
 
 | Síntoma | Causa probable | Solución |

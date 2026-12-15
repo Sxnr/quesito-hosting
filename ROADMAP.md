@@ -58,11 +58,11 @@ Hallazgos reales del código. Son lo primero porque el panel controla todo el se
   `backend/src/index.ts:62` usa `"fallback-secret-cambiar"` si falta `JWT_SECRET`.
   **Fix:** abortar el arranque si `JWT_SECRET` no existe o tiene < 32 caracteres en producción.
 - [x] **P1 · Rate limit en login** — añadir `@fastify/rate-limit` en `/api/auth/login` (fuerza bruta). ✅ *usa la IP real de Cloudflare*
-- [ ] **P1 · Contraseñas de bases de datos en texto plano** en `database_instances.db_password` → cifrarlas (AES-GCM con clave en `.env`).
-- [ ] **P1 · Token en la URL del WebSocket** (`?token=`) queda en logs de Nginx → usar un ticket corto de un solo uso (`POST /api/ws-ticket`) o enviar el token en el primer mensaje.
+- [x] **P1 · Contraseñas de bases de datos en texto plano** en `database_instances.db_password` → cifrarlas (AES-GCM con clave en `.env`).
+- [x] **P1 · Token en la URL del WebSocket** (`?token=`) queda en logs de Nginx → usar un ticket corto de un solo uso (`POST /api/ws-ticket`) o enviar el token en el primer mensaje.
 - [x] **P1 · Ejecutar el backend sin root** con usuario `quesito` + reglas `sudoers` solo para `systemctl reload nginx`, `php-fpm`, `poweroff`. ✅ *`deploy/sin-root/migrar-a-usuario.sh` (con `--deshacer`) + `quesito-helper` con órdenes fijas y datos validados; `deploy/actualizar.sh` para actualizar con un comando*
-- [ ] **P2** Cabeceras de seguridad (`@fastify/helmet`) y CSP en Nginx.
-- [ ] **P2** Registro de auditoría: quién hizo qué (start/stop/delete/edit) en una tabla `audit_log`.
+- [x] **P2** Cabeceras de seguridad (`@fastify/helmet`) y CSP en Nginx.
+- [x] **P2** Registro de auditoría: quién hizo qué (start/stop/delete/edit) en una tabla `audit_log`. ✅ *toda acción que cambia algo + intentos de inicio de sesión, con IP; Ajustes → Auditoría con filtros; se guarda 180 días*
 
 ---
 
@@ -91,6 +91,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1** Rango de puertos configurable `MC_PORT_RANGE=25565-25600` y error claro cuando se agota. ✅ *`MC_PORT_SCAN_LIMIT=36`*
 - [x] **P1** Botón **"Probar conexión"** en la pestaña Red y Dominio (resolver SRV + conectar al puerto desde fuera, o vía una API de comprobación). ✅ *en la pestaña Info: encendido → puerto → DNS (A y SRV) → prueba desde internet, cada paso con cómo arreglarlo*
 - [x] **P1 · Importar modpacks** (Forge, NeoForge, Fabric, Quilt, Paper, Vanilla): desde una carpeta del servidor (`MC_IMPORT_DIRS`, por defecto `/mc`) o subiendo un `.zip`. Detecta el loader, la versión y cómo arrancar (`-jar`, `@unix_args.txt` o correr el instalador al primer arranque) y elige el Java correcto. ✅
+- [x] **P1** **Enrutador por dominio**: varios servidores en el puerto 25565 según el dominio con el que entra el jugador. ✅ *Minecraft → Enrutador*
 - [x] **P2** Auto-reinicio opcional de un servidor de Minecraft cuando se cae (hoy solo avisa a Discord). ✅ *también Terraria; máx. 3 intentos en 10 min y luego alerta*
 - [x] **P1 · Anti-DDoS**: relay VPS + WireGuard que oculta la IP de casa (`EDGE_IP`), firewall nftables con límites por IP, fail2ban y revisión de seguridad en Ajustes. ✅ *`deploy/seguridad/`, SERVIDOR.md §9*
 - [ ] **P2** Integración opcional con **TCPShield** (solo Minecraft Java, ping alto desde Chile).
@@ -106,12 +107,12 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1 · Roles inconsistentes:** README dice `admin/user`, el código y SQL usan `admin/viewer` → alinear el README (o definir los roles nuevos de la fase 5).
 - [x] **P1 · Nginx sin WebSocket para bots:** `nginx.conf` no tiene `Upgrade` para `/api/bots/` → la consola en vivo de bots falla en producción. Mejor: un único `location` que haga upgrade para cualquier `/api/*/ws`.
 - [x] **P1** Sistema de **migraciones SQL** ordenadas (`sql/migrations/001_...sql`) + script `npm run migrate`, en vez de ejecutar archivos sueltos a mano. ✅ *`npm run migrate`*
-- [ ] **P2** Partir archivos gigantes:
+- [~] **P2** Partir archivos gigantes: ✅ *parcial: `minecraft/jars.ts` sale de `MinecraftManager`, y `routes/minecraft.ts` se divide en `minecraftImport.ts` y `minecraftNetwork.ts`; falta `MinecraftDetailPage.tsx` (va con el rediseño)*
   `MinecraftDetailPage.tsx` (1525 líneas) → una carpeta con un componente por pestaña;
   `routes/minecraft.ts` (957) → `files`, `jars`, `network`, `console`;
   `BotManager.ts` (709) → supervisor / git / archivos.
 - [x] **P2** `npm audit`: 24 vulnerabilidades en dependencias del backend (4 críticas) → actualizar paquetes ✅ *Fastify 5, bcrypt 6; fuera `deasync` y `archiver` (ahora `yazl`); 0 vulnerabilidades*
-- [ ] **P2** Eliminar los `err: any` del backend (ya se hizo en el frontend).
+- [x] **P2** Eliminar los `err: any` del backend (ya se hizo en el frontend). ✅ *`utils/errors.ts`; cero `any` en el backend*
 - [ ] **P2** Purga de CSS legacy no usado (pendiente de v0.8).
 - [x] **P2** README: actualizar estructura, variables de red y apuntar a este ROADMAP.
 
@@ -129,7 +130,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1** **Logs persistentes con rotación** por bot y por servidor de Minecraft (hoy solo en memoria). ✅ *Minecraft, Terraria, TeamSpeak y bots en `logs/<tipo>/<id>.log` (10 MB × 5 por defecto) + botón **Descargar** en cada consola*
 - [x] **P2** Endpoint `/api/health` + monitor externo (UptimeRobot / healthchecks.io). ✅ *`HEARTBEAT_URL` + aparece en la nota de seguridad*
 - [x] **P2** Apagado limpio: al detener el backend, `stop` ordenado de los servidores de Minecraft (guardar mundo) antes de salir. ✅ *Minecraft, Terraria, TeamSpeak y bases de datos; y al volver se prenden solos los que estaban encendidos*
-- [ ] **P2** Script de instalación `install.sh` para Debian 12 (dependencias, usuario, carpetas, PM2, Nginx). *(por ahora: guía manual en [SERVIDOR.md](SERVIDOR.md) + `deploy/diagnostico-red.sh`)*
+- [x] **P2** Script de instalación `install.sh` para Debian 12 (dependencias, usuario, carpetas, PM2, Nginx). ✅ *`deploy/install.sh`: Java 21, Node 22, PostgreSQL, usuario `quesito` sin root, claves aleatorias; se puede volver a correr*
 
 ---
 
@@ -157,28 +158,28 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [ ] **P3** Soporte para el servidor de TeamSpeak 6 cuando salga de beta.
 
 ### Bots
-- [ ] **P1** **Auto-deploy por webhook de GitHub** (push → redeploy).
-- [ ] **P2** Plantillas de bots (Discord.js, mineflayer…).
-- [ ] **P2** Soporte para bots en Python.
+- [x] **P1** **Auto-deploy por webhook de GitHub** (push → redeploy). ✅ *firma HMAC, filtro por rama; de paso los bots dejaron de mostrar su .env a usuarios con solo permiso de ver*
+- [x] **P2** Plantillas de bots (Discord.js, mineflayer…). ✅ *discord.js, discord.py y mineflayer*
+- [x] **P2** Soporte para bots en Python. ✅ *`.venv` propio + requirements.txt/pyproject; y los bots ya no reciben las variables secretas del panel*
 
 ### Web Hosting
-- [ ] **P1** **SSL con Let's Encrypt** (certbot) para sitios con dominio propio.
-- [ ] **P2** Subdominios automáticos `sitio.quesitohosting.shop` (mismo sistema DNS de Minecraft).
+- [x] **P1** **SSL con Let's Encrypt** (certbot) para sitios con dominio propio. ✅ *botón Activar HTTPS, renovación automática*
+- [x] **P2** Subdominios automáticos `sitio.quesitohosting.shop` (mismo sistema DNS de Minecraft). ✅
 
 ### Bases de datos
-- [ ] **P1** **Adminer** integrado.
+- [x] **P1** **Adminer** integrado. ✅ *entra directo sin escribir la contraseña (cookie de 2 h solo para /adminer)*
 - [x] **P2** Backups programados. ✅ *con retención y reinicios con aviso en el chat*
 
 ### Panel / plataforma
 - [x] **P1** **Alertas** de CPU/RAM/disco/temperatura y de procesos caídos (Discord webhook + Quesi-Cat).
 - [x] **P2** Avisos de cambios en Discord: embed con los commits de cada actualización del panel + registro de actividad (quién creó/borró/cambió qué).
-- [ ] **P1** Conectar `reportError()` del Quesi-Cat a un feed de eventos en tiempo real (en lugar de sondear cada 5 s).
+- [x] **P1** Conectar `reportError()` del Quesi-Cat a un feed de eventos en tiempo real (en lugar de sondear cada 5 s). ✅ *WebSocket `/api/events/live`, filtrado por permisos*
 - [x] **P2** **Roles granulares**: `admin`, `operator`, `viewer` + permisos por módulo e incluso por servidor ("este amigo solo gestiona su servidor"). ✅ *usuarios "amigo" con niveles Ver / Operar / Gestionar / Archivos por servidor (Minecraft, Terraria y bots)*
 - [x] **P2** 2FA (TOTP) para admins. ✅ *para cualquier usuario: QR, 8 códigos de recuperación, sin reutilizar códigos, el admin puede quitárselo a otro y `npm run reset-2fa` por si te quedas fuera*
 - [x] **P1** Seguridad del panel: cabeceras Helmet + CSP, tickets de un solo uso para las consolas en vivo (el token de sesión ya no va en la URL) y contraseñas de bases de datos / TeamSpeak cifradas (AES-256-GCM). ✅
-- [ ] **P2** Historial de métricas (Prometheus + Grafana o retención en Postgres).
-- [ ] **P2** API documentada con Swagger (`@fastify/swagger`).
-- [ ] **P2** CLI `quesito`.
+- [x] **P2** Historial de métricas (Prometheus + Grafana o retención en Postgres). ✅ *retención en Postgres, 30 días (sección Monitoreo)*
+- [x] **P2** API documentada con Swagger (`@fastify/swagger`). ✅ *`/api/docs` con `API_DOCS=1`*
+- [x] **P2** CLI `quesito`. ✅ *estado, logs, reiniciar, actualizar, admin, respaldo-db, red*
 - [ ] **P2** Animaciones de entrada en las líneas de consola.
 
 ---
