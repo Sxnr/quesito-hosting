@@ -178,6 +178,10 @@ if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active
     ufw allow "$r" >/dev/null
   done
   ok "ufw: abiertos los mismos rangos de juegos"
+  if [[ "${WEB_PUBLIC:-0}" == "1" ]]; then
+    ufw allow 80,443/tcp >/dev/null
+    ok "ufw: abiertos 80 y 443 (sitios web)"
+  fi
 elif iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT DROP|-j (DROP|REJECT)$'; then
   warn "Hay reglas iptables que bloquean la entrada: los rangos de juegos deben abrirse también ahí."
 fi
