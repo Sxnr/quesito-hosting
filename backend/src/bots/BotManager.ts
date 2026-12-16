@@ -3,8 +3,9 @@
 // - Spawn del proceso con child_process (shell)
 // - Autoreinicio en crash con backoff + protección anti bucle
 // - Buffer de consola + EventEmitter por bot (consola WS)
-// - File manager (listar/leer/escribir/subir) dentro del bot
 // - Persistencia de metadata en JSON (sin migración de DB)
+// Tipos y plantillas: botTypes.ts · entorno: botEnv.ts
+// archivos: botFiles.ts · apagar procesos: processTree.ts
 // =========================================================
 
 import { diskLog, removeLogs } from '../utils/diskLog'
@@ -13,93 +14,22 @@ import { spawn, execSync, execFileSync, type ChildProcess } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { BOT_CONFIG } from '../config/bots'
-import { safeResolve } from '../utils/safePath'
 import { asError, errMsg } from '../utils/errors'
 import { isValidRepoUrl } from '../utils/gitUrl'
+import {
+  TEMPLATES_DIR, listTemplates, detectRuntime, publicMeta,
+  type BotMeta, type BotRuntime, type BotStatus, type BotWebhook, type PackageJson, type PublicBotMeta,
+} from './botTypes'
+import { baseEnv, parseEnvFile } from './botEnv'
+import { killTree } from './processTree'
+import * as botFiles from './botFiles'
 
-// ── Plantillas (backend/templates/bots/<id>) ─────────────
-export const TEMPLATES_DIR = path.join(__dirname, '../../templates/bots')
-export interface BotTemplate { id: string; name: string; runtime: 'node' | 'python'; runCommand: string; description: string; env: string[] }
-export function listTemplates(): BotTemplate[] {
-  try { return JSON.parse(fs.readFileSync(path.join(TEMPLATES_DIR, 'index.json'), 'utf8')) } catch { return [] }
+// Lo que otros módulos importaban desde aquí
+export {
+  TEMPLATES_DIR, listTemplates, detectRuntime, publicMeta, baseEnv,
+  type BotMeta, type BotStatus, type BotWebhook, type PublicBotMeta,
 }
-
-// ── Node o Python según los archivos del bot ─────────────
-export type BotLang = 'node' | 'python' | null
-export function detectRuntime(dir: string): BotLang {
-  const has = (f: string) => fs.existsSync(path.join(dir, f))
-  if (has('package.json')) return 'node'
-  if (has('requirements.txt') || has('pyproject.toml') || has('main.py') || has('bot.py')) return 'python'
-  return null
-}
-
-// Variables que sí recibe un bot: nada de los secretos del panel
-// (DB, JWT, PANEL_SECRET_KEY…). El resto sale de su .env.
-const SAFE_ENV = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'TERM', 'TMPDIR',
-  'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
-  'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'NODE_USE_ENV_PROXY']
-export function baseEnv(dir: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { NODE_ENV: 'production', PYTHONUNBUFFERED: '1' }
-  for (const k of SAFE_ENV) if (process.env[k] !== undefined) env[k] = process.env[k]
-  // Python: el entorno virtual del bot va primero en el PATH
-  const venv = path.join(dir, '.venv')
-  if (fs.existsSync(path.join(venv, 'bin'))) {
-    env.VIRTUAL_ENV = venv
-    env.PATH = `${path.join(venv, 'bin')}:${env.PATH ?? '/usr/bin:/bin'}`
-  }
-  return env
-}
-
-interface PackageJson { name?: string; main?: string; scripts?: Record<string, string> }
-
-export type BotStatus =
-  | 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
-
-export interface BotMeta {
-  id: number
-  name: string
-  source: 'upload' | 'git' | 'template'
-  repo?: string
-  template?: string
-  runCommand: string
-  autostart: boolean
-  createdAt: string
-  // env NO se serializa en las listas (se mantiene en el servidor)
-  env?: Record<string, string>
-  // Auto-deploy por webhook de GitHub (secreto cifrado con secretBox)
-  webhook?: BotWebhook
-}
-
-export interface BotWebhook {
-  secret: string
-  branch: string | null        // null = la rama que tiene clonada el bot
-  last?: { at: string; ok: boolean; message: string; commit?: string }
-}
-
-// Lo que se puede mostrar de un bot (sin env ni secreto del webhook)
-export type PublicBotMeta = Omit<BotMeta, 'env' | 'webhook'> & { autoDeploy: boolean }
-export function publicMeta(m: BotMeta): PublicBotMeta {
-  const { env: _env, webhook, ...rest } = m
-  void _env
-  return { ...rest, autoDeploy: !!webhook }
-}
-
-interface BotRuntime extends EventEmitter {
-  proc: ChildProcess | null
-  status: BotStatus
-  consoleLog: string[]
-  stopRequested: boolean
-  restartCount: number
-  restartsAt: number[]
-  startedAt: number | null
-}
-
-
-function isTextFile(filePath: string): boolean {
-  return /\.(txt|properties|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|env|mcmeta|js|ts|py|md|lock|gitignore|gitattributes)$/i.test(
-    filePath,
-  )
-}
+export type { BotTemplate, BotLang } from './botTypes'
 
 export class BotManager {
   private metas = new Map<number, BotMeta>()
@@ -227,7 +157,7 @@ export class BotManager {
     // Guarda el .env en el servidor (no se expone al frontend). En una
     // plantilla se completan sus variables (DISCORD_TOKEN…) con lo enviado.
     if (meta.env && Object.keys(meta.env).length > 0) {
-      const current = this.parseEnvFile(path.join(botDir, '.env'))
+      const current = parseEnvFile(path.join(botDir, '.env'))
       const given = Object.fromEntries(Object.entries(meta.env).filter(([, v]) => v !== ''))
       this.writeEnv(botDir, { ...current, ...given })
     }
@@ -395,7 +325,7 @@ export class BotManager {
 
     const botDir = this.getBotDir(id)
     // Entorno limpio + el .env del bot (+ variables antiguas guardadas en bots.json)
-    const env = { ...baseEnv(botDir), ...this.parseEnvFile(path.join(botDir, '.env')), ...(meta.env || {}) }
+    const env = { ...baseEnv(botDir), ...parseEnvFile(path.join(botDir, '.env')), ...(meta.env || {}) }
 
     let proc: ChildProcess
     try {
@@ -497,40 +427,6 @@ export class BotManager {
     return this.runtimes.get(id)?.consoleLog ?? []
   }
 
-  // Mata el proceso y todo su árbol hijo (grupo de procesos + walk de /proc)
-  private killTree(proc: ChildProcess, signal: NodeJS.Signals): void {
-    if (!proc.pid) return
-    const pid = proc.pid
-    // 1) Grupo de procesos (el bot se lanza con detached:true)
-    try { process.kill(-pid, signal) } catch {}
-    // 2) Walk recursivo de hijos leyendo /proc (Linux) — garantiza matar node/Discord
-    try { this.killProcTree(pid, signal) } catch {}
-    // 3) Por si acaso, el proceso directo
-    try { proc.kill(signal) } catch {}
-  }
-
-  // Recorre /proc y mata todos los descendientes del pid dado (Linux)
-  private killProcTree(pid: number, signal: NodeJS.Signals): void {
-    let children: number[] = []
-    try {
-      children = fs.readdirSync('/proc')
-        .map((p) => parseInt(p, 10))
-        .filter((n) => Number.isInteger(n))
-        .filter((p) => {
-          try {
-            const stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8')
-            const rest = stat.slice(stat.indexOf(')') + 2)
-            const ppid = parseInt(rest.split(' ')[1], 10)
-            return ppid === pid
-          } catch {
-            return false
-          }
-        })
-    } catch {}
-    for (const c of children) this.killProcTree(c, signal)
-    try { process.kill(pid, signal) } catch {}
-  }
-
   // ── Stop ──────────────────────────────────────────────
   stopBot(id: number): void {
     const rt = this.runtimes.get(id)
@@ -542,11 +438,11 @@ export class BotManager {
     this.pushLog(id, `[${name}] [Panel] Apagando bot...`)
     const target = rt.proc
     if (target?.pid) {
-      this.killTree(target, 'SIGTERM')
+      killTree(target, 'SIGTERM')
       // Fuerza a los pocos segundos si no terminó (usamos el proc capturado,
       // no rt.proc, para no matar un proceso nuevo si se reinicia entretanto)
       setTimeout(() => {
-        try { this.killTree(target, 'SIGKILL') } catch {}
+        try { killTree(target, 'SIGKILL') } catch {}
       }, 5000)
     } else {
       rt.status = 'offline'
@@ -759,19 +655,6 @@ export class BotManager {
     this.save()
   }
 
-  private parseEnvFile(filePath: string): Record<string, string> {
-    const out: Record<string, string> = {}
-    if (!fs.existsSync(filePath)) return out
-    for (const raw of fs.readFileSync(filePath, 'utf8').split('\n')) {
-      const line = raw.trim()
-      if (!line || line.startsWith('#')) continue
-      const idx = line.indexOf('=')
-      if (idx === -1) continue
-      out[line.slice(0, idx).trim()] = line.slice(idx + 1).trim()
-    }
-    return out
-  }
-
   // Devuelve el contenido crudo del .env (para edición directa)
   getEnvRaw(id: number): string {
     const meta = this.getMeta(id)
@@ -786,7 +669,7 @@ export class BotManager {
     if (!meta) throw new Error('Bot no encontrado')
     const dir = this.getBotDir(id)
     fs.writeFileSync(path.join(dir, '.env'), content ?? '')
-    meta.env = this.parseEnvFile(path.join(dir, '.env'))
+    meta.env = parseEnvFile(path.join(dir, '.env'))
     this.save()
   }
 
@@ -805,54 +688,17 @@ export class BotManager {
   stopAll(): void {
     for (const rt of this.runtimes.values()) {
       if (rt.proc?.pid) {
-        try { this.killTree(rt.proc, 'SIGTERM') } catch {}
+        try { killTree(rt.proc, 'SIGTERM') } catch {}
       }
     }
   }
 
-  // ── File manager ─────────────────────────────────────
-  listFiles(id: number, dir = ''): { entries: Array<{ name: string; path: string; isDir: boolean; size?: number; mtime?: string }>; current: string } {
-    const baseDir = this.getBotDir(id)
-    const target = safeResolve(baseDir, dir)
-    if (!fs.existsSync(target)) throw new Error('Directorio no encontrado')
-    const entries = fs.readdirSync(target, { withFileTypes: true })
-    const files = entries
-      .map((e) => ({
-        name: e.name,
-        path: e.name,
-        isDir: e.isDirectory(),
-        size: e.isFile() ? fs.statSync(path.join(target, e.name)).size : undefined,
-        mtime: fs.statSync(path.join(target, e.name)).mtime.toISOString(),
-      }))
-      .sort((a, b) => (a.isDir !== b.isDir ? (a.isDir ? -1 : 1) : a.name.localeCompare(b.name)))
-    return { entries: files, current: dir }
-  }
-
-  readFile(id: number, relPath: string): { path: string; content: string } {
-    const filePath = safeResolve(this.getBotDir(id), relPath)
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory())
-      throw new Error('Archivo no encontrado')
-    if (!isTextFile(filePath)) throw new Error('Solo se pueden editar archivos de texto')
-    return { path: relPath, content: fs.readFileSync(filePath, 'utf8') }
-  }
-
-  writeFile(id: number, relPath: string, content: string): void {
-    const filePath = safeResolve(this.getBotDir(id), relPath)
-    fs.mkdirSync(path.dirname(filePath), { recursive: true })
-    fs.writeFileSync(filePath, content ?? '', 'utf8')
-  }
-
-  deletePath(id: number, relPath: string): void {
-    const target = safeResolve(this.getBotDir(id), relPath)
-    fs.rmSync(target, { recursive: true, force: true })
-  }
-
-  uploadFile(id: number, relPath: string, buffer: Buffer): string {
-    const filePath = safeResolve(this.getBotDir(id), relPath)
-    fs.mkdirSync(path.dirname(filePath), { recursive: true })
-    fs.writeFileSync(filePath, buffer)
-    return relPath
-  }
+  // ── File manager (botFiles.ts) ───────────────────────
+  listFiles(id: number, dir = '') { return botFiles.listFiles(this.getBotDir(id), dir) }
+  readFile(id: number, relPath: string) { return botFiles.readFile(this.getBotDir(id), relPath) }
+  writeFile(id: number, relPath: string, content: string): void { botFiles.writeFile(this.getBotDir(id), relPath, content) }
+  deletePath(id: number, relPath: string): void { botFiles.deletePath(this.getBotDir(id), relPath) }
+  uploadFile(id: number, relPath: string, buffer: Buffer): string { return botFiles.uploadFile(this.getBotDir(id), relPath, buffer) }
 }
 
 export const botManager = new BotManager(BOT_CONFIG.baseDir)

@@ -1,0 +1,43 @@
+// =========================================================
+// Apagar un proceso con todos sus hijos (Linux)
+// Los bots se lanzan con detached:true, así que primero se
+// manda la señal al grupo y luego se recorre /proc por si
+// algún hijo quedó fuera del grupo.
+// =========================================================
+
+import fs from 'fs'
+import type { ChildProcess } from 'child_process'
+
+// Mata el proceso y todo su árbol hijo (grupo de procesos + walk de /proc)
+export function killTree(proc: ChildProcess, signal: NodeJS.Signals): void {
+  if (!proc.pid) return
+  const pid = proc.pid
+  // 1) Grupo de procesos (el bot se lanza con detached:true)
+  try { process.kill(-pid, signal) } catch {}
+  // 2) Walk recursivo de hijos leyendo /proc (Linux) — garantiza matar node/Discord
+  try { killProcTree(pid, signal) } catch {}
+  // 3) Por si acaso, el proceso directo
+  try { proc.kill(signal) } catch {}
+}
+
+// Recorre /proc y mata todos los descendientes del pid dado (Linux)
+export function killProcTree(pid: number, signal: NodeJS.Signals): void {
+  let children: number[] = []
+  try {
+    children = fs.readdirSync('/proc')
+      .map((p) => parseInt(p, 10))
+      .filter((n) => Number.isInteger(n))
+      .filter((p) => {
+        try {
+          const stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8')
+          const rest = stat.slice(stat.indexOf(')') + 2)
+          const ppid = parseInt(rest.split(' ')[1], 10)
+          return ppid === pid
+        } catch {
+          return false
+        }
+      })
+  } catch {}
+  for (const c of children) killProcTree(c, signal)
+  try { process.kill(pid, signal) } catch {}
+}

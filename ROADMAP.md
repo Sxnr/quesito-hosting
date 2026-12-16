@@ -107,7 +107,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1 · Roles inconsistentes:** README dice `admin/user`, el código y SQL usan `admin/viewer` → alinear el README (o definir los roles nuevos de la fase 5).
 - [x] **P1 · Nginx sin WebSocket para bots:** `nginx.conf` no tiene `Upgrade` para `/api/bots/` → la consola en vivo de bots falla en producción. Mejor: un único `location` que haga upgrade para cualquier `/api/*/ws`.
 - [x] **P1** Sistema de **migraciones SQL** ordenadas (`sql/migrations/001_...sql`) + script `npm run migrate`, en vez de ejecutar archivos sueltos a mano. ✅ *`npm run migrate`*
-- [~] **P2** Partir archivos gigantes: ✅ *`minecraft/jars.ts` sale de `MinecraftManager`; `routes/minecraft.ts` se divide en `minecraftImport.ts` y `minecraftNetwork.ts`; `MinecraftDetailPage.tsx` queda en 234 líneas con una pestaña por archivo en `components/minecraft/detail/`. Falta `BotManager.ts`*
+- [x] **P2** Partir archivos gigantes: ✅ *`minecraft/jars.ts` sale de `MinecraftManager`; `routes/minecraft.ts` se divide en `minecraftImport.ts` y `minecraftNetwork.ts`; `MinecraftDetailPage.tsx` queda en 234 líneas con una pestaña por archivo en `components/minecraft/detail/`. `BotManager.ts` se divide en `botTypes`, `botEnv`, `botFiles` y `processTree`*
   `MinecraftDetailPage.tsx` (1525 líneas) → una carpeta con un componente por pestaña;
   `routes/minecraft.ts` (957) → `files`, `jars`, `network`, `console`;
   `BotManager.ts` (709) → supervisor / git / archivos.
