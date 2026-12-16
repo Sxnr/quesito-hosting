@@ -6,6 +6,7 @@ import crypto from "crypto";
 import "dotenv/config";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import { corsOptions } from "./utils/corsOptions";
 import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
 import multipart from "@fastify/multipart";
@@ -128,16 +129,15 @@ async function bootstrap() {
   // Documentación de la API (/api/docs) solo con API_DOCS=1
   if (apiDocsEnabled()) await registerApiDocs(fastify);
 
-  await fastify.register(cors, {
-    origin:
-      process.env.NODE_ENV === "production"
-        ? [
-            "https://dashboard.quesitohosting.shop",
-            "https://quesitohosting.shop",
-            ...(process.env.CORS_ORIGIN || "").split(",").map((o) => o.trim()).filter(Boolean),
-          ]
-        : true,
-    credentials: true,
+  await fastify.register(cors, corsOptions());
+
+  // Un DELETE/POST sin cuerpo pero con Content-Type JSON no es un error:
+  // se toma como cuerpo vacío (el parser de Fastify sigue cuidando __proto__)
+  const jsonParser = fastify.getDefaultJsonParser("error", "error");
+  fastify.removeContentTypeParser("application/json");
+  fastify.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {
+    if (typeof body === "string" && body.trim() === "") return done(null, undefined);
+    jsonParser(req, String(body), done);
   });
 
   // Secreto JWT obligatorio: con un secreto por defecto cualquiera podría

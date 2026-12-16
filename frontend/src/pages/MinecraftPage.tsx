@@ -62,7 +62,7 @@ const api = (path: string, opts?: RequestInit) =>
   fetch(`${import.meta.env.VITE_API_URL ?? "http://localhost:3001"}${path}`, {
     ...opts,
     headers: {
-      "Content-Type": "application/json",
+      ...(opts?.body ? { "Content-Type": "application/json" } : {}),
       Authorization: `Bearer ${sessionStorage.getItem("token")}`,
       ...(opts?.headers ?? {}),
     },
@@ -630,7 +630,10 @@ export default function MinecraftPage() {
     setActionLoading((prev) => ({ ...prev, [id]: "delete" }));
     try {
       const res = await api(`/api/minecraft/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Error al eliminar");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message ?? "Error al eliminar");
+      }
       notify("Instancia eliminada");
       setInstances((prev) => prev.filter((i) => i.id !== id));
       if (selectedId === id) setSelectedId(null);
