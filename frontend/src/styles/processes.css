@@ -2,31 +2,7 @@
    PROCESSES — Tabla de procesos y cards de servicios
    ========================================================= */
 
-
 /* ── Feedback de acción ──────────────────────────────────── */
-.process-feedback {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  animation: loginFadeIn 0.2s ease both;
-}
-
-.process-feedback--ok {
-  background: var(--color-green-dim);
-  border: 1px solid rgba(87, 171, 90, 0.3);
-  color: var(--color-green);
-}
-
-.process-feedback--error {
-  background: var(--color-red-dim);
-  border: 1px solid rgba(229, 83, 75, 0.3);
-  color: var(--color-red);
-}
-
 
 /* ── Servicios ───────────────────────────────────────────── */
 .services-section {
@@ -79,7 +55,6 @@
   margin-top: var(--space-1);
 }
 
-
 /* ── Sección de procesos ─────────────────────────────────── */
 .processes-section {
   display: flex;
@@ -100,7 +75,6 @@
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-sm);
 }
-
 
 /* ── Tabla de procesos ───────────────────────────────────── */
 .processes-table-wrap {

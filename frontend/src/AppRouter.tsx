@@ -1,21 +1,30 @@
 // Define todas las rutas con guard de autenticación real
+import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import LoginPage      from './pages/LoginPage'
 import { getStoredUser } from './services/auth'
-import LandingPage    from './pages/LandingPage'
-import DashboardPage  from './pages/DashboardPage'
-import ProcessesPage  from './pages/ProcessesPage'
-import SettingsPage from './pages/SettingsPage'
-import MinecraftPage from './pages/MinecraftPage'
-import MinecraftDetailPage from './pages/MinecraftDetailPage'
-import BotsPage from './pages/BotsPage'
-import BotsDetailPage from './pages/BotsDetailPage'
-import TerrariaPage from './pages/TerrariaPage'
-import TeamSpeakPage from './pages/TeamSpeakPage'
-import MonitoringPage from './pages/MonitoringPage'
-import PowerPage from './pages/PowerPage'
-import DatabasesPage from './pages/DatabasesPage'
-import WebPage from './pages/WebPage'
+
+// Cada página se descarga recién cuando se abre (el primer
+// archivo queda chico y la landing carga al tiro)
+const LoginPage           = lazy(() => import('./pages/LoginPage'))
+const LandingPage         = lazy(() => import('./pages/LandingPage'))
+const DashboardPage       = lazy(() => import('./pages/DashboardPage'))
+const ProcessesPage       = lazy(() => import('./pages/ProcessesPage'))
+const SettingsPage        = lazy(() => import('./pages/SettingsPage'))
+const MinecraftPage       = lazy(() => import('./pages/MinecraftPage'))
+const MinecraftDetailPage = lazy(() => import('./pages/MinecraftDetailPage'))
+const BotsPage            = lazy(() => import('./pages/BotsPage'))
+const BotsDetailPage      = lazy(() => import('./pages/BotsDetailPage'))
+const TerrariaPage        = lazy(() => import('./pages/TerrariaPage'))
+const TeamSpeakPage       = lazy(() => import('./pages/TeamSpeakPage'))
+const MonitoringPage      = lazy(() => import('./pages/MonitoringPage'))
+const PowerPage           = lazy(() => import('./pages/PowerPage'))
+const DatabasesPage       = lazy(() => import('./pages/DatabasesPage'))
+const WebPage             = lazy(() => import('./pages/WebPage'))
+
+// Mientras baja la página: fondo del tema, sin parpadeo de contenido
+function PageLoading() {
+  return <div className="page-loading" role="status" aria-label="Cargando" />
+}
 
 // Verifica si hay token válido en sesión
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -31,6 +40,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 
 export default function AppRouter() {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
@@ -90,5 +100,6 @@ export default function AppRouter() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   )
 }

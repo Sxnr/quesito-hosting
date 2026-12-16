@@ -560,3 +560,13 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .45; cu
   9%  { translate: -1.5px 0; }
   12% { translate: 1px 0; }
 }
+
+/* Pantalla mientras se descarga una página */
+.page-loading { min-height: 100dvh; background: var(--color-bg); }
+.page-loading::after {
+  content: ""; position: fixed; top: 0; left: 0; height: 2px; width: 40%;
+  background: var(--color-primary);
+  animation: page-loading 1s var(--ease-in-out) infinite;
+}
+@keyframes page-loading { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .page-loading::after { animation: none; } }

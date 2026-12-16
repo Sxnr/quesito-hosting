@@ -41,25 +41,6 @@
   justify-content: center;
 }
 
-.power-feedback {
-  padding: 12px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  margin-bottom: 8px;
-}
-
-.power-feedback--ok {
-  background: rgba(87, 171, 90, 0.12);
-  border: 1px solid rgba(87, 171, 90, 0.4);
-  color: #7ee787;
-}
-
-.power-feedback--error {
-  background: rgba(248, 81, 73, 0.12);
-  border: 1px solid rgba(248, 81, 73, 0.4);
-  color: #ff7b72;
-}
-
 .power-confirm {
   display: flex;
   flex-direction: column;

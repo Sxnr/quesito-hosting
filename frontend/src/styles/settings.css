@@ -77,28 +77,6 @@
 }
 
 /* ── Feedback ────────────────────────────────────────────── */
-.settings-feedback {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  animation: loginFadeIn 0.2s ease both;
-}
-
-.settings-feedback--ok {
-  background: var(--color-green-dim);
-  border: 1px solid rgba(87, 171, 90, 0.25);
-  color: var(--color-green);
-}
-
-.settings-feedback--error {
-  background: var(--color-red-dim);
-  border: 1px solid rgba(229, 83, 75, 0.25);
-  color: var(--color-red);
-}
 
 /* ── Lista de usuarios ───────────────────────────────────── */
 .users-list {

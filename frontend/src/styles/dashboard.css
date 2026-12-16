@@ -76,35 +76,7 @@
   padding: var(--space-4) var(--space-6);
 }
 
-.server-info-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-6);
-  flex: 1;
-  min-width: 140px;
-}
-
-.server-info-label {
-  font-size: var(--text-xs);
-  color: var(--color-text-faint);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.server-info-value {
-  font-size: var(--text-sm);
-  color: var(--color-text);
-  font-weight: 500;
-}
-
 /* Separador vertical entre items */
-.server-info-divider {
-  width: 1px;
-  height: 32px;
-  background: var(--color-divider);
-  align-self: center;
-}
 
 /* ── Grid de métricas ────────────────────────────────────── */
 .metrics-grid {
