@@ -11,7 +11,7 @@ const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:3001'
 
 type Status = 'online' | 'connecting' | 'offline'
 
-export default function ConnectionStatus({ collapsed = false }: { collapsed?: boolean }) {
+export default function ConnectionStatus({ collapsed = false, dot = false }: { collapsed?: boolean; dot?: boolean }) {
   const [status, setStatus] = useState<Status>('connecting')
 
   useEffect(() => {
@@ -55,6 +55,19 @@ export default function ConnectionStatus({ collapsed = false }: { collapsed?: bo
   const label =
     status === 'online' ? 'En vivo' :
     status === 'connecting' ? 'Conectando…' : 'Sin conexión'
+
+  if (dot) {
+    return (
+      <span
+        className={`conn-status conn-status--dot conn-status--${status}`}
+        title={`Conexión con el servidor: ${label}`}
+        role="status"
+        aria-label={`Conexión con el servidor: ${label}`}
+      >
+        <span className="conn-dot" />
+      </span>
+    )
+  }
 
   return (
     <div

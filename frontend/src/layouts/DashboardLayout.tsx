@@ -10,19 +10,31 @@ import { motion } from 'framer-motion'
 import ConnectionStatus from '../components/ConnectionStatus'
 import { getStoredUser } from '../services/auth'
 import QuesiCat from '../components/QuesiCat'
-import { useQuesiCatStore } from '../stores/quesiCatStore'
+import { useQuesiCatStore, type QuesiCatRouteMode } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
 import useQuesiCatAlerts from '../hooks/useQuesiCatAlerts'
 
 // ── Definición de los módulos de navegación ──────────────
 const MOBILE_QUERY = '(max-width: 860px)'
 
-const NAV_ITEMS = [
+// Grupos del menú: lo general arriba, luego juegos, servicios y sistema
+type NavGroup = 'main' | 'games' | 'services' | 'system'
+const NAV_GROUPS: Array<{ id: NavGroup; label: string | null }> = [
+  { id: 'main', label: null },
+  { id: 'games', label: 'Juegos y voz' },
+  { id: 'services', label: 'Servicios' },
+  { id: 'system', label: 'Sistema' },
+]
+
+const NAV_ITEMS: Array<{
+  id: string; label: string; path: string; catMode: QuesiCatRouteMode; available: boolean
+  adminOnly?: boolean; group: NavGroup; hue?: string; icon: React.ReactNode
+}> = [
   {
     id: 'overview', label: 'Overview', path: '/panel',
-    catMode: 'neutral' as const, available: true,
+    catMode: 'neutral', available: true, group: 'main',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <rect x="3" y="3" width="7" height="7" rx="1"/>
         <rect x="14" y="3" width="7" height="7" rx="1"/>
@@ -32,20 +44,20 @@ const NAV_ITEMS = [
     ),
   },
   {
-    id: 'processes', label: 'Procesos', path: '/processes',
-    catMode: 'neutral' as const, available: true, adminOnly: true,
+    id: 'monitoring', label: 'Monitoreo', path: '/monitoring',
+    catMode: 'neutral', available: true, group: 'main',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        <path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>
       </svg>
     ),
   },
   {
     id: 'minecraft', label: 'Minecraft', path: '/minecraft',
-    catMode: 'minecraft' as const, available: true,
+    catMode: 'minecraft', available: true, group: 'games', hue: 'var(--hue-minecraft)',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
         <polyline points="3.29 7 12 12 20.71 7"/>
@@ -55,9 +67,9 @@ const NAV_ITEMS = [
   },
   {
     id: 'terraria', label: 'Terraria', path: '/terraria',
-    catMode: 'terraria' as const, available: true,
+    catMode: 'terraria', available: true, group: 'games', hue: 'var(--hue-terraria)',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <path d="M12 2v20"/>
         <path d="M5 9l7-7 7 7"/>
@@ -68,9 +80,9 @@ const NAV_ITEMS = [
   },
   {
     id: 'teamspeak', label: 'TeamSpeak', path: '/teamspeak',
-    catMode: 'teamspeak' as const, available: true,
+    catMode: 'teamspeak', available: true, group: 'games', hue: 'var(--hue-teamspeak)',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 14v-2a9 9 0 0 1 18 0v2"/>
         <path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"/>
@@ -81,9 +93,9 @@ const NAV_ITEMS = [
   },
   {
     id: 'bots', label: 'Bots', path: '/bots',
-    catMode: 'bots' as const, available: true,
+    catMode: 'bots', available: true, group: 'services', hue: 'var(--hue-bots)',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <rect x="3" y="11" width="18" height="10" rx="2"/>
         <circle cx="12" cy="5" r="2"/>
@@ -94,20 +106,10 @@ const NAV_ITEMS = [
     ),
   },
   {
-    id: 'power', label: 'Energía', path: '/power',
-    catMode: 'neutral' as const, available: true, adminOnly: true,
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-        <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>
-      </svg>
-    ),
-  },
-  {
     id: 'webhosting', label: 'Web Hosting', path: '/web',
-    catMode: 'web' as const, available: true, adminOnly: true,
+    catMode: 'web', available: true, group: 'services', hue: 'var(--hue-web)', adminOnly: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <circle cx="12" cy="12" r="10"/>
         <line x1="2" y1="12" x2="22" y2="12"/>
@@ -116,24 +118,34 @@ const NAV_ITEMS = [
     ),
   },
   {
-    id: 'monitoring', label: 'Monitoreo', path: '/monitoring',
-    catMode: 'neutral' as const, available: true,
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-        <path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>
-      </svg>
-    ),
-  },
-  {
     id: 'databases', label: 'Bases de Datos', path: '/databases',
-    catMode: 'database' as const, available: true, adminOnly: true,
+    catMode: 'database', available: true, group: 'services', hue: 'var(--hue-database)', adminOnly: true,
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <ellipse cx="12" cy="5" rx="9" ry="3"/>
         <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
         <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'processes', label: 'Procesos', path: '/processes',
+    catMode: 'neutral', available: true, group: 'system', adminOnly: true,
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'power', label: 'Energía', path: '/power',
+    catMode: 'neutral', available: true, group: 'system', adminOnly: true,
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>
       </svg>
     ),
   },
@@ -146,7 +158,7 @@ const BOTTOM_ITEMS = [
     label: 'Configuración',
     path: '/settings',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <circle cx="12" cy="12" r="3"/>
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -169,7 +181,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const collapsed = isMobile ? false : collapsedPref
-  const isAdminUser = getStoredUser()?.role === 'admin'
+  const storedUser = getStoredUser() as { username?: string; role?: string } | null
+  const isAdminUser = storedUser?.role === 'admin'
 
   // Tema global
   const theme = useThemeStore((s) => s.theme)
@@ -287,94 +300,96 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           </motion.div>
         )}
 
-        <nav className="sidebar-nav">
-          {NAV_ITEMS.filter(item => !item.adminOnly || isAdminUser).map(item => (
-            <button
-              key={item.id}
-              className={`sidebar-item
-                ${location.pathname === item.path
-                  || (item.path !== '/' && location.pathname.startsWith(item.path)) ? 'active' : ''}
-                ${!item.available ? 'disabled' : ''}
-              `}
-              onClick={() => handleNav(item)}
-              title={collapsed ? item.label : undefined}
-              aria-label={item.label}
-            >
-              <span className="sidebar-item-icon">{item.icon}</span>
-              {!collapsed && (
-                <span className="sidebar-item-label">{item.label}</span>
-              )}
-              {!collapsed && !item.available && (
-                <span className="sidebar-item-soon">Pronto</span>
-              )}
-            </button>
-          ))}
+        <nav className="sidebar-nav" aria-label="Secciones">
+          {NAV_GROUPS.map(group => {
+            const items = NAV_ITEMS.filter(item => item.group === group.id && (!item.adminOnly || isAdminUser))
+            if (!items.length) return null
+            return (
+              <div key={group.id} className="sidebar-group">
+                {group.label && (collapsed
+                  ? <span className="sidebar-group-sep" aria-hidden="true" />
+                  : <span className="sidebar-group-label">{group.label}</span>)}
+                {items.map(item => {
+                  const active = location.pathname === item.path || location.pathname.startsWith(item.path + '/')
+                  return (
+                    <button
+                      key={item.id}
+                      className={`sidebar-item ${active ? 'active' : ''} ${!item.available ? 'disabled' : ''}`}
+                      style={item.hue ? ({ '--item-hue': item.hue } as React.CSSProperties) : undefined}
+                      onClick={() => handleNav(item)}
+                      title={collapsed ? item.label : undefined}
+                      aria-label={item.label}
+                      aria-current={active ? 'page' : undefined}
+                    >
+                      <span className="sidebar-item-icon">{item.icon}</span>
+                      {!collapsed && <span className="sidebar-item-label">{item.label}</span>}
+                      {!collapsed && !item.available && <span className="sidebar-item-soon">Pronto</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            )
+          })}
         </nav>
 
         <div className="sidebar-footer">
-          <ConnectionStatus collapsed={collapsed} />
-
-          {BOTTOM_ITEMS.map(item => (
-            <button
-              key={item.id}
-              className={`sidebar-item ${location.pathname === item.path ? 'active' : ''}`}
-              onClick={() => navigate(item.path)}
-              title={collapsed ? item.label : undefined}
-              aria-label={item.label}
-            >
-              <span className="sidebar-item-icon">{item.icon}</span>
-              {!collapsed && (
-                <span className="sidebar-item-label">{item.label}</span>
-              )}
-            </button>
-          ))}
-
-          {/* Botón de cambio de tema (claro/oscuro) */}
-          <button
-            className="sidebar-item sidebar-item--theme"
-            onClick={toggleTheme}
-            title={collapsed ? 'Cambiar tema' : undefined}
-            aria-label="Cambiar tema"
-          >
-            <span className="sidebar-item-icon">
-              {theme === 'dark' ? (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                  <circle cx="12" cy="12" r="4"/>
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-                </svg>
-              ) : (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-                </svg>
-              )}
-            </span>
+          <div className={`sidebar-user ${collapsed ? 'sidebar-user--collapsed' : ''}`}>
             {!collapsed && (
-              <span className="sidebar-item-label">
-                {theme === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}
-              </span>
+              <div className="sidebar-user-info">
+                <span className="sidebar-user-avatar">
+                  <span aria-hidden="true">{(storedUser?.username ?? '?').slice(0, 1).toUpperCase()}</span>
+                  <ConnectionStatus dot />
+                </span>
+                <span className="sidebar-user-text">
+                  <b>{storedUser?.username ?? 'Usuario'}</b>
+                  <small>{isAdminUser ? 'Administrador' : 'Amigo'}</small>
+                </span>
+              </div>
             )}
-          </button>
-
-          <button
-            className="sidebar-item sidebar-item--logout"
-            onClick={handleLogout}
-            title={collapsed ? 'Cerrar sesión' : undefined}
-            aria-label="Cerrar sesión"
-          >
-            <span className="sidebar-item-icon">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                <polyline points="16 17 21 12 16 7"/>
-                <line x1="21" y1="12" x2="9" y2="12"/>
-              </svg>
-            </span>
-            {!collapsed && (
-              <span className="sidebar-item-label">Cerrar sesión</span>
-            )}
-          </button>
+            {collapsed && <ConnectionStatus dot />}
+            <div className="sidebar-user-actions">
+              {BOTTOM_ITEMS.map(item => (
+                <button
+                  key={item.id}
+                  className={`sidebar-icon-btn ${location.pathname === item.path ? 'active' : ''}`}
+                  onClick={() => navigate(item.path)}
+                  title={item.label}
+                  aria-label={item.label}
+                >
+                  {item.icon}
+                </button>
+              ))}
+              <button
+                className="sidebar-icon-btn sidebar-icon-btn--theme"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+                aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              >
+                {theme === 'dark' ? (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                    <circle cx="12" cy="12" r="4"/>
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                  </svg>
+                ) : (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                  </svg>
+                )}
+              </button>
+              <button
+                className="sidebar-icon-btn sidebar-icon-btn--logout"
+                onClick={handleLogout}
+                title="Cerrar sesión"
+                aria-label="Cerrar sesión"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16 17 21 12 16 7"/>
+                  <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+              </button>
+            </div>
+          </div>
         </div>
       </aside>
 

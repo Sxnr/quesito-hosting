@@ -136,11 +136,28 @@ button.qcat:active { transform: scale(.98); }
 /* ── Navegación principal ───────────────────────────────── */
 .sidebar-nav {
   flex: 1;
-  padding: var(--space-3) var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-3);
   overflow-y: auto;
+}
+
+/* Grupos: General · Juegos y voz · Servicios · Sistema */
+.sidebar-group { display: flex; flex-direction: column; gap: 2px; }
+.sidebar-group-label {
+  padding: 0 var(--space-3) 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+.sidebar-group-sep {
+  display: block;
+  height: 1px;
+  margin: 0 var(--space-2) 4px;
+  background: var(--color-divider);
 }
 
 
@@ -184,8 +201,9 @@ button.qcat:active { transform: scale(.98); }
 }
 
 /* Estado activo — fondo tenue + barrita de color (sin brillos) */
+.sidebar-item { --item-hue: var(--color-primary); padding-block: 7px; }
 .sidebar-item.active {
-  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  background: color-mix(in srgb, var(--item-hue) 13%, transparent);
   color: var(--color-text);
 }
 .sidebar-item.active::before {
@@ -196,9 +214,10 @@ button.qcat:active { transform: scale(.98); }
   bottom: 8px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--color-primary);
+  background: var(--item-hue);
 }
-.sidebar-item.active .sidebar-item-icon { color: var(--color-primary); }
+.sidebar-item.active .sidebar-item-icon { color: var(--item-hue); }
+.sidebar-item:hover .sidebar-item-icon { color: var(--item-hue); }
 
 .sidebar-item.disabled {
   opacity: 0.5;
@@ -228,20 +247,6 @@ button.qcat:active { transform: scale(.98); }
   letter-spacing: 0.05em;
 }
 
-/* Variante theme toggle */
-.sidebar-item--theme {
-  color: var(--color-yellow);
-}
-.sidebar-item--theme:hover {
-  background: var(--color-yellow-dim);
-  color: var(--color-yellow);
-}
-
-/* Variante logout — rojo al hover */
-.sidebar-item--logout:hover {
-  background: var(--color-red-dim);
-  color: var(--color-red);
-}
 
 
 /* ── Footer del sidebar ─────────────────────────────────── */
@@ -358,3 +363,56 @@ button.qcat:active { transform: scale(.98); }
   .mcd-tabs::-webkit-scrollbar-thumb, .bot-tabs::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
   .mcd-tab, .bot-tab { white-space: nowrap; flex-shrink: 0; }
 }
+
+
+/* ── Pie: usuario + acciones en una fila ────────────────── */
+.sidebar-footer { gap: var(--space-2); }
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 6px 6px 8px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+.sidebar-user--collapsed { flex-direction: column; padding: 6px 0; background: transparent; }
+.sidebar-user-info { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 1; }
+.sidebar-user-avatar {
+  width: 30px; height: 30px; flex-shrink: 0;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  color: var(--color-primary);
+  font-weight: 800; font-size: 13px;
+  position: relative;
+}
+/* Punto de conexión en vivo sobre el avatar */
+.conn-status.conn-status--dot {
+  padding: 0; border: 0; background: none; gap: 0;
+  display: grid; place-items: center;
+  width: 22px; height: 22px;
+}
+.sidebar-user-avatar .conn-status.conn-status--dot {
+  position: absolute; right: -4px; bottom: -4px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--color-bg);
+}
+.sidebar-user-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.sidebar-user-text b { font-size: var(--text-sm); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-user-text small { font-size: 11px; color: var(--color-text-faint); }
+.sidebar-user-actions { display: flex; gap: 2px; }
+.sidebar-user--collapsed .sidebar-user-actions { flex-direction: column; }
+.sidebar-icon-btn {
+  width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  border: 0; background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.sidebar-icon-btn:hover { background: color-mix(in srgb, var(--color-text) 8%, transparent); color: var(--color-text); }
+.sidebar-icon-btn.active { color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+.sidebar-icon-btn--theme:hover { color: var(--color-yellow); background: var(--color-yellow-dim); }
+.sidebar-icon-btn--logout:hover { color: var(--color-red); background: var(--color-red-dim); }
+.sidebar-icon-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
