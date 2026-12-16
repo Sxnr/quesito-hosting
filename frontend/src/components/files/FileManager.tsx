@@ -15,7 +15,6 @@ import { createPortal } from "react-dom";
 import { api, getApiError } from "../../services/api";
 import { fmtBytes, uploadChunked } from "../../services/upload";
 import { toast } from "../Toast";
-import "../../styles/filemanager.css";
 
 interface Entry {
   name: string;

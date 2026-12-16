@@ -11,7 +11,6 @@ import TwoFactorSection from '../components/settings/TwoFactorSection'
 import AuditSection from '../components/settings/AuditSection'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
-import '../styles/settings.css'
 
 // ── Sub-componente: Cambio de contraseña ─────────────────
 function PasswordSection({

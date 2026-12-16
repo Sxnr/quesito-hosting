@@ -12,8 +12,6 @@ import AddressRow from "../components/AddressRow";
 import ServerIdentity, { StatePill } from "../components/ServerIdentity";
 import { IconPlay, IconRestart, IconStop, IconTrash, IconUsers } from "../components/icons";
 import { toast } from "../components/Toast";
-import "../styles/minecraft.css";
-import "../styles/minecraft-detail.css";
 import BackupsTab from "../components/minecraft/BackupsTab";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import FileManager from "../components/files/FileManager";
@@ -21,7 +19,6 @@ import { uploadChunked } from "../services/upload";
 import { wsUrl } from "../services/wsTicket";
 import LogDownloadButton from "../components/LogDownloadButton";
 import TShockPlugins from "../components/terraria/TShockPlugins";
-import "../styles/terraria.css";
 
 type Status = "offline" | "installing" | "starting" | "online" | "stopping";
 

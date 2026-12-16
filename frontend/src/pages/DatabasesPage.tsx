@@ -18,8 +18,6 @@ import CopyField from '../components/CopyField'
 import {
   IconDatabase, IconDownload, IconExternal, IconKey, IconPlay, IconPlus, IconRestart, IconStop, IconTrash, IconUpload,
 } from '../components/icons'
-import '../styles/minecraft.css'
-import '../styles/databases.css'
 
 type Engine = DBInstance['engine']
 

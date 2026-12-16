@@ -11,7 +11,6 @@ import { useNavigate } from 'react-router-dom'
 import {
   motion, AnimatePresence, useMotionValue, useSpring,
 } from 'framer-motion'
-import '../styles/login.css'
 import axios from 'axios'
 import { login, verify2fa } from '../services/auth'
 import { toast } from '../components/Toast'

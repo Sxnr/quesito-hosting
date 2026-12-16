@@ -7,7 +7,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import '../styles/sidebar.css'
 import ConnectionStatus from '../components/ConnectionStatus'
 import { getStoredUser } from '../services/auth'
 import QuesiCat from '../components/QuesiCat'

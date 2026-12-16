@@ -19,8 +19,6 @@ import {
 } from '../services/web'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
-import '../styles/minecraft.css'
-import '../styles/databases.css'
 
 type Source = 'template' | 'blank' | 'git'
 

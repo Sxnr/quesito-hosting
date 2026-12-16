@@ -9,7 +9,6 @@ import type { PowerStatus } from '../services/power'
 import { getStoredUser } from '../services/auth'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
-import '../styles/power.css'
 
 export default function PowerPage() {
   const user = getStoredUser()

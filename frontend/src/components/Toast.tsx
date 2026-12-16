@@ -14,7 +14,6 @@ import {
   createContext, useState, useCallback, useEffect, useRef,
   type ReactNode,
 } from 'react'
-import '../styles/toast.css'
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning'
 

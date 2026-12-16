@@ -1121,3 +1121,11 @@
 @container (max-width: 520px) {
   .mcd-config-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Encabezado del detalle: identidad del servidor + estado */
+.mcd-head { align-items: center; margin-top: 6px; }
+.mcd-head-id .srv-icon { width: 44px; height: 44px; border-radius: 12px; }
+.mcd-head-id .srv-icon svg { width: 22px; height: 22px; }
+.mcd-head-id .srv-name { font-family: var(--font-display); font-size: clamp(1.4rem, 2.4vw, 1.75rem); font-weight: 650; letter-spacing: -0.01em; }
+.mcd-head-id .srv-meta { font-size: var(--text-sm); margin-top: 2px; }
+.mcd-head .srv-pill { height: 26px; padding: 0 11px; font-size: 12px; }

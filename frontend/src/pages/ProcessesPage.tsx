@@ -8,7 +8,6 @@ import { useState } from 'react'
 import DashboardLayout from '../layouts/DashboardLayout'
 import { useProcesses } from '../hooks/useProcesses'
 import { toast } from '../components/Toast'
-import '../styles/processes.css'
 
 // Traduce el estado de un proceso a texto legible
 const statusLabel: Record<string, string> = {

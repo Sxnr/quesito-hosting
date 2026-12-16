@@ -4,7 +4,6 @@
 // =========================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import '../styles/download-jar.css'
 import { wsUrl } from '../services/wsTicket'
 
 interface Props {

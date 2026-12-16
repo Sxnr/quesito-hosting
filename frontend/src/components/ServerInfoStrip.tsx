@@ -4,7 +4,6 @@
 // =========================================================
 
 import type { SystemMetrics } from '../types/metrics'
-import '../styles/serverinfo.css'
 
 interface Props {
   metrics: SystemMetrics

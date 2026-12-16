@@ -8,7 +8,6 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { useMinecraftConsole } from "../hooks/useMinecraftConsole";
-import "../styles/minecraft.css";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import { ImportModpackModal } from "../components/ImportModpackModal";
 import ConsoleLine from "../components/ConsoleLine";
@@ -18,6 +17,7 @@ import AddressRow from "../components/AddressRow";
 import { toast } from "../components/Toast";
 import LogDownloadButton from "../components/LogDownloadButton";
 import RouterCard from "../components/minecraft/RouterCard";
+import { SOFTWARE_LABEL } from "../components/minecraft/detail/types";
 
 
 // ── Tipos ─────────────────────────────────────────────────
@@ -43,11 +43,6 @@ interface McInstance {
 }
 
 // ── Helpers ───────────────────────────────────────────────
-
-const SOFTWARE_LABEL: Record<string, string> = {
-  vanilla: "Vanilla", paper: "Paper", purpur: "Purpur", spigot: "Spigot", fabric: "Fabric",
-  forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", arclight: "Arclight", bedrock: "Bedrock",
-};
 
 const STATUS_LABEL: Record<string, string> = {
   online: "En línea",

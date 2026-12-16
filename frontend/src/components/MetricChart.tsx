@@ -8,7 +8,6 @@ import {
   Tooltip, ResponsiveContainer
 } from 'recharts'
 import type { HistoryPoint } from '../hooks/useMetrics'
-import '../styles/metricchart.css'
 
 interface MetricChartProps {
   title:     string

@@ -5,7 +5,6 @@
 // =========================================================
 
 import { useEffect, useState } from 'react'
-import '../styles/connection.css'
 import { wsUrl } from '../services/wsTicket'
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:3001'

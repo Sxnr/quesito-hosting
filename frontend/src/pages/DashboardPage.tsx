@@ -9,7 +9,6 @@ import MetricChart       from '../components/MetricChart'
 import { fmtRate }       from '../utils/format'
 import ServerInfoStrip   from '../components/ServerInfoStrip'
 import { useMetrics }    from '../hooks/useMetrics'
-import '../styles/dashboard.css'
 
 // Convierte segundos a string legible "Xd Xh Xm"
 const formatUptime = (seconds: number): string => {

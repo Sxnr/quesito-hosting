@@ -13,7 +13,6 @@ import CatArt from "../components/cat/CatArt";
 import {
   IconBot, IconCheck, IconCopy, IconDatabase, IconGlobe, IconMinecraft, IconTeamSpeak, IconTerraria, IconUsers,
 } from "../components/icons";
-import "../styles/landing.css";
 
 type Game = "minecraft" | "terraria" | "teamspeak";
 

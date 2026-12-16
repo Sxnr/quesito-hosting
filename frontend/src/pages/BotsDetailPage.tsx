@@ -13,7 +13,6 @@ import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
 import LogDownloadButton from '../components/LogDownloadButton'
 import BotAutoDeploy from '../components/bots/BotAutoDeploy'
-import '../styles/bots.css'
 
 type Tab = 'console' | 'files' | 'config'
 

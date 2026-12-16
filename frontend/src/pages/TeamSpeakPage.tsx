@@ -18,10 +18,6 @@ import BackupsTab from "../components/minecraft/BackupsTab";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import { wsUrl } from "../services/wsTicket";
 import LogDownloadButton from "../components/LogDownloadButton";
-import "../styles/minecraft.css";
-import "../styles/minecraft-detail.css";
-import "../styles/terraria.css";
-import "../styles/teamspeak.css";
 
 type Status = "offline" | "installing" | "starting" | "online" | "stopping";
 

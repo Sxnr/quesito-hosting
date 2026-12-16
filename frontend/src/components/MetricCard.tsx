@@ -3,7 +3,6 @@
 // Recibe nombre, valor, porcentaje y color temático
 // =========================================================
 
-import '../styles/metriccard.css'
 
 interface MetricCardProps {
   title:    string

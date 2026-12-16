@@ -7,7 +7,6 @@ import { createPortal } from 'react-dom'
 import { api, getApiError } from '../../services/api'
 import { toast } from '../Toast'
 import { LEVEL_HELP, LEVEL_LABEL, type Level } from '../../utils/access'
-import '../../styles/minecraft.css'
 
 type Game = 'minecraft' | 'terraria' | 'teamspeak' | 'bot'
 

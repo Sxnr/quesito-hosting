@@ -12,9 +12,6 @@ import { api, getApiError } from "../services/api";
 import { getStoredUser } from "../services/auth";
 import { toast } from "../components/Toast";
 import { fmtKbps } from "../utils/format";
-import "../styles/dashboard.css";
-import "../styles/metricchart.css";
-import "../styles/monitoring.css";
 
 interface Point {
   t: string;
