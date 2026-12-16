@@ -252,3 +252,9 @@
   color: var(--color-text-muted);
 }
 .bot-template-hint code { margin-left: 6px; }
+
+/* ── Subir .env (arrastrar o elegir archivo) ───────────── */
+.env-drop { position: relative; display: flex; flex-direction: column; gap: var(--space-2); border-radius: 10px; transition: box-shadow var(--dur-fast, 150ms) ease, background var(--dur-fast, 150ms) ease; }
+.env-drop--over { background: color-mix(in srgb, var(--color-primary) 8%, transparent); box-shadow: 0 0 0 2px var(--color-primary); }
+.env-drop-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.env-drop-hint { font-size: 12px; color: var(--color-text-muted); }

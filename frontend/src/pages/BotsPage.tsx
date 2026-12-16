@@ -14,6 +14,8 @@ import EmptyState from '../components/EmptyState'
 import ServerIdentity, { StatePill } from '../components/ServerIdentity'
 import { IconArrowRight, IconPlay, IconRestart, IconStop } from '../components/icons'
 import { can, isAdmin } from '../utils/access'
+import EnvFileDrop from '../components/bots/EnvFileDrop'
+import { mergeEnvRows, parseDotEnv } from '../utils/dotenv'
 
 type StatusKey = 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
 
@@ -219,6 +221,12 @@ export default function BotsPage() {
 
             <div className="form-group bot-form-env">
               <label className="form-label">Variables de entorno</label>
+              <EnvFileDrop onText={(text, file) => {
+                const pairs = parseDotEnv(text)
+                if (!pairs.length) { toast.error(`${file} no tiene variables (formato CLAVE=valor)`); return }
+                setEnvRows(rows => mergeEnvRows(rows, pairs))
+                toast.success(`${pairs.length} variable${pairs.length === 1 ? '' : 's'} cargada${pairs.length === 1 ? '' : 's'} de ${file}`)
+              }}>
               {envRows.map((row, i) => (
                 <div key={i} className="bot-env-row">
                   <input className="input" placeholder="CLAVE" value={row.key}
@@ -231,6 +239,7 @@ export default function BotsPage() {
               <button className="btn btn-ghost btn-sm" onClick={() => setEnvRows([...envRows, { key: '', value: '' }])}>
                 + Añadir variable
               </button>
+              </EnvFileDrop>
             </div>
 
             <label className="bot-toggle">

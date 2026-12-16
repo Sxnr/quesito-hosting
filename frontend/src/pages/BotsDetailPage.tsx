@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
+import EnvFileDrop from '../components/bots/EnvFileDrop'
+import { parseDotEnv } from '../utils/dotenv'
 import { can } from '../utils/access'
 import { botsService, type Bot } from '../services/bots'
 import { useBotsConsole, type BotStatus } from '../hooks/useBotsConsole'
@@ -578,13 +580,19 @@ export default function BotsDetailPage() {
               {envLoading ? (
                 <div className="skeleton" style={{ height: 140, borderRadius: 8 }} />
               ) : (
-                <textarea
-                  className="bot-env-textarea"
-                  value={envContent}
-                  spellCheck={false}
-                  onChange={e => setEnvContent(e.target.value)}
-                  placeholder={'TOKEN=MTQ4...tuken\nCLIENT_ID=1485346956850102392'}
-                />
+                <EnvFileDrop onText={(text, file) => {
+                  if (!parseDotEnv(text).length) { toast.error(`${file} no tiene variables (formato CLAVE=valor)`); return }
+                  setEnvContent(text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'))
+                  toast.success(`Se cargó ${file}. Revísalo y pulsa Guardar variables`)
+                }}>
+                  <textarea
+                    className="bot-env-textarea"
+                    value={envContent}
+                    spellCheck={false}
+                    onChange={e => setEnvContent(e.target.value)}
+                    placeholder={'TOKEN=MTQ4...tuken\nCLIENT_ID=1485346956850102392'}
+                  />
+                </EnvFileDrop>
               )}
               <div className="bot-form-actions">
                 <button className="btn btn-primary" onClick={saveEnv} disabled={savingEnv}>

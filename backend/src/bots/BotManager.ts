@@ -20,7 +20,7 @@ import {
   TEMPLATES_DIR, listTemplates, detectRuntime, publicMeta,
   type BotMeta, type BotRuntime, type BotStatus, type BotWebhook, type PackageJson, type PublicBotMeta,
 } from './botTypes'
-import { baseEnv, parseEnvFile } from './botEnv'
+import { baseEnv, formatEnvValue, parseEnvFile } from './botEnv'
 import { killTree } from './processTree'
 import * as botFiles from './botFiles'
 
@@ -178,7 +178,7 @@ export class BotManager {
 
   private writeEnv(botDir: string, env: Record<string, string>): void {
     const content = Object.entries(env)
-      .map(([k, v]) => `${k}=${v}`)
+      .map(([k, v]) => `${k}=${formatEnvValue(v)}`)
       .join('\n')
     fs.writeFileSync(path.join(botDir, '.env'), content)
   }

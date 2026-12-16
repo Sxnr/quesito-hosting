@@ -24,7 +24,7 @@ export function baseEnv(dir: string): NodeJS.ProcessEnv {
   return env
 }
 
-// Lee un .env simple (CLAVE=valor, # comentarios)
+// Lee un .env (CLAVE=valor, # comentarios, export, valores entre comillas)
 export function parseEnvFile(filePath: string): Record<string, string> {
   const out: Record<string, string> = {}
   if (!fs.existsSync(filePath)) return out
@@ -33,7 +33,25 @@ export function parseEnvFile(filePath: string): Record<string, string> {
     if (!line || line.startsWith('#')) continue
     const idx = line.indexOf('=')
     if (idx === -1) continue
-    out[line.slice(0, idx).trim()] = line.slice(idx + 1).trim()
+    const key = line.slice(0, idx).replace(/^export\s+/, '').trim()
+    if (!key) continue
+    let value = line.slice(idx + 1).trim()
+    const q = value[0]
+    if ((q === '"' || q === "'") && value.length > 1 && value.endsWith(q)) {
+      // Comillas como en dotenv: "abc" → abc ("\n" es salto de línea)
+      value = value.slice(1, -1)
+      if (q === '"') value = value.replace(/\\(n|"|\\)/g, (_, c: string) => (c === 'n' ? '\n' : c))
+    } else {
+      value = value.replace(/\s+#.*$/, '') // comentario al final de la línea
+    }
+    out[key] = value
   }
   return out
+}
+
+// Escribe un valor para que parseEnvFile lo lea igual: entre comillas si
+// trae saltos de línea, comillas al inicio o un " #" que parecería comentario
+export function formatEnvValue(value: string): string {
+  if (!/[\r\n]|^["']|\s#|^\s|\s$/.test(value)) return value
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\n')}"`
 }
