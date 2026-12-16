@@ -16,6 +16,7 @@ import { IconArrowRight, IconPlay, IconRestart, IconStop } from '../components/i
 import { can, isAdmin } from '../utils/access'
 import EnvFileDrop from '../components/bots/EnvFileDrop'
 import { mergeEnvRows, parseDotEnv } from '../utils/dotenv'
+import { parseRepoUrl } from '../utils/repoUrl'
 
 type StatusKey = 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
 
@@ -71,6 +72,7 @@ export default function BotsPage() {
   const [templates, setTemplates] = useState<BotTemplate[]>([])
   const [templateId, setTemplateId] = useState('')
   const [repo, setRepo] = useState('')
+  const [subdir, setSubdir] = useState('')
   const [runCommand, setRunCommand] = useState('npm start')
   const [autostart, setAutostart] = useState(true)
   const [envRows, setEnvRows] = useState<Array<{ key: string; value: string }>>([{ key: '', value: '' }])
@@ -133,10 +135,10 @@ export default function BotsPage() {
     const env: Record<string, string> = {}
     envRows.filter(r => r.key.trim()).forEach(r => { env[r.key.trim()] = r.value })
     try {
-      await botsService.create({ name: name.trim(), source, repo: source === 'git' ? repo.trim() : undefined, template: source === 'template' ? templateId : undefined, runCommand: runCommand.trim() || 'npm start', autostart, env })
+      await botsService.create({ name: name.trim(), source, repo: source === 'git' ? repo.trim() : undefined, subdir: source === 'git' && subdir.trim() ? subdir.trim() : undefined, template: source === 'template' ? templateId : undefined, runCommand: runCommand.trim() || 'npm start', autostart, env })
       toast.success('Bot creado correctamente')
       setShowForm(false)
-      setName(''); setRepo(''); setEnvRows([{ key: '', value: '' }]); setAutostart(true)
+      setName(''); setRepo(''); setSubdir(''); setEnvRows([{ key: '', value: '' }]); setAutostart(true)
       load()
     } catch (err) {
       toast.error(getApiError(err, 'Error al crear el bot'))
@@ -207,12 +209,27 @@ export default function BotsPage() {
               </div>
             )}
 
-            {source === 'git' && (
+            {source === 'git' && (<>
               <div className="form-group">
                 <label className="form-label">URL del repositorio</label>
                 <input className="input" value={repo} onChange={e => setRepo(e.target.value)} placeholder="https://github.com/usuario/bot.git" />
+                {(() => {
+                  const ref = parseRepoUrl(repo)
+                  if (!ref.branch) return null
+                  return (
+                    <p className="bot-repo-hint">
+                      Se clona <b>{ref.repo.replace(/^https:\/\//, '')}</b> (rama <b>{ref.branch}</b>)
+                      {(subdir.trim() || ref.subdir) ? <> y el bot arranca desde la carpeta <b>{subdir.trim() || ref.subdir}</b></> : null}.
+                    </p>
+                  )
+                })()}
               </div>
-            )}
+              <div className="form-group">
+                <label className="form-label">Carpeta del bot dentro del repo <span className="bot-optional">(opcional)</span></label>
+                <input className="input" value={subdir} onChange={e => setSubdir(e.target.value)}
+                  placeholder={parseRepoUrl(repo).subdir ?? 'vacío = la raíz del repositorio'} />
+              </div>
+            </>)}
 
             <div className="form-group">
               <label className="form-label">Comando de inicio</label>

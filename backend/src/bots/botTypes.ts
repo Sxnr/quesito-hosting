@@ -33,6 +33,8 @@ export interface BotMeta {
   name: string
   source: 'upload' | 'git' | 'template'
   repo?: string
+  branch?: string             // rama clonada (si se eligió una)
+  subdir?: string             // carpeta del bot dentro del repo
   template?: string
   runCommand: string
   autostart: boolean

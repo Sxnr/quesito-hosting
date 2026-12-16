@@ -29,6 +29,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       name: string
       source: 'upload' | 'git' | 'template'
       repo?: string
+      subdir?: string
       template?: string
       runCommand?: string
       env?: Record<string, string>
@@ -36,14 +37,14 @@ export default async function botsRoutes(fastify: FastifyInstance) {
     }
   }>('/api/bots', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
 
-    const { name, source, repo, template, runCommand, env, autostart } = request.body
+    const { name, source, repo, subdir, template, runCommand, env, autostart } = request.body
     if (!name || !source) return reply.status(400).send({ error: 'missing_fields' })
     if (source === 'git' && !repo)
       return reply.status(400).send({ error: 'missing_repo' })
     if (source === 'template' && !listTemplates().some((t) => t.id === template))
       return reply.status(400).send({ error: 'invalid_template' })
     try {
-      const bot = await fastify.bots.createBot({ name, source, repo, template, runCommand, env, autostart })
+      const bot = await fastify.bots.createBot({ name, source, repo, subdir, template, runCommand, env, autostart })
       return { success: true, bot }
     } catch (err) {
       if (String(errMsg(err)).startsWith('URL de repositorio no válida'))

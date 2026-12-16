@@ -606,6 +606,8 @@ export default function BotsDetailPage() {
               <div className="bot-info-list">
                 <div><span>Origen</span><b>{bot.source === 'git' ? 'Repositorio Git' : 'Archivos subidos'}</b></div>
                 {bot.repo && <div><span>Repositorio</span><b>{bot.repo}</b></div>}
+                {bot.branch && <div><span>Rama</span><b>{bot.branch}</b></div>}
+                {bot.subdir && <div><span>Carpeta del bot</span><b>{bot.subdir}</b></div>}
                 <div><span>Comando</span><b>{bot.runCommand}</b></div>
                 <div><span>Autostart</span><b>{bot.autostart ? 'Sí' : 'No'}</b></div>
                 {bot.pid != null && <div><span>PID</span><b>{bot.pid}</b></div>}

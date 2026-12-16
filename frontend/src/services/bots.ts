@@ -21,6 +21,8 @@ export interface Bot {
   name: string
   source: BotSource
   repo?: string
+  branch?: string
+  subdir?: string
   template?: string
   runCommand: string
   autostart: boolean
@@ -57,6 +59,7 @@ export const botsService = {
     name: string
     source: BotSource
     repo?: string
+    subdir?: string
     template?: string
     runCommand?: string
     env?: Record<string, string>

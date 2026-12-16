@@ -29,3 +29,20 @@ test('URL de repositorio: acepta https y ssh, rechaza opciones y shell', () => {
   assert.ok(!isValidRepoUrl('https://github.com/a/b;rm -rf /'))
   assert.ok(!isValidRepoUrl('file:///etc'))
 })
+
+test('URL de repositorio: enlace a una carpeta del repo (tree/rama/carpeta)', async () => {
+  const { parseRepoUrl, isValidSubdir } = await import('../src/utils/gitUrl')
+  assert.deepEqual(parseRepoUrl('https://github.com/Sxnr/Kaibu/tree/main/kaibu-bot-discord'),
+    { repo: 'https://github.com/Sxnr/Kaibu', branch: 'main', subdir: 'kaibu-bot-discord' })
+  assert.deepEqual(parseRepoUrl('https://github.com/a/b/tree/dev/bots/uno/'),
+    { repo: 'https://github.com/a/b', branch: 'dev', subdir: 'bots/uno' })
+  assert.deepEqual(parseRepoUrl('https://github.com/a/b/tree/main'), { repo: 'https://github.com/a/b', branch: 'main', subdir: null })
+  assert.deepEqual(parseRepoUrl('https://gitlab.com/a/b/-/tree/main/bot'), { repo: 'https://gitlab.com/a/b', branch: 'main', subdir: 'bot' })
+  assert.deepEqual(parseRepoUrl('https://github.com/a/b.git'), { repo: 'https://github.com/a/b.git', branch: null, subdir: null })
+  assert.ok(isValidSubdir('kaibu-bot-discord'))
+  assert.ok(isValidSubdir('bots/uno'))
+  assert.ok(!isValidSubdir('../etc'))
+  assert.ok(!isValidSubdir('a/../../b'))
+  assert.ok(!isValidSubdir('/abs'))
+  assert.ok(!isValidSubdir('a b'))
+})

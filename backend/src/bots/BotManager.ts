@@ -15,7 +15,7 @@ import fs from 'fs'
 import path from 'path'
 import { BOT_CONFIG } from '../config/bots'
 import { asError, errMsg } from '../utils/errors'
-import { isValidRepoUrl } from '../utils/gitUrl'
+import { isValidRepoUrl, isValidSubdir, parseRepoUrl } from '../utils/gitUrl'
 import {
   TEMPLATES_DIR, listTemplates, detectRuntime, publicMeta,
   type BotMeta, type BotRuntime, type BotStatus, type BotWebhook, type PackageJson, type PublicBotMeta,
@@ -90,9 +90,18 @@ export class BotManager {
     return m
   }
 
+  // Carpeta donde vive y corre el bot (si el bot está dentro de una
+  // carpeta del repo, es esa subcarpeta)
   getBotDir(id: number): string {
     const meta = this.getMeta(id)
     if (!meta) throw new Error('Bot no encontrado')
+    const root = path.join(this.baseDir, `bot_${id}`)
+    return meta.subdir ? path.join(root, meta.subdir) : root
+  }
+
+  // Raíz del repositorio clonado (para git pull, rama, commit y borrar)
+  getRepoDir(id: number): string {
+    if (!this.getMeta(id)) throw new Error('Bot no encontrado')
     return path.join(this.baseDir, `bot_${id}`)
   }
 
@@ -105,6 +114,7 @@ export class BotManager {
     name: string
     source: 'upload' | 'git' | 'template'
     repo?: string
+    subdir?: string
     template?: string
     runCommand?: string
     env?: Record<string, string>
@@ -125,26 +135,43 @@ export class BotManager {
       env: input.env || {},
     }
 
-    const botDir = path.join(this.baseDir, `bot_${id}`)
+    const repoDir = path.join(this.baseDir, `bot_${id}`)
+    let botDir = repoDir
 
     // Si es git, clona el repo directo a la carpeta destino (git crea la carpeta)
     if (meta.source === 'git' && meta.repo) {
+      // El enlace puede ser a una carpeta del repo (…/tree/main/mi-bot):
+      // se clona el repo en esa rama y el bot corre desde esa carpeta
+      const ref = parseRepoUrl(meta.repo)
+      const subdir = (input.subdir?.trim().replace(/^\/+|\/+$/g, '') || ref.subdir) ?? null
+      meta.repo = ref.repo
+      if (ref.branch) meta.branch = ref.branch
+      if (subdir) {
+        if (!isValidSubdir(subdir)) throw new Error('URL de repositorio no válida: la carpeta del bot tiene caracteres no permitidos')
+        meta.subdir = subdir
+        botDir = path.join(repoDir, subdir)
+      }
       // Solo URLs de repositorio reconocibles (https:// o git@host:ruta).
       // Además se llama a git SIN shell y con "--" para que la URL nunca
       // se interprete como comando ni como opción de git.
-      if (!isValidRepoUrl(meta.repo)) {
+      if (!isValidRepoUrl(meta.repo) || (meta.branch && !/^[\w.-]+$/.test(meta.branch))) {
         throw new Error('URL de repositorio no válida: usa https://... o git@host:usuario/repo.git')
       }
       try {
-        execFileSync('git', ['clone', '--depth', '1', '--', meta.repo, botDir], {
+        const branchArgs = meta.branch ? ['--branch', meta.branch] : []
+        execFileSync('git', ['clone', '--depth', '1', ...branchArgs, '--', meta.repo, repoDir], {
           stdio: 'pipe',
         })
       } catch (err) {
         const e = asError(err)
         // Limpia y propaga con el detalle real
-        fs.rmSync(botDir, { recursive: true, force: true })
+        fs.rmSync(repoDir, { recursive: true, force: true })
         const detail = e.stderr?.toString() || e.stdout?.toString() || e.message || ''
         throw new Error(`Error clonando repo: ${detail}`.trim())
+      }
+      if (meta.subdir && !(fs.existsSync(botDir) && fs.statSync(botDir).isDirectory())) {
+        fs.rmSync(repoDir, { recursive: true, force: true })
+        throw new Error(`Error clonando repo: la carpeta "${meta.subdir}" no existe en el repositorio${meta.branch ? ` (rama ${meta.branch})` : ''}`)
       }
     } else if (tpl) {
       fs.cpSync(path.join(TEMPLATES_DIR, tpl.id), botDir, { recursive: true })
@@ -186,8 +213,7 @@ export class BotManager {
   // ── Eliminar ──────────────────────────────────────────
   async deleteBot(id: number): Promise<void> {
     this.stopBot(id)
-    const botDir = this.getBotDir(id)
-    fs.rmSync(botDir, { recursive: true, force: true })
+    fs.rmSync(this.getRepoDir(id), { recursive: true, force: true })
     this.metas.delete(id)
     this.runtimes.delete(id)
     removeLogs('bots', id)
@@ -471,7 +497,7 @@ export class BotManager {
   pullRepo(id: number): void {
     const meta = this.metas.get(id)
     if (meta?.source !== 'git') throw new Error('El bot no es de origen git')
-    const botDir = this.getBotDir(id)
+    const botDir = this.getRepoDir(id)
     this.pushLog(id, `[${meta.name}] [Panel] Ejecutando git pull del repositorio...`)
     try {
       const out = execSync('git pull', { cwd: botDir, stdio: 'pipe' }).toString().trim()
@@ -488,7 +514,7 @@ export class BotManager {
   forcePullRepo(id: number): void {
     const meta = this.metas.get(id)
     if (meta?.source !== 'git') throw new Error('El bot no es de origen git')
-    const botDir = this.getBotDir(id)
+    const botDir = this.getRepoDir(id)
     this.pushLog(id, `[${meta.name}] [Panel] Ejecutando git pull FORZADO (sobreescribe cambios locales)...`)
     try {
       // 1) Trae todo
@@ -503,7 +529,7 @@ export class BotManager {
       // 3) Descarta cambios locales y limpia no rastreados
       execSync('git reset --hard', { cwd: botDir, stdio: 'pipe' })
       execFileSync('git', ['reset', '--hard', upstream], { cwd: botDir, stdio: 'pipe' }).toString().trim()
-      execSync('git clean -fdx', { cwd: botDir, stdio: 'pipe' }).toString().trim()
+      execFileSync('git', ['clean', '-fdx', '-e', '.env', '-e', '.venv'], { cwd: botDir, stdio: 'pipe' }).toString().trim()
       this.pushLog(id, `[${meta.name}] git pull forzado: repo actualizado a ${upstream} (cambios locales descartados)`)
     } catch (err) {
       const e = asError(err)
@@ -638,7 +664,7 @@ export class BotManager {
 
   // Rama y commit actuales del repo clonado
   gitHead(id: number): { branch: string | null; commit: string | null } {
-    const cwd = this.getBotDir(id)
+    const cwd = this.getRepoDir(id)
     const run = (args: string[]) => {
       try { return execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' }).trim() } catch { return null }
     }
