@@ -10,6 +10,7 @@ import DashboardLayout from "../layouts/DashboardLayout";
 import { useMinecraftConsole } from "../hooks/useMinecraftConsole";
 import { DownloadJarModal } from "../components/DownloadJarModal";
 import { ImportModpackModal } from "../components/ImportModpackModal";
+import ModpackBrowser from "../components/minecraft/ModpackBrowser";
 import ConsoleLine from "../components/ConsoleLine";
 import ServerIdentity, { StatePill } from "../components/ServerIdentity";
 import { IconArrowRight, IconMemory, IconPlay, IconRestart, IconSettings, IconStop, IconTrash, IconUsers } from "../components/icons";
@@ -536,6 +537,7 @@ export default function MinecraftPage() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [showPacks, setShowPacks] = useState(false);
   const [actionLoading, setActionLoading] = useState<
     Record<number, string | null>
   >({});
@@ -658,8 +660,16 @@ export default function MinecraftPage() {
             <button
               className="mc-btn mc-btn--ghost"
               onClick={() => setShowImport(true)}
+              title="Subir un .zip o usar una carpeta del servidor"
             >
-              Importar modpack
+              Subir modpack
+            </button>
+            <button
+              className="mc-btn mc-btn--ghost"
+              onClick={() => setShowPacks(true)}
+              title="Buscar en Modrinth y CurseForge"
+            >
+              Buscar modpack
             </button>
             <button
               className="mc-btn mc-btn--primary"
@@ -774,6 +784,24 @@ export default function MinecraftPage() {
             notify(`Servidor "${inst.name}" creado`);
           }}
         />
+      )}
+
+      {showPacks && (
+        <div className="mc-modal-overlay" onClick={() => setShowPacks(false)}>
+          <div className="mc-modal mpk-modal" role="dialog" aria-label="Buscar modpack" onClick={(e) => e.stopPropagation()}>
+            <div className="mc-modal-header">
+              <h2 className="mc-modal-title">Buscar modpack</h2>
+              <button className="mc-modal-close" onClick={() => setShowPacks(false)} aria-label="Cerrar">✕</button>
+            </div>
+            <ModpackBrowser
+              onInstalled={(id) => {
+                setShowPacks(false);
+                loadInstances();
+                navigate(`/minecraft/${id}`);
+              }}
+            />
+          </div>
+        </div>
       )}
 
       {showImport && (

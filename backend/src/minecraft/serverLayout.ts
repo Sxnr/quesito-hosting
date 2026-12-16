@@ -36,6 +36,9 @@ export interface ServerLayout {
 // ── Java requerido según la versión de Minecraft ─────────
 export function requiredJava(mcVersion: string | null): number {
   if (!mcVersion) return 21
+  // Numeración nueva (26.1, 26.2…): Java 25
+  const year = mcVersion.match(/^(\d{2})\.\d+/)
+  if (year && Number(year[1]) >= 26) return 25
   const m = mcVersion.match(/^1\.(\d+)(?:\.(\d+))?/)
   if (!m) return 21
   const minor = Number(m[1])
@@ -140,6 +143,19 @@ export function detectServerLayout(dir: string): ServerLayout {
     if (!out.mcVersion) {
       const [maj, min] = neo.version.split('.')
       out.mcVersion = min === '0' ? `1.${maj}` : `1.${maj}.${min}`
+    }
+  }
+
+  // 1b) NeoForge para 1.20.1 (se publicaba como net/neoforged/forge/1.20.1-47.x)
+  if (!out.launchType) {
+    const neoLegacy = findArgsFile(dir, 'net/neoforged/forge')
+    if (neoLegacy) {
+      const [mc, nv] = neoLegacy.version.split('-')
+      out.loader = 'neoforge'
+      out.mcVersion = out.mcVersion || mc
+      out.loaderVersion = nv || neoLegacy.version
+      out.launchType = 'args'
+      out.launchTarget = neoLegacy.rel
     }
   }
 

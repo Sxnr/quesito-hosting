@@ -6,6 +6,7 @@
 import { StatsService } from './stats'
 import { removeLogs } from '../utils/diskLog'
 import { CrashGuard } from '../utils/crashGuard'
+import crypto from 'crypto'
 import path from 'path'
 import fs   from 'fs'
 import { execSync, execFileSync } from 'child_process'
@@ -22,6 +23,7 @@ import {
 } from './serverLayout'
 import { asError, errMsg } from '../utils/errors'
 import { JarDownloader, isValidJar } from './jars'
+import { installPack, type PackSource } from './modpacks'
 
 
 interface InstanceRow {
@@ -58,6 +60,20 @@ export interface ImportableFolder {
   sizeMb: number | null
   layout: ServerLayout
   java:   JavaRuntime | null
+}
+
+export interface ModpackJob {
+  id: string
+  source: PackSource
+  name: string
+  status: 'running' | 'done' | 'error'
+  step: string
+  done: number
+  total: number
+  notes: string[]
+  instanceId: number | null
+  message: string | null
+  updatedAt: number
 }
 
 export class MinecraftManager {
@@ -674,6 +690,57 @@ export class MinecraftManager {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
     return this._registerImported(opts.name, folderName, opts.ramMb, opts.createdBy)
+  }
+
+  // ── Modpacks de Modrinth / CurseForge (servidor nuevo) ──
+  // Corre en segundo plano: puede bajar cientos de mods. Uno a la vez.
+  private packJobs = new Map<string, ModpackJob>()
+
+  getModpackJob(id: string): ModpackJob | null {
+    return this.packJobs.get(id) ?? null
+  }
+
+  startModpackInstall(opts: {
+    source: PackSource; projectId: string; versionId: string; name: string; ramMb?: number; createdBy?: number
+  }): ModpackJob {
+    if ([...this.packJobs.values()].some((j) => j.status === 'running')) {
+      throw Object.assign(new Error('Ya se está instalando un modpack; espera a que termine'), { statusCode: 409 })
+    }
+    // Los trabajos viejos se olvidan (solo interesa el último rato)
+    for (const [k, j] of this.packJobs) if (j.status !== 'running' && Date.now() - j.updatedAt > 3_600_000) this.packJobs.delete(k)
+
+    const folderName = this._folderName(opts.name)
+    const dir = path.join(MC_CONFIG.serversDir, folderName)
+    const job: ModpackJob = {
+      id: crypto.randomUUID(), source: opts.source, name: opts.name, status: 'running',
+      step: 'Preparando', done: 0, total: 0, notes: [], instanceId: null, message: null, updatedAt: Date.now(),
+    }
+    this.packJobs.set(job.id, job)
+
+    void (async () => {
+      try {
+        const r = await installPack(opts.source, opts.projectId, opts.versionId, dir, MC_CONFIG.javaExecutable, (p) => {
+          Object.assign(job, p, { updatedAt: Date.now() })
+        })
+        job.step = 'Registrando el servidor'
+        const row = await this._registerImported(opts.name, folderName, opts.ramMb, opts.createdBy)
+        // Lo que dice el pack manda sobre lo que se adivina de los archivos
+        const desc = [`Modpack ${r.title} (${r.version})`, ...r.notes].join(' · ').slice(0, 1000)
+        await this.db.query(
+          `UPDATE minecraft_instances
+           SET description = $1,
+               version = CASE WHEN $2::text IS NOT NULL THEN $2 ELSE version END,
+               software = CASE WHEN $3::text IS NOT NULL AND $3 <> 'vanilla' THEN $3 ELSE software END
+           WHERE id = $4`,
+          [desc, r.spec?.mc ?? null, r.spec?.loader ?? null, row.id],
+        )
+        Object.assign(job, { status: 'done', step: 'Listo', instanceId: row.id, notes: r.notes, updatedAt: Date.now() })
+      } catch (err) {
+        fs.rmSync(dir, { recursive: true, force: true })
+        Object.assign(job, { status: 'error', message: errMsg(err), updatedAt: Date.now() })
+      }
+    })()
+    return job
   }
 
   private _folderName(name: string): string {

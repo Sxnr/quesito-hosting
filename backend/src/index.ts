@@ -43,6 +43,7 @@ import { TerrariaManager } from "./terraria/TerrariaManager";
 import { TeamSpeakManager } from "./teamspeak/TeamSpeakManager";
 import minecraftRoutes from "./routes/minecraft";
 import minecraftImportRoutes from "./routes/minecraftImport";
+import modpackRoutes from "./routes/modpacks";
 import minecraftNetworkRoutes from "./routes/minecraftNetwork";
 import databasesRoutes from "./routes/databases";
 import adminerRoutes from "./routes/adminer";
@@ -437,6 +438,7 @@ async function bootstrap() {
   await fastify.register(powerRoutes);
   await fastify.register(minecraftRoutes);
   await fastify.register(minecraftImportRoutes);
+  await fastify.register(modpackRoutes);
   await fastify.register(minecraftNetworkRoutes);
   await fastify.register(backupRoutes);
   await fastify.register(fileRoutes);

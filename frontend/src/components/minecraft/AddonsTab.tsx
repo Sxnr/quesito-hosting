@@ -7,6 +7,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, getApiError } from "../../services/api";
 import { toast } from "../Toast";
 import BedrockCard from "./BedrockCard";
+import ModpackBrowser from "./ModpackBrowser";
+import { isAdmin } from "../../utils/access";
+import { useNavigate } from "react-router-dom";
 
 type Source = "modrinth" | "hangar";
 
@@ -55,6 +58,9 @@ export default function AddonsTab({ instanceId, running }: { instanceId: number;
   const [busy, setBusy] = useState<string | null>(null);
   const [updates, setUpdates] = useState<Update[] | null>(null);
   const searchSeq = useRef(0);
+  const [mode, setMode] = useState<"single" | "packs">("single");
+  const navigate = useNavigate();
+  const admin = isAdmin();
 
   const load = useCallback(async () => {
     try {
@@ -158,6 +164,23 @@ export default function AddonsTab({ instanceId, running }: { instanceId: number;
 
   return (
     <div className="mcd-tab-content">
+      {admin && (
+        <div className="mpk-switch" role="tablist" aria-label="Qué buscar">
+          <button role="tab" aria-selected={mode === "single"} className={mode === "single" ? "active" : ""} onClick={() => setMode("single")}>
+            {word === "mod" ? "Mods de este servidor" : "Plugins de este servidor"}
+            <small>instalados y para agregar uno por uno</small>
+          </button>
+          <button role="tab" aria-selected={mode === "packs"} className={mode === "packs" ? "active" : ""} onClick={() => setMode("packs")}>
+            Modpacks
+            <small>packs completos de Modrinth y CurseForge · se crean como servidor nuevo</small>
+          </button>
+        </div>
+      )}
+      {mode === "packs" && admin ? (
+        <div className="mcd-section">
+          <ModpackBrowser onInstalled={(id) => navigate(`/minecraft/${id}`)} />
+        </div>
+      ) : (<>
       <BedrockCard instanceId={instanceId} running={running} onChanged={load} />
       {/* ── Instalados ─────────────────────────────── */}
       <div className="mcd-section">
@@ -260,6 +283,7 @@ export default function AddonsTab({ instanceId, running }: { instanceId: number;
           </button>
         )}
       </div>
+      </>)}
     </div>
   );
 }

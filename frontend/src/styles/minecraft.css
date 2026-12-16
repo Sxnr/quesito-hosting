@@ -357,10 +357,16 @@
   transition: border-color var(--transition-interactive);
 }
 
+/* Desplegables: mismo fondo que los campos (claro y oscuro), flecha propia */
 .mc-form-row select {
-  background-color: rgba(255, 246, 230, 0.95);
-  color: #1a1206;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
   cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a39b90' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  text-overflow: ellipsis;
 }
 
 .mc-form-row input:focus,
@@ -571,3 +577,88 @@
 .mc-router-actions label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted, #999); }
 .mc-router-actions .input { width: 110px; }
 .mc-router-note { margin-top: 10px; font-size: 12px; color: var(--text-muted, #999); }
+
+/* =========================================================
+   MODPACKS — buscar en Modrinth / CurseForge e instalar
+   ========================================================= */
+.mpk-modal { max-width: 920px; max-height: calc(100dvh - 48px); display: flex; flex-direction: column; }
+.mpk-modal > .mpk { overflow-y: auto; padding: 0 var(--space-6) var(--space-6); }
+.mpk { display: flex; flex-direction: column; gap: var(--space-3); }
+.mpk-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.mpk-toolbar .mcd-search.mpk-search { flex: 1; min-width: 220px; margin: 0; }
+
+/* Cambiar entre mods sueltos y modpacks (pestaña de mods) */
+.mpk-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 var(--space-4); }
+.mpk-switch button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 10px 14px; border-radius: 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text); font: inherit; font-weight: 700; font-size: 14px;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.mpk-switch button small { font-weight: 500; font-size: 12px; color: var(--color-text-faint); }
+.mpk-switch button:hover { border-color: color-mix(in srgb, var(--hue-minecraft) 50%, var(--color-border)); }
+.mpk-switch button.active {
+  border-color: var(--hue-minecraft);
+  background: color-mix(in srgb, var(--hue-minecraft) 10%, var(--color-surface));
+}
+
+.mpk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 10px; }
+.mpk-skel { height: 118px; border-radius: 12px; }
+.mpk-card {
+  display: grid; grid-template-columns: 52px 1fr; gap: 12px; align-items: start;
+  padding: 12px; border-radius: 12px; text-align: left; cursor: pointer; font: inherit; color: inherit;
+  border: 1px solid var(--color-border); background: var(--color-surface);
+  transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.mpk-card:hover { border-color: var(--hue-minecraft); background: color-mix(in srgb, var(--hue-minecraft) 5%, var(--color-surface)); }
+.mpk-card:active { transform: scale(0.99); }
+.mpk-card:focus-visible { outline: 2px solid var(--hue-minecraft); outline-offset: 2px; }
+.mpk-icon { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: var(--color-surface-offset); }
+.mpk-icon--lg { width: 72px; height: 72px; border-radius: 16px; flex-shrink: 0; }
+.mpk-icon--empty { display: grid; place-items: center; font-weight: 800; font-size: 20px; color: var(--color-text-muted); }
+.mpk-card-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mpk-card-title { font-weight: 700; font-size: 14.5px; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpk-card-meta { font-size: 12px; color: var(--color-text-faint); }
+.mpk-card-desc { font-size: 13px; color: var(--color-text-muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
+.mpk-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.mpk-chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--color-surface-offset); color: var(--color-text-muted); }
+.mpk-chip--fabric { background: color-mix(in srgb, #dbb98a 18%, transparent); color: color-mix(in srgb, #dbb98a 80%, var(--color-text)); }
+.mpk-chip--forge { background: color-mix(in srgb, #8a9bd8 18%, transparent); color: color-mix(in srgb, #8a9bd8 80%, var(--color-text)); }
+.mpk-chip--neoforge { background: color-mix(in srgb, #e0883d 18%, transparent); color: color-mix(in srgb, #e0883d 80%, var(--color-text)); }
+.mpk-chip--quilt { background: color-mix(in srgb, #b58ad8 18%, transparent); color: color-mix(in srgb, #b58ad8 80%, var(--color-text)); }
+
+.mpk-notice {
+  padding: 14px 16px; border-radius: 12px; font-size: 13.5px; line-height: 1.5;
+  border: 1px solid color-mix(in srgb, var(--color-yellow) 35%, transparent);
+  background: color-mix(in srgb, var(--color-yellow) 8%, transparent);
+  color: var(--color-text-muted);
+}
+.mpk-notice b { color: var(--color-text); }
+.mpk-notice ol { margin: 8px 0; padding-left: 20px; }
+.mpk-notice a { color: var(--color-primary); }
+
+.mpk-back { align-self: flex-start; }
+.mpk-setup-head { display: flex; gap: 14px; align-items: flex-start; }
+.mpk-setup-title { margin: 0 0 4px; font-size: 18px; font-weight: 800; color: var(--color-text); }
+.mpk-link { font-size: 13px; color: var(--hue-minecraft); text-decoration: none; }
+.mpk-link:hover { text-decoration: underline; }
+.mpk-hint { font-size: 12.5px; color: var(--color-text-faint); margin: 0; line-height: 1.5; }
+
+.mpk-progress { padding: var(--space-4) 0; }
+.mpk-step { margin: 0; font-size: 14px; color: var(--color-text-muted); }
+.mpk-step--ok { color: var(--color-green); font-weight: 700; }
+.mpk-bar { position: relative; height: 10px; border-radius: 999px; overflow: hidden; background: var(--color-surface-offset); }
+.mpk-bar > span {
+  position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit;
+  background: var(--hue-minecraft); transition: width 400ms var(--ease-out);
+}
+.mpk-bar--busy > span { width: 35%; animation: mpk-busy 1.3s ease-in-out infinite; }
+@keyframes mpk-busy { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .mpk-bar--busy > span { animation: none; width: 100%; opacity: .5; } }
+.mpk-notes { margin: 0; padding-left: 18px; font-size: 13px; color: var(--color-text-muted); line-height: 1.6; }
+
+@media (max-width: 560px) {
+  .mpk-switch { grid-template-columns: 1fr; }
+  .mpk-modal > .mpk { padding: 0 var(--space-3) var(--space-4); }
+}
