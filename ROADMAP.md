@@ -107,13 +107,13 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1 · Roles inconsistentes:** README dice `admin/user`, el código y SQL usan `admin/viewer` → alinear el README (o definir los roles nuevos de la fase 5).
 - [x] **P1 · Nginx sin WebSocket para bots:** `nginx.conf` no tiene `Upgrade` para `/api/bots/` → la consola en vivo de bots falla en producción. Mejor: un único `location` que haga upgrade para cualquier `/api/*/ws`.
 - [x] **P1** Sistema de **migraciones SQL** ordenadas (`sql/migrations/001_...sql`) + script `npm run migrate`, en vez de ejecutar archivos sueltos a mano. ✅ *`npm run migrate`*
-- [~] **P2** Partir archivos gigantes: ✅ *parcial: `minecraft/jars.ts` sale de `MinecraftManager`, y `routes/minecraft.ts` se divide en `minecraftImport.ts` y `minecraftNetwork.ts`; falta `MinecraftDetailPage.tsx` (va con el rediseño)*
+- [~] **P2** Partir archivos gigantes: ✅ *`minecraft/jars.ts` sale de `MinecraftManager`; `routes/minecraft.ts` se divide en `minecraftImport.ts` y `minecraftNetwork.ts`; `MinecraftDetailPage.tsx` queda en 234 líneas con una pestaña por archivo en `components/minecraft/detail/`. Falta `BotManager.ts`*
   `MinecraftDetailPage.tsx` (1525 líneas) → una carpeta con un componente por pestaña;
   `routes/minecraft.ts` (957) → `files`, `jars`, `network`, `console`;
   `BotManager.ts` (709) → supervisor / git / archivos.
 - [x] **P2** `npm audit`: 24 vulnerabilidades en dependencias del backend (4 críticas) → actualizar paquetes ✅ *Fastify 5, bcrypt 6; fuera `deasync` y `archiver` (ahora `yazl`); 0 vulnerabilidades*
 - [x] **P2** Eliminar los `err: any` del backend (ya se hizo en el frontend). ✅ *`utils/errors.ts`; cero `any` en el backend*
-- [ ] **P2** Purga de CSS legacy no usado (pendiente de v0.8).
+- [x] **P2** Purga de CSS legacy no usado. ✅ *clases y animaciones sin uso eliminadas; páginas cargadas por partes (sin el aviso de >500 kB)*
 - [x] **P2** README: actualizar estructura, variables de red y apuntar a este ROADMAP.
 
 ---
@@ -180,7 +180,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P2** Historial de métricas (Prometheus + Grafana o retención en Postgres). ✅ *retención en Postgres, 30 días (sección Monitoreo)*
 - [x] **P2** API documentada con Swagger (`@fastify/swagger`). ✅ *`/api/docs` con `API_DOCS=1`*
 - [x] **P2** CLI `quesito`. ✅ *estado, logs, reiniciar, actualizar, admin, respaldo-db, red*
-- [ ] **P2** Animaciones de entrada en las líneas de consola.
+- [x] **P2** Animaciones de entrada en las líneas de consola. ✅ *animación CSS corta, respeta "movimiento reducido"*
 
 ---
 

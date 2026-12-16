@@ -177,7 +177,9 @@
 }
 
 /* Colores de línea */
-.console-line          { padding: 1px 0; white-space: pre-wrap; word-break: break-all; }
+.console-line          { padding: 1px 0; white-space: pre-wrap; word-break: break-all; animation: console-in 180ms var(--ease-out) both; }
+@keyframes console-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .console-line { animation: none; } }
 .console-line--system  { color: #6e7681; }
 .console-line--error   { color: #ff7b72; }
 .console-line--warn    { color: #e3b341; }
