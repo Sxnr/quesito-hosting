@@ -50,6 +50,25 @@ En el router Movistar: **Menú → Puertos** (no necesita la clave de administra
 
 > **No** abras el 80, el 443 ni el 22: el panel entra por Cloudflare Tunnel y no los necesita.
 
+### 1.4 Qué se puede mostrar y qué no
+
+Esta guía y el repositorio son **públicos**. Esto es lo que puede aparecer en ellos (o en capturas, Discord, etc.) sin riesgo:
+
+| Dato | ¿Se puede mostrar? | Por qué |
+|---|---|---|
+| IP local `192.168.1.x` (servidor `.50`, router `.1`) | ✅ Sí | Es privada: solo existe dentro de tu casa y desde internet no lleva a ningún lado. Millones de casas usan las mismas. |
+| Puertos de juegos (`25565–25600`, `7777–7786`, `9987–9996`, `30033–30042`) | ✅ Sí | Son los que usan los jugadores para entrar; cualquiera los ve igual con el registro SRV o escaneando. Lo que protege es el firewall (§3) y tener solo esos abiertos. |
+| Dominios (`quesitohosting.shop`, `dashboard.…`, subdominios de juegos) | ✅ Sí | Son la dirección pública que compartes. El panel además exige usuario, contraseña y 2FA. |
+| Nombre de la tarjeta de red (`enp6s0`), rutas como `/opt/completo-hosting` | ✅ Sí | No sirven para entrar a nada. |
+| **IP pública de tu casa** (la de `curl https://api.ipify.org`) | ❌ No | Con ella pueden atacar directo tu conexión (DDoS) o escanear tu router. No la escribas en el repo, issues ni capturas; usa siempre el dominio. |
+| Puertos 22 (SSH), 80/443, 3001 (backend), 5432 (PostgreSQL) | ⚠️ Mostrarlos da igual, **abrirlos no** | No deben estar redirigidos en el router: el panel entra por Cloudflare Tunnel y SSH solo se usa dentro de la casa. |
+| Tokens y claves (`.env`, Cloudflare, Discord, CurseForge, `JWT_SECRET`) | ❌ Nunca | Con ellos se controla el panel o tu dominio. Si se filtra uno, **revócalo y crea otro**. |
+| Zone ID de Cloudflare, dirección MAC (`POWER_WOL_MAC`) | 🟡 Mejor no | Solos no permiten entrar, pero no hay motivo para publicarlos. |
+
+> Ojo: los subdominios de juegos en modo directo (registro **A**, nube gris) **sí** muestran tu IP pública a quien
+> haga una consulta DNS; es inevitable para que los jugadores conecten. Si quieres que nadie la vea, usa el
+> **relay con VPS** (§9) o **TCPShield** (§11.5c) para ese servidor.
+
 ---
 
 ## 2. Cloudflare (5 min)

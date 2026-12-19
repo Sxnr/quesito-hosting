@@ -1,6 +1,6 @@
 # 🧀 Quesito Hosting — Roadmap
 
-> Última revisión: 11-12-2026 · Estado actual: **funcionando en la casa nueva (Movistar)** — panel en `dashboard.quesitohosting.shop`, Minecraft por dominio propio con IP pública (`186.104.91.150`, sin CGNAT) y DDNS.
+> Última revisión: 11-12-2026 · Estado actual: **funcionando en la casa nueva (Movistar)** — panel en `dashboard.quesitohosting.shop`, Minecraft por dominio propio con IP pública (sin CGNAT) y DDNS.
 >
 > Este roadmap reemplaza a la sección "Roadmap" del README como fuente de verdad.
 > Cada tarea tiene prioridad (**P0** bloqueante · **P1** importante · **P2** mejora) y
