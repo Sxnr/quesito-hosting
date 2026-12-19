@@ -16,7 +16,7 @@ import { MC_CONFIG } from '../config/minecraft'
 import type { MinecraftManager } from './MinecraftManager'
 
 export type BackupScope = 'world' | 'full'
-export type BackupKind = 'manual' | 'scheduled' | 'pre-restore'
+export type BackupKind = 'manual' | 'scheduled' | 'pre-restore' | 'pre-change'
 
 export interface BackupRow {
   id: number

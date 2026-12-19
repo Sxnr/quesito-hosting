@@ -6,6 +6,9 @@ import type { FastifyInstance } from "fastify";
 import path from "path";
 import fs from "fs";
 import { fetchVersions } from "../minecraft/jars";
+import { PlayersError } from "../minecraft/players";
+import type { WizardSettings } from "../minecraft/manage";
+import { expiryFrom } from "./minecraftManage";
 import { MC_CONFIG } from "../config/minecraft";
 import { atLeast } from "../services/permissions";
 import { asError, errMsg } from '../utils/errors';
@@ -38,6 +41,9 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       edition: string;
       port?: number;
       ramMb?: number;
+      settings?: WizardSettings;
+      hours?: number | null;
+      download?: boolean;
     };
   }>(
     "/api/minecraft",
@@ -70,12 +76,19 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
           edition,
           port,
           ramMb,
+          settings: request.body.settings,
+          expiresAt: expiryFrom(request.body.hours),
           createdBy: user.id
             ? parseInt(String(user.id)) || undefined
             : undefined,
         });
+        // El asistente pide bajar el servidor de una vez (queda listo para encender)
+        if (request.body.download) {
+          fastify.minecraft.downloadJar(software, version).catch((e) => fastify.log.error(`JAR: ${(e as Error).message}`));
+        }
         return { success: true, instance };
       } catch (err) {
+        if (err instanceof PlayersError) return reply.status(err.status).send({ error: "create_error", message: err.message });
         const e = asError(err);
         fastify.log.error(err);
         return reply

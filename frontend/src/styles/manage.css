@@ -1,0 +1,88 @@
+/* =========================================================
+   Asistente de creación + pestaña Administrar (Minecraft)
+   ========================================================= */
+
+/* ── Asistente ── */
+.cw { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.cw-steps { display: flex; gap: 4px; list-style: none; margin: 0 0 var(--space-3); padding: 0; overflow-x: auto; }
+.cw-steps li { flex: 1; min-width: max-content; }
+.cw-steps button {
+  all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; border-bottom: 3px solid var(--color-divider); color: var(--color-text-faint); font-size: var(--text-xs); cursor: pointer;
+}
+.cw-steps button:disabled { cursor: default; }
+.cw-steps span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--color-surface-2); font-weight: 700; flex-shrink: 0; }
+.cw-step--on button { color: var(--color-text); border-color: var(--color-primary); }
+.cw-step--on span { background: var(--color-primary); color: #1b1305; }
+.cw-step--done button { color: var(--color-text-muted); border-color: var(--color-primary-dim); }
+.cw-step--done span { background: var(--color-primary-dim); color: var(--color-primary); }
+.cw-body { display: flex; flex-direction: column; gap: var(--space-4); overflow-y: auto; padding: 2px 2px var(--space-2); min-height: 260px; }
+.cw-lead { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.cw-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-2); }
+.cw-cards--sm { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.cw-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border);
+  background: var(--color-surface-2); color: var(--color-text); cursor: pointer;
+  transition: border-color var(--transition), transform var(--transition), background var(--transition);
+}
+.cw-card:hover { border-color: var(--color-primary); transform: translateY(-1px); }
+.cw-card--on { border-color: var(--color-primary); background: var(--color-primary-dim); }
+.cw-card small { color: var(--color-text-muted); font-size: var(--text-xs); line-height: 1.4; }
+.cw-card-emoji { font-size: 1.6rem; }
+.cw-kind { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-text-faint); }
+.cw-tag { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: var(--radius-full); background: var(--color-green-dim); color: var(--color-green); margin-left: 4px; vertical-align: middle; }
+.cw-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); }
+.cw-field small { color: var(--color-text-faint); font-weight: 400; }
+.cw-field input[type=range] { accent-color: var(--color-primary); }
+.cw-group { display: flex; flex-direction: column; gap: 6px; }
+.cw-label { font-size: var(--text-sm); font-weight: 600; }
+.cw-help { color: var(--color-text-muted); font-size: var(--text-xs); line-height: 1.45; }
+.cw-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cw-chip {
+  padding: 6px 12px; border-radius: var(--radius-full); border: 1px solid var(--color-border);
+  background: var(--color-surface-2); color: var(--color-text); font-size: var(--text-sm); cursor: pointer;
+}
+.cw-chip:disabled { opacity: .5; cursor: not-allowed; }
+.cw-chip--on { border-color: var(--color-primary); background: var(--color-primary-dim); }
+.cw-toggles { display: flex; flex-direction: column; gap: var(--space-2); }
+.cw-toggle { display: flex; gap: var(--space-3); align-items: flex-start; cursor: pointer; }
+.cw-toggle > span:last-child { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); min-width: 0; }
+.cw-toggle small { color: var(--color-text-muted); font-size: var(--text-xs); line-height: 1.4; }
+.cw-toggle .pl-switch { margin-top: 2px; flex-shrink: 0; }
+.cw-more summary { cursor: pointer; font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--space-2); }
+.cw-more[open] { display: flex; flex-direction: column; gap: var(--space-3); }
+.cw-summary { display: grid; gap: 6px; margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); }
+.cw-summary > div { display: grid; grid-template-columns: 100px 1fr; gap: var(--space-2); font-size: var(--text-sm); }
+.cw-summary dt { color: var(--color-text-muted); }
+.cw-summary dd { margin: 0; }
+.cw-warn { color: var(--color-yellow); font-size: var(--text-sm); margin: 0; }
+
+/* ── Administrar ── */
+.mg { display: flex; flex-direction: column; gap: var(--space-4); }
+.mg-card {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4); border-radius: var(--radius-lg); border: 1px solid var(--color-border); background: var(--color-surface);
+}
+.mg-card h3 { margin: 0; font-size: var(--text-base); }
+.mg-card p { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.5; }
+.mg-card p b { color: var(--color-text); }
+.mg-card--temp { border-color: var(--color-yellow); background: linear-gradient(135deg, var(--color-yellow-dim), transparent 70%); }
+.mg-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; }
+.mg-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--color-text-muted); min-width: 140px; }
+.mg-field--grow { flex: 1; min-width: 200px; }
+.mg-warn { color: var(--color-yellow) !important; }
+.mg-bad { color: var(--color-red) !important; }
+.mg-seasons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mg-seasons li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2);
+  padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); border: 1px solid var(--color-border);
+}
+.mg-seasons li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mg-seasons small { color: var(--color-text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  .cw-steps button { font-size: 0; gap: 0; justify-content: center; }
+  .cw-step--on button { font-size: var(--text-xs); gap: 6px; }
+  .cw-summary > div { grid-template-columns: 1fr; gap: 0; }
+}

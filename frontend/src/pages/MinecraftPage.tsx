@@ -18,6 +18,8 @@ import AddressRow from "../components/AddressRow";
 import { toast } from "../components/Toast";
 import LogDownloadButton from "../components/LogDownloadButton";
 import RouterCard from "../components/minecraft/RouterCard";
+import CreateWizard from "../components/minecraft/create/CreateWizard";
+import { timeLeft } from "../components/minecraft/manage/time";
 import { SOFTWARE_LABEL } from "../components/minecraft/detail/types";
 
 
@@ -40,6 +42,7 @@ interface McInstance {
   network_address?: string;
   dns_created?: boolean;
   access?: Access;
+  expires_at?: string | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────
@@ -259,7 +262,7 @@ function InstanceCard({
           game="minecraft"
           state={instance.status}
           name={instance.name}
-          meta={`${SOFTWARE_LABEL[instance.software] ?? instance.software} ${instance.version}${instance.edition === "bedrock" ? " · Bedrock" : ""}`}
+          meta={`${SOFTWARE_LABEL[instance.software] ?? instance.software} ${instance.version}${instance.edition === "bedrock" ? " · Bedrock" : ""}${instance.expires_at ? ` · ⏳ temporal (${timeLeft(instance.expires_at)})` : ""}`}
         />
         <StatePill state={instance.status} />
       </div>
@@ -333,193 +336,6 @@ function InstanceCard({
           <IconTrash size={14} />
         </button>
         )}
-      </div>
-    </div>
-  );
-}
-
-// ── Modal: Crear instancia ────────────────────────────────
-
-function CreateModal({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void;
-  onCreated: (inst: McInstance) => void;
-}) {
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    software: "paper",
-    version: "1.21.4",
-    edition: "java",
-    ramMb: 1024,
-  });
-  const [versions, setVersions] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadingV, setLoadingV] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoadingV(true);
-    api(`/api/minecraft/software/versions?software=${form.software}`)
-      .then((r) => r.json())
-      .then((d) => {
-        setVersions(d.versions ?? []);
-        setForm((f) => ({ ...f, version: d.versions?.[0] ?? "" }));
-      })
-      .catch(() => setVersions([]))
-      .finally(() => setLoadingV(false));
-  }, [form.software]);
-
-  const set = (k: string, v: unknown) => setForm((f) => ({ ...f, [k]: v }));
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    try {
-      const payload = {
-        ...form,
-        ramMb: Number.isNaN(form.ramMb) ? 1024 : form.ramMb,
-      };
-      const res = await api("/api/minecraft", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok)
-        throw new Error(data.message ?? data.error ?? "Error al crear");
-      if (data.instance) {
-        onCreated(data.instance);
-      } else {
-        throw new Error("El servidor no devolvió la instancia creada");
-      }
-      onClose();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Error desconocido");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="mc-modal-overlay" onClick={onClose}>
-      <div className="mc-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="mc-modal-header">
-          <h2 className="mc-modal-title">Nueva instancia</h2>
-          <button className="mc-modal-close" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-
-        <form className="mc-modal-form" onSubmit={handleSubmit}>
-          <div className="mc-form-row">
-            <label>Nombre *</label>
-            <input
-              value={form.name}
-              onChange={(e) => set("name", e.target.value)}
-              placeholder="Mi servidor"
-              required
-            />
-          </div>
-
-          <div className="mc-form-row">
-            <label>Descripción</label>
-            <input
-              value={form.description}
-              onChange={(e) => set("description", e.target.value)}
-              placeholder="Descripción opcional"
-            />
-          </div>
-
-          <div className="mc-form-grid">
-            <div className="mc-form-row">
-              <label>Software *</label>
-              <select
-                value={form.software}
-                onChange={(e) => set("software", e.target.value)}
-              >
-                {[
-                  "paper",
-                  "vanilla",
-                  "spigot",
-                  "fabric",
-                  "forge",
-                  "purpur",
-                  "neoforge",
-                ].map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mc-form-row">
-              <label>Versión *</label>
-              <select
-                value={form.version}
-                onChange={(e) => set("version", e.target.value)}
-                disabled={loadingV}
-              >
-                {loadingV ? (
-                  <option>Cargando...</option>
-                ) : (
-                  versions.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="mc-form-row">
-              <label>Edición *</label>
-              <select
-                value={form.edition}
-                onChange={(e) => set("edition", e.target.value)}
-              >
-                <option value="java">Java</option>
-                <option value="bedrock">Bedrock</option>
-              </select>
-            </div>
-
-            <div className="mc-form-row">
-              <label>RAM (MB)</label>
-              <select
-                value={form.ramMb}
-                onChange={(e) => set("ramMb", parseInt(e.target.value) || 1024)}
-              >
-                {[512, 1024, 2048, 4096, 6144, 8192, 12288, 16384].map((mb) => (
-                  <option key={mb} value={mb}>
-                    {mb} MB
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {error && <div className="mc-modal-error">{error}</div>}
-
-          <div className="mc-modal-footer">
-            <button
-              type="button"
-              className="mc-btn mc-btn--ghost"
-              onClick={onClose}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="mc-btn mc-btn--primary"
-              disabled={loading}
-            >
-              {loading ? "Creando..." : "Crear servidor"}
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   );
@@ -775,12 +591,11 @@ export default function MinecraftPage() {
       </div>
 
       {showCreate && (
-        <CreateModal
+        <CreateWizard
           onClose={() => setShowCreate(false)}
           onCreated={(inst) => {
-            setInstances((prev) => [...prev, inst]);
-            setSelectedId(inst.id);
-            notify(`Servidor "${inst.name}" creado`);
+            notify(`Servidor "${inst.name}" creado: se está descargando, en un momento puedes encenderlo`);
+            navigate(`/minecraft/${inst.id}`);
           }}
         />
       )}

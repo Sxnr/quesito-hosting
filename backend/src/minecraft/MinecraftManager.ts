@@ -28,6 +28,9 @@ import { installPack, type PackSource } from './modpacks'
 import { attachWelcome } from './branding'
 import { attachPregen } from './pregen'
 import { attachMap } from './bluemap'
+import { checkVersionChange, copyServer, wizardProperties, type WizardSettings } from './manage'
+import { PlayersError, writeProperties } from './players'
+import { encodeProp, normalizeMotd } from './branding'
 
 
 interface InstanceRow {
@@ -55,6 +58,8 @@ interface InstanceRow {
   loader_version?: string | null
   source?:         string
   auto_restart?:   boolean
+  expires_at?:     string | null
+  cloned_from?:    number | null
 }
 
 
@@ -139,6 +144,9 @@ export class MinecraftManager {
     }
 
     console.log(`✅ MinecraftManager: ${rows.length} instancias cargadas`)
+
+    // Servidores temporales: se revisan cada minuto
+    setInterval(() => { void this.sweepExpired() }, 60_000).unref()
   }
 
   // ── CRUD ──────────────────────────────────────────────
@@ -152,7 +160,12 @@ export class MinecraftManager {
     port?:        number
     ramMb?:       number
     createdBy?:   number
+    settings?:    WizardSettings
+    expiresAt?:   Date | null
   }): Promise<InstanceRow> {
+    // Se valida antes de crear nada
+    const extra = wizardProperties(opts.settings)
+    if (opts.settings?.motd) extra.motd = encodeProp(normalizeMotd(opts.settings.motd))
     const folderName = opts.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -167,13 +180,14 @@ export class MinecraftManager {
 
     const properties = {
       ...MC_CONFIG.defaultProperties,
+      ...extra,
       'server-port': port,
     }
 
     const { rows } = await this.db.query<InstanceRow>(
       `INSERT INTO minecraft_instances
-        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name, properties, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        (name, description, software, version, edition, port, allocated_port, ram_mb, folder_name, properties, created_by, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING *`,
       [
         opts.name,
@@ -187,6 +201,7 @@ export class MinecraftManager {
         folderName,
         JSON.stringify(properties),
         opts.createdBy || null,
+        opts.expiresAt ?? null,
       ]
     )
 
@@ -200,6 +215,115 @@ export class MinecraftManager {
 
     return row
   }
+
+  // ── Clonar, cambiar versión, temporales ───────────────
+
+  // Copia un servidor (con o sin mundo) a uno nuevo con su propio puerto.
+  // Si el original está encendido se pausa el guardado mientras se copia.
+  async cloneInstance(id: number, opts: { name: string; withWorld: boolean; expiresAt?: Date | null; createdBy?: number }): Promise<InstanceRow> {
+    const src = await this.getInstance(id)
+    if (!src) throw new PlayersError('Servidor no encontrado', 404)
+    const name = opts.name.replace(/[\r\n]/g, ' ').trim().slice(0, 60)
+    if (!name) throw new PlayersError('Ponle un nombre a la copia')
+    if (this.installing.has(id)) throw new PlayersError('Ese servidor se está instalando, espera a que termine')
+
+    const folderName = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now()
+    const srcDir = path.join(MC_CONFIG.serversDir, src.folder_name)
+    const dstDir = path.join(MC_CONFIG.serversDir, folderName)
+    const port = await this._nextAvailablePort()
+
+    const inst = this.instances.get(id)
+    const live = inst?.status === 'online'
+    if (live && opts.withWorld) {
+      inst!.log('[Panel] Copiando este servidor: el guardado automático se pausa un momento…')
+      await inst!.capture(['save-off', 'save-all flush'], (t) => /Saved the game|Automatic saving is now disabled|Saving/i.test(t), { timeoutMs: 15_000, settleMs: 1500, hide: false })
+    }
+    try {
+      await copyServer(srcDir, dstDir, opts.withWorld)
+    } catch (err) {
+      fs.rmSync(dstDir, { recursive: true, force: true })
+      throw err
+    } finally {
+      if (live && opts.withWorld) inst!.sendCommand('save-on')
+    }
+
+    const properties = { ...(src.properties || {}), 'server-port': port }
+    writeProperties(dstDir, { 'server-port': String(port) })
+
+    let rows: InstanceRow[]
+    try {
+    ;({ rows } = await this.db.query<InstanceRow>(
+      `INSERT INTO minecraft_instances
+        (name, description, software, version, edition, port, allocated_port, ram_mb, java_flags, folder_name, properties, created_by,
+         launch_type, launch_target, java_path, loader_version, source, expires_at, cloned_from)
+       VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, COALESCE($16, 'download'), $17, $18)
+       RETURNING *`,
+      [
+        name, src.description, src.software, src.version, src.edition, port, src.ram_mb, src.java_flags ?? '', folderName,
+        JSON.stringify(properties), opts.createdBy ?? null,
+        src.launch_type ?? null, src.launch_target ?? null, src.java_path ?? null, src.loader_version ?? null, src.source ?? null,
+        opts.expiresAt ?? null, id,
+      ],
+    ))
+    } catch (err) {
+      fs.rmSync(dstDir, { recursive: true, force: true })
+      throw err
+    }
+    this._track(rows[0].id, folderName)
+    return rows[0]
+  }
+
+  // Cambia la versión o el software. El servidor tiene que estar apagado;
+  // el jar nuevo se descarga solo y se usa en el próximo encendido.
+  async changeVersion(id: number, to: { software: string; version: string; force?: boolean }): Promise<{ warnings: string[] }> {
+    const row = await this.getInstance(id)
+    if (!row) throw new PlayersError('Servidor no encontrado', 404)
+    if (row.launch_type) throw new PlayersError('Este servidor viene de un modpack: para cambiar de versión instala la versión nueva del pack.')
+    if (row.edition !== 'java') throw new PlayersError('Solo para servidores Java')
+    if (this.instances.get(id)?.isRunning) throw new PlayersError('Apaga el servidor antes de cambiar la versión', 409)
+    const check = checkVersionChange(row, to)
+    if (!check.ok) throw new PlayersError(check.error ?? 'Cambio no permitido')
+    if (check.downgrade && !to.force) throw new PlayersError('Bajar de versión puede romper el mundo: confírmalo si de verdad quieres hacerlo', 409)
+
+    await this.db.query('UPDATE minecraft_instances SET software = $1, version = $2, updated_at = NOW() WHERE id = $3', [to.software, to.version, id])
+    fs.rmSync(path.join(MC_CONFIG.serversDir, row.folder_name, 'server.jar'), { force: true })
+    this.downloadJar(to.software, to.version).catch((err) => console.error(`Error descargando JAR: ${(err as Error).message}`))
+    this.instances.get(id)?.log(`[Panel] Versión cambiada: ${row.software} ${row.version} → ${to.software} ${to.version}`)
+    return { warnings: check.warnings }
+  }
+
+  async setExpiry(id: number, expiresAt: Date | null): Promise<void> {
+    await this.db.query('UPDATE minecraft_instances SET expires_at = $1 WHERE id = $2', [expiresAt, id])
+  }
+
+  // Avisa 5 minutos antes y borra los temporales vencidos
+  private expiryWarned = new Set<number>()
+  async sweepExpired(): Promise<void> {
+    let rows: Array<{ id: number; name: string; expires_at: Date }> = []
+    try {
+      ({ rows } = await this.db.query("SELECT id, name, expires_at FROM minecraft_instances WHERE expires_at IS NOT NULL AND expires_at < NOW() + INTERVAL '5 minutes'"))
+    } catch { return }
+    for (const r of rows) {
+      const left = new Date(r.expires_at).getTime() - Date.now()
+      const inst = this.instances.get(r.id)
+      if (left > 0) {
+        if (!this.expiryWarned.has(r.id) && inst?.status === 'online') {
+          inst.sendCommand(`say Este servidor es temporal y se borra en ${Math.max(1, Math.ceil(left / 60000))} minutos.`)
+          this.expiryWarned.add(r.id)
+        }
+        continue
+      }
+      try {
+        await this.deleteInstance(r.id)
+        this.expiryWarned.delete(r.id)
+        console.log(`🗑️  Servidor temporal "${r.name}" (#${r.id}) borrado al vencer`)
+        this.onTemporaryDeleted(r.id, r.name)
+      } catch (err) {
+        console.error(`No se pudo borrar el servidor temporal ${r.id}: ${(err as Error).message}`)
+      }
+    }
+  }
+  public onTemporaryDeleted: (id: number, name: string) => void = () => {}
 
   // ── Red y Dominio ─────────────────────────────────────
 
@@ -382,7 +506,9 @@ export class MinecraftManager {
     removeLogs('minecraft', id)
     this.stats.forget(id)
     const instance = this.instances.get(id)
-    if (instance?.isRunning) await instance.stop()
+    // Espera a que el proceso cierre: si no, los plugins vuelven a escribir
+    // archivos en la carpeta recién borrada
+    if (instance?.isRunning) await instance.stopAndWait()
 
     const { rows } = await this.db.query<{
       folder_name: string

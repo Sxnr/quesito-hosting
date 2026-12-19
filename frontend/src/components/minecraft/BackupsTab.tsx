@@ -12,7 +12,7 @@ interface Backup {
   file_name: string;
   size_bytes: string;
   scope: "world" | "full";
-  kind: "manual" | "scheduled" | "pre-restore";
+  kind: "manual" | "scheduled" | "pre-restore" | "pre-change";
   note: string | null;
   created_at: string;
 }
@@ -21,6 +21,7 @@ const KIND_LABEL: Record<Backup["kind"], string> = {
   manual: "Manual",
   scheduled: "Programado",
   "pre-restore": "Antes de restaurar",
+  "pre-change": "Antes de un cambio",
 };
 
 function fmtBytes(n: number) {

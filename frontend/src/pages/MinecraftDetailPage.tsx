@@ -22,6 +22,7 @@ import ConfigTab from "../components/minecraft/detail/ConfigTab";
 import FilesTab from "../components/minecraft/detail/FilesTab";
 import PlayersTab from "../components/minecraft/players/PlayersTab";
 import WorldTab from "../components/minecraft/world/WorldTab";
+import ManageTab from "../components/minecraft/manage/ManageTab";
 
 // =========================================================
 // PÁGINA PRINCIPAL
@@ -155,6 +156,7 @@ export default function MinecraftDetailPage() {
       : []),
     { id: "backups", label: "Backups", need: "manage" },
     { id: "schedules", label: "Tareas", need: "manage" },
+    { id: "manage", label: "Administrar", need: "manage" },
   ];
   const TABS = ALL_TABS.filter((t) =>
     t.need === "admin" ? instance.access === "admin" : can(instance.access, t.need),
@@ -195,6 +197,7 @@ export default function MinecraftDetailPage() {
           />
         )}
         {tabOk && activeTab === "players" && <PlayersTab instanceId={instance.id} access={instance.access} />}
+        {tabOk && activeTab === "manage" && <ManageTab instance={instance} reload={loadInstance} />}
         {tabOk && activeTab === "world" && <WorldTab instanceId={instance.id} access={instance.access} software={instance.software} />}
         {tabOk && activeTab === "config" && (
           <ConfigTab instance={instance} onSaved={loadInstance} />
