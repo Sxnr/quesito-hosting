@@ -1141,3 +1141,46 @@
 }
 .mcd-mirror code { font-size: 0.95em; }
 .mcd-mirror--bad { color: var(--color-warning); }
+
+/* TCPShield (Red y Dominio) */
+.tcps > * { position: relative; }
+.tcps-text {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  margin: var(--space-2) 0 0;
+  line-height: 1.55;
+}
+.tcps-warn { color: var(--color-warning); }
+.tcps-steps {
+  margin: var(--space-3) 0 0;
+  padding-left: 1.3em;
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  line-height: 1.55;
+}
+.tcps-steps code, .tcps-hint code { overflow-wrap: anywhere; }
+.tcps-form {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+}
+.tcps-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-offset);
+  color: var(--color-text);
+  font-family: var(--font-mono, monospace);
+}
+.tcps-hint {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.tcps-inline-btn { margin-top: var(--space-2); }

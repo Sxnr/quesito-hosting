@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { api, getApiError } from '../services/api'
 import { toast } from './Toast'
+import TcpShieldCard from './minecraft/TcpShieldCard'
 
 const MC_DOMAIN = 'quesitohosting.shop'
 
@@ -19,6 +20,7 @@ interface NetworkInfo {
   fqdn: string | null
   srv: string | null
   connection: string | null
+  tcpshield?: { target: string | null; origin: string | null }
 }
 
 interface MinecraftNetworkTabProps {
@@ -170,21 +172,31 @@ export default function MinecraftNetworkTab({
             </button>
           </div>
 
-          <div className="mcn-copy-row">
-            <div className="mcn-copy-label">Puerto</div>
-            <code className="mcn-ip">{port}</code>
-            <button className="mcn-copy" onClick={() => copyText(String(port))}>
-              Copiar
-            </button>
-          </div>
+          {!info?.tcpshield?.target && (
+            <div className="mcn-copy-row">
+              <div className="mcn-copy-label">Puerto</div>
+              <code className="mcn-ip">{port}</code>
+              <button className="mcn-copy" onClick={() => copyText(String(port))}>
+                Copiar
+              </button>
+            </div>
+          )}
 
-          <div className="mcn-srv">
-            <span className="mcn-srv-label">Registro SRV detectado:</span>
-            <code className="mcn-srv-code">{info?.srv}</code>
-            <span className="mcn-srv-hint">
-              El cliente lo resuelve automáticamente — no reescribas el puerto.
-            </span>
-          </div>
+          {info?.srv ? (
+            <div className="mcn-srv">
+              <span className="mcn-srv-label">Registro SRV detectado:</span>
+              <code className="mcn-srv-code">{info.srv}</code>
+              <span className="mcn-srv-hint">
+                El cliente lo resuelve automáticamente — no reescribas el puerto.
+              </span>
+            </div>
+          ) : info?.tcpshield?.target ? (
+            <div className="mcn-srv">
+              <span className="mcn-srv-label">Protegido por TCPShield:</span>
+              <code className="mcn-srv-code">{info.fqdn} → {info.tcpshield.target}</code>
+              <span className="mcn-srv-hint">Los jugadores escriben solo el dominio (sin puerto).</span>
+            </div>
+          ) : null}
         </motion.div>
       ) : (
         <motion.div className="mcn-card" {...fade()} transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}>
@@ -247,6 +259,8 @@ export default function MinecraftNetworkTab({
           y el registro <span className="mcn-mono">A</span> hacia la IP pública del servidor.
         </p>
       </form>
+
+      <TcpShieldCard instanceId={instanceId} domainVersion={`${info?.fqdn ?? ''}|${info?.dns_created ?? ''}`} />
     </motion.div>
   )
 }

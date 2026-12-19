@@ -462,6 +462,20 @@ el `.env` (sin `node_modules` ni `.venv`, que se reinstalan solos); el "completo
 pueden hacer backups diarios (con cuántos conservar), reiniciar, encender o apagar el bot. Quedan en
 `<BOTS_DIR>/.backups/<id>/` (o `BOTS_BACKUPS_DIR`) y también se copian al otro disco si configuraste el §10.4.
 
+### 11.5c TCPShield (protección anti-DDoS gratis para Minecraft Java)
+Alternativa más simple que el relay del §9 para un servidor en particular: los jugadores entran por TCPShield y tu IP
+de casa no aparece en el DNS. El ping puede subir un poco porque el tráfico pasa por sus servidores.
+
+1. Publica un dominio para el servidor (pestaña **Red y Dominio**).
+2. En la misma pestaña, tarjeta **TCPShield**: sigue los pasos. En tcpshield.com agregas el dominio y, en
+   *Backend Sets*, el origen que muestra el panel (`IP:puerto`).
+3. Pega en el panel el destino del CNAME que te da TCPShield y pulsa **Activar**: el panel cambia solo el DNS
+   (borra el registro A y el SRV y crea el CNAME). El DDNS deja de tocar ese dominio.
+4. Pulsa **Instalar plugin** (Paper/Purpur/Spigot: plugin oficial; Fabric/Forge/NeoForge: mod de la comunidad) y
+   reinicia el servidor. Así se ve la IP real de cada jugador y nadie puede entrar saltándose TCPShield.
+
+**Quitar** vuelve al modo directo (registro A + SRV a tu IP).
+
 ### 11.6 Comando `quesito`
 `actualizar.sh` lo instala en `/usr/local/bin`. Lo más útil:
 

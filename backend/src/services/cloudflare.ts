@@ -149,6 +149,20 @@ class CloudflareServiceClass {
     }
   }
 
+  // ── Dominio detrás de un proxy anti-DDoS (TCPShield) ────
+  // <sub> CNAME -> destino que da TCPShield (sin la nube naranja: es TCP).
+  // Sin SRV: TCPShield escucha en el 25565 y reenvía al origen IP:puerto
+  // configurado en su panel. Se borran el A y el SRV del modo directo,
+  // que dejarían la IP de casa a la vista.
+  async ensureProxyCname(subdomain: string, target: string): Promise<{ fqdn: string; connection: string }> {
+    this.api()
+    const fqdn = `${subdomain}.${MC_CONFIG.domain}`
+    await this.deleteRecords('SRV', `_minecraft._tcp.${fqdn}`)
+    await this.deleteRecords('A', fqdn)
+    await this.upsertRecord({ type: 'CNAME', name: fqdn, content: target, proxied: false })
+    return { fqdn, connection: fqdn }
+  }
+
   // ── Solo un registro A (para juegos sin SRV, como Terraria) ──
   async ensureARecord(subdomain: string): Promise<string> {
     this.api()

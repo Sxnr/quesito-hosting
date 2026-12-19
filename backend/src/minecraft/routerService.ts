@@ -10,7 +10,6 @@
 import type { Pool } from 'pg'
 import type { MinecraftManager } from './MinecraftManager'
 import { MinecraftRouter } from './router'
-import { cloudflareService } from '../services/cloudflare'
 import { hostListeningPorts } from '../utils/ports'
 
 const KEY = 'mc_router'
@@ -114,7 +113,7 @@ export class RouterService {
     try { rows = await this.mc.publishedInstances() } catch { return }
     for (const row of rows) {
       try {
-        await cloudflareService.ensureDns(row.subdomain!, this.mc.routerPort ?? this.mc.configuredPort(row))
+        await this.mc.publishDns(row, row.subdomain!)
       } catch (err) {
         this.dnsErrors.push(`${row.subdomain}: ${(err as Error).message}`)
       }

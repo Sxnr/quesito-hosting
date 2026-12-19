@@ -17,6 +17,7 @@ import {
   type Source, type Target,
 } from "../minecraft/addons";
 import * as bedrock from "../minecraft/bedrock";
+import * as tcpshield from "../minecraft/tcpshield";
 import { cloudflareService } from "../services/cloudflare";
 import { testMinecraft } from "../services/connectionTest";
 import { tpsCommand } from "../minecraft/stats";
@@ -91,6 +92,11 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
       const t = await target(request.params.id);
       const item = listInstalled(t).find((a) => a.file === request.body?.file);
       if (!item?.source || !item.id) return reply.status(404).send({ error: "addons", message: "No se sabe de dónde vino este archivo" });
+      if (item.source === "tcpshield") {
+        const row = await fastify.minecraft.getInstance(Number(request.params.id));
+        const r = await tcpshield.enable(t, row!.software);
+        return { installed: r.installed.map((x) => ({ file: "", title: x, version: "" })), notes: r.notes };
+      }
       if (item.source === "geysermc") {
         const row = await fastify.minecraft.getInstance(Number(request.params.id));
         const r = await bedrock.enable(t, row!.software);
@@ -129,6 +135,44 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
     } catch (err) { return fail(reply, err); }
   });
 
+  // ── TCPShield (proxy anti-DDoS) ─────────────────────────
+  // GET: modo + origen para pegar en TCPShield + si el plugin está puesto
+  fastify.get<Id>("/api/minecraft/:id/tcpshield", { preHandler: [fastify.requireServer("minecraft", "view")] }, async (request, reply) => {
+    const info = await fastify.minecraft.getNetworkInfo(Number(request.params.id));
+    if (!info) return reply.status(404).send({ error: "not_found" });
+    let plugin: tcpshield.TcpShieldStatus | null = null;
+    try { plugin = tcpshield.status(await target(request.params.id)); } catch { /* vanilla: sin plugins */ }
+    return { ...info.tcpshield, fqdn: info.dns_created ? info.fqdn : null, plugin };
+  });
+
+  // PUT: activar (con el destino del CNAME) o quitar. Cambia el DNS: solo admin.
+  fastify.put<Id & { Body: { target?: string | null } }>(
+    "/api/minecraft/:id/tcpshield",
+    { preHandler: [fastify.requireAdmin] },
+    async (request, reply) => {
+      try {
+        const t = request.body?.target;
+        await fastify.minecraft.setTcpShield(Number(request.params.id), t ? String(t) : null);
+        const info = await fastify.minecraft.getNetworkInfo(Number(request.params.id));
+        return { success: true, ...info!.tcpshield };
+      } catch (err) {
+        const e = err as Error & { statusCode?: number };
+        return reply.status(e.statusCode ?? 500).send({ error: "tcpshield", message: e.message });
+      }
+    },
+  );
+
+  // POST plugin: instala/actualiza el plugin (o mod) de IP real
+  fastify.post<Id>("/api/minecraft/:id/tcpshield/plugin", { ...can, config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+    try {
+      const row = await fastify.minecraft.getInstance(Number(request.params.id));
+      const t = await target(request.params.id);
+      const r = await tcpshield.enable(t, row!.software);
+      fastify.minecraft.getInstance_mem(Number(request.params.id))?.log(`[Panel] TCPShield instalado: ${r.installed.join(", ")} (reinicia para activarlo)`, "INFO");
+      return { ...r, plugin: tcpshield.status(t) };
+    } catch (err) { return fail(reply, err); }
+  });
+
   // ── Probar conexión (encendido, puerto, DNS y desde internet) ──
   fastify.post<Id>("/api/minecraft/:id/test-connection", {
     preHandler: [fastify.requireServer("minecraft", "view")],
@@ -154,6 +198,7 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
       expectedIp,
       relay: !!MC_CONFIG.edgeIp,
       bedrockPort,
+      tcpshieldTarget: row.tcpshield_target ?? null,
     });
     return { steps, at: new Date().toISOString() };
   });

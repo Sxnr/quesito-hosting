@@ -17,7 +17,7 @@ const UA = 'quesito-hosting/1.0 (panel de servidores)'
 const MAX_BYTES = 200 * 1024 * 1024
 const META_FILE = 'quesito-addons.json'
 
-export type Source = 'modrinth' | 'hangar' | 'geysermc'
+export type Source = 'modrinth' | 'hangar' | 'geysermc' | 'tcpshield'
 
 export class AddonError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
@@ -131,6 +131,7 @@ interface HgProject { name: string; namespace: { owner: string; slug: string }; 
 export async function search(t: Target, source: Source, query: string, offset = 0): Promise<{ hits: SearchHit[]; total: number }> {
   const text = query.trim().slice(0, 80)
   if (source === 'geysermc') throw new AddonError('Geyser y Floodgate se instalan desde la sección Bedrock')
+  if (source === 'tcpshield') throw new AddonError('TCPShield se instala desde Red y Dominio')
   if (source === 'hangar') {
     if (!t.hangar) throw new AddonError('Hangar solo tiene plugins para Paper y Purpur')
     const params = new URLSearchParams({ q: text, limit: '20', offset: String(offset), platform: 'PAPER', sort: text ? '-stars' : '-downloads' })
@@ -291,6 +292,10 @@ export async function checkUpdates(t: Target): Promise<Array<{ file: string; tit
           const latest = `${b.version}-b${b.build}`
           if (latest !== m.version) out.push({ file, title: m.title, current: m.version, latest })
         }
+      } else if (m.source === 'tcpshield') {
+        const { latestPluginRelease } = await import('./tcpshield')
+        const r = await latestPluginRelease()
+        if (r.tag !== m.version) out.push({ file, title: m.title, current: m.version, latest: r.tag })
       } else if (t.hangar) {
         const params = new URLSearchParams({ limit: '1', platform: 'PAPER', channel: 'Release' })
         if (t.gameVersion) params.set('platformVersion', t.gameVersion)

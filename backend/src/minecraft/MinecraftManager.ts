@@ -48,6 +48,7 @@ interface InstanceRow {
   launch_type?:    'jar' | 'args' | 'install' | null
   launch_target?:  string | null
   java_path?:      string | null
+  tcpshield_target?: string | null
   loader_version?: string | null
   source?:         string
   auto_restart?:   boolean
@@ -203,6 +204,7 @@ export class MinecraftManager {
     fqdn: string | null
     srv: string | null
     connection: string | null
+    tcpshield: { target: string | null; origin: string | null }
   } | null> {
     const row = await this.getInstance(id)
     if (!row) return null
@@ -210,13 +212,46 @@ export class MinecraftManager {
     const base = MC_CONFIG.domain
     const fqdn = row.subdomain ? `${row.subdomain}.${base}` : null
     const port = row.allocated_port ?? row.port
+    const ip = this.getPublicIp()
     return {
       allocated_port: port,
       subdomain: row.subdomain,
       dns_created: row.dns_created,
       fqdn,
-      srv: fqdn ? `_minecraft._tcp.${fqdn}` : null,
+      srv: fqdn && !row.tcpshield_target ? `_minecraft._tcp.${fqdn}` : null,
       connection: fqdn,
+      // Origen que se pega en TCPShield (Backend Set): IP pública:puerto propio
+      tcpshield: { target: row.tcpshield_target ?? null, origin: ip ? `${ip}:${this.configuredPort(row)}` : null },
+    }
+  }
+
+  // Publica los registros DNS de un servidor según su modo:
+  //  - directo: A a la IP pública + SRV al puerto (o al del enrutador)
+  //  - TCPShield: CNAME al destino de TCPShield, sin A ni SRV
+  async publishDns(row: InstanceRow, subdomain: string): Promise<{ fqdn: string; srv: string | null; connection: string; viaTunnel: boolean }> {
+    if (row.tcpshield_target) {
+      const r = await cloudflareService.ensureProxyCname(subdomain, row.tcpshield_target)
+      return { ...r, srv: null, viaTunnel: false }
+    }
+    return cloudflareService.ensureDns(subdomain, this.routerPort ?? this.configuredPort(row))
+  }
+
+  // Activa (target) o quita (null) TCPShield en un servidor. Si ya tiene
+  // dominio publicado, rehace sus registros DNS en el momento.
+  async setTcpShield(id: number, targetInput: string | null): Promise<void> {
+    const row = await this.getInstance(id)
+    if (!row) throw Object.assign(new Error('Instancia no encontrada'), { statusCode: 404 })
+    const target = targetInput === null ? null : normalizeProxyTarget(targetInput)
+    if (row.edition !== 'java') throw Object.assign(new Error('TCPShield solo sirve para Minecraft Java'), { statusCode: 400 })
+    await this.db.query('UPDATE minecraft_instances SET tcpshield_target = $1 WHERE id = $2', [target, id])
+    if (row.subdomain && row.dns_created) {
+      try {
+        if (!target) await cloudflareService.deleteDns(row.subdomain) // quita el CNAME
+        await this.publishDns({ ...row, tcpshield_target: target }, row.subdomain)
+      } catch (err) {
+        await this.db.query('UPDATE minecraft_instances SET tcpshield_target = $1 WHERE id = $2', [row.tcpshield_target ?? null, id])
+        throw Object.assign(new Error(`No se pudo cambiar el DNS: ${errMsg(err)}`), { statusCode: 502 })
+      }
     }
   }
 
@@ -251,7 +286,7 @@ export class MinecraftManager {
 
     // 1) Registros DNS en Cloudflare
     // Con el enrutador activo el SRV lleva a su puerto (él reparte por dominio)
-    const dns = await cloudflareService.ensureDns(subdomain, this.routerPort ?? allocatedPort)
+    const dns = await this.publishDns(row, subdomain)
 
     // 1b) Si la instancia tenía otro subdominio publicado, borra sus
     // registros para no dejar nombres huérfanos apuntando al servidor.
@@ -304,14 +339,7 @@ export class MinecraftManager {
       // si aún no existe el archivo, se genera al iniciar desde `properties`
     }
 
-    return {
-      allocated_port: allocatedPort,
-      subdomain,
-      dns_created: true,
-      fqdn: dns.fqdn,
-      srv: dns.srv,
-      connection: dns.connection,
-    }
+    return (await this.getNetworkInfo(id))!
   }
 
   // Lista de ingress para reconstruir config.yml (todas las instancias
@@ -941,4 +969,20 @@ function dirSizeMb(dir: string): number | null {
   } catch {
     return null
   }
+}
+
+// Destino que entrega TCPShield para el CNAME (p. ej. "abc123.tcpshield.com").
+// Se acepta cualquier nombre DNS válido fuera de nuestro propio dominio.
+export function normalizeProxyTarget(input: string): string {
+  const t = String(input ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, '').replace(/\.$/, '')
+  const label = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/
+  const parts = t.split('.')
+  if (!t || t.length > 253 || parts.length < 2 || !parts.every((p) => label.test(p)) || /^\d+$/.test(parts[parts.length - 1])) {
+    throw Object.assign(new Error('Escribe el destino del CNAME que te da TCPShield (algo como abc123.tcpshield.com)'), { statusCode: 400 })
+  }
+  const own = MC_CONFIG.domain.toLowerCase()
+  if (t === own || t.endsWith('.' + own)) {
+    throw Object.assign(new Error('El destino tiene que ser el de TCPShield, no un nombre de tu propio dominio'), { statusCode: 400 })
+  }
+  return t
 }

@@ -23,6 +23,7 @@ export interface TestInput {
   expectedIp: string           // IP que deberían ver los jugadores (casa o VPS)
   relay: boolean
   bedrockPort?: number | null  // Geyser (UDP), si está instalado
+  tcpshieldTarget?: string | null // dominio detrás de TCPShield (CNAME)
 }
 
 const UA = 'quesito-hosting/1.0 (prueba de conexión)'
@@ -87,7 +88,20 @@ export async function testMinecraft(i: TestInput): Promise<Step[]> {
   // 3. DNS (con el enrutador por dominio el SRV y el router usan su puerto)
   const pub = i.publicPort ?? i.port
   let address = i.expectedIp ? `${i.expectedIp}:${pub}` : ''
-  if (i.fqdn) {
+  if (i.fqdn && i.tcpshieldTarget) {
+    // Detrás de TCPShield: el dominio debe ser un CNAME a TCPShield y la
+    // prueba desde internet pasa por TCPShield (que reenvía al origen).
+    try {
+      const cn = (await resolver().resolveCname(i.fqdn)).map((c) => c.toLowerCase().replace(/\.$/, ''))
+      steps.push(cn.includes(i.tcpshieldTarget)
+        ? { id: 'dns', title: `Dominio ${i.fqdn}`, state: 'ok', detail: `Apunta a TCPShield (${i.tcpshieldTarget}): tu IP no queda a la vista.` }
+        : { id: 'dns', title: `Dominio ${i.fqdn}`, state: 'bad', detail: `Apunta a ${cn.join(', ') || 'otro lado'}, pero debería apuntar a ${i.tcpshieldTarget}.`,
+            fix: 'Red y Dominio → TCPShield → guardar de nuevo (o espera unos minutos a que se actualice el DNS).' })
+    } catch {
+      steps.push({ id: 'dns', title: `Dominio ${i.fqdn}`, state: 'bad', detail: 'El dominio todavía no apunta a TCPShield en el DNS público.', fix: 'Espera unos minutos y vuelve a probar.' })
+    }
+    address = i.fqdn
+  } else if (i.fqdn) {
     try {
       const ips = await resolver().resolve4(i.fqdn)
       const okIp = !i.expectedIp || ips.includes(i.expectedIp)
@@ -125,7 +139,9 @@ export async function testMinecraft(i: TestInput): Promise<Step[]> {
     } else {
       steps.push({ id: 'internet', title: 'Se puede entrar desde internet', state: 'bad',
         detail: `Desde afuera no responde en ${address}.`,
-        fix: i.relay
+        fix: i.tcpshieldTarget
+          ? `En el panel de TCPShield revisa que el Backend Set tenga el origen correcto (Red y Dominio → TCPShield) y que el puerto ${i.port} esté abierto en el router.`
+          : i.relay
           ? 'Revisa el túnel del relay (wg show) y que el VPS reenvíe este puerto.'
           : `Abre el puerto ${pub} TCP en el router hacia este equipo (SERVIDOR.md, paso 1.3) y revisa el firewall. Con CGNAT no se puede: usa el relay.` })
     }

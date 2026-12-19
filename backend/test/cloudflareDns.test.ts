@@ -112,3 +112,19 @@ test('ensureARecord (Terraria) y ensureWebRecord (sitios con nube naranja)', asy
   assert.equal(await cf.ensureWebRecord('web'), 'web.ejemplo.cl')
   assert.equal(find('A', 'web.ejemplo.cl')[0].proxied, true)
 })
+
+test('TCPShield: el dominio pasa a ser un CNAME sin proxy y se borran el A y el SRV', async () => {
+  await cf.ensureDns('pvp', 25568)
+  assert.equal(find('A', 'pvp.ejemplo.cl').length, 1)
+  const r = await cf.ensureProxyCname('pvp', 'abc123.tcpshield.com')
+  assert.deepEqual(r, { fqdn: 'pvp.ejemplo.cl', connection: 'pvp.ejemplo.cl' })
+  assert.equal(find('A', 'pvp.ejemplo.cl').length, 0, 'el A dejaría la IP de casa a la vista')
+  assert.equal(find('SRV', '_minecraft._tcp.pvp.ejemplo.cl').length, 0)
+  const [cname] = find('CNAME', 'pvp.ejemplo.cl')
+  assert.equal(cname.content, 'abc123.tcpshield.com')
+  assert.equal(cname.proxied, false)
+  // Volver al modo directo quita el CNAME
+  await cf.ensureDns('pvp', 25568)
+  assert.equal(find('CNAME', 'pvp.ejemplo.cl').length, 0)
+  assert.equal(find('A', 'pvp.ejemplo.cl').length, 1)
+})
