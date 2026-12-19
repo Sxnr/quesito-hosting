@@ -40,7 +40,7 @@ const VERBS: Record<string, string> = {
   upload: 'Subir archivo', file: 'Archivo', files: 'Archivos', config: 'Configuración', env: 'Variables',
   pull: 'git pull', redeploy: 'Redeploy', webhook: 'Auto-deploy', ssl: 'HTTPS', adminer: 'Abrir Adminer',
   password: 'Contraseña', network: 'Dominio', subdomain: 'Dominio', router: 'Enrutador', plugins: 'Plugins',
-  mods: 'Mods', bedrock: 'Bedrock', permissions: 'Permisos', schedules: 'Tarea programada', world: 'Mundo',
+  mods: 'Mods', bedrock: 'Bedrock', action: 'Jugador', list: 'Lista de jugadores', whitelist: 'Whitelist', say: 'Mensaje a todos', graves: 'Tumbas', permissions: 'Permisos', schedules: 'Tarea programada', world: 'Mundo',
   login: 'Inicio de sesión', '2fa': 'Verificación en dos pasos', logout: 'Cierre de sesión',
 }
 const METHOD: Record<string, string> = { POST: '', PUT: 'Cambiar', PATCH: 'Cambiar', DELETE: 'Borrar' }

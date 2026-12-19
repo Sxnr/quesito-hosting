@@ -52,6 +52,13 @@ const parseLogLine = (raw: string): ConsoleMessage => {
   return { timestamp, level: 'UNKNOWN', text: raw, raw }
 }
 
+export interface PlayerSession { uuid: string | null; ip: string | null; since: number }
+
+interface Capture { test: (text: string) => boolean; lines: string[]; hide: boolean; onLine: () => void }
+
+// Quita colores (§a) y códigos ANSI de una línea
+export const cleanLine = (s: string) => s.replace(/\u00a7./g, '').replace(/\x1b\[[0-9;]*m/g, '').trim()
+
 export class MinecraftInstance extends EventEmitter {
   readonly id:         number
   readonly folderPath: string
@@ -62,6 +69,12 @@ export class MinecraftInstance extends EventEmitter {
   private _console:   ConsoleMessage[] = []   // Historial en memoria
   // Consulta de TPS que manda el panel: su respuesta no se muestra en la consola
   private _tpsProbe: { until: number; resolve: (tps: number | null) => void } | null = null
+  // Jugadores conectados: UUID, IP y desde cuándo (sale del log)
+  private _sessions: Map<string, PlayerSession> = new Map()
+  private _pendingUuid: Map<string, string> = new Map()
+  // Comandos del panel cuya respuesta se lee (y no se muestra en la consola)
+  private _captures: Capture[] = []
+  private _captureChain: Promise<unknown> = Promise.resolve()
 
   constructor(id: number, folderName: string) {
     super()
@@ -76,6 +89,34 @@ export class MinecraftInstance extends EventEmitter {
   get consoleLog():  ConsoleMessage[] { return [...this._console] }
   get isRunning():   boolean          { return this._status !== 'offline' }
   get pid():         number | null    { return this.process?.pid ?? null }
+  get sessions():    Map<string, PlayerSession> { return new Map(this._sessions) }
+
+  // Manda un comando y junta las líneas de respuesta que cumplan `test`.
+  // Termina `settleMs` después de la última línea útil o al vencer el plazo.
+  // Los comandos se mandan de a uno para no mezclar respuestas.
+  capture(command: string, test: (text: string) => boolean, opts: { timeoutMs?: number; settleMs?: number; hide?: boolean } = {}): Promise<string[]> {
+    const { timeoutMs = 3000, settleMs = 350, hide = true } = opts
+    const run = () => new Promise<string[]>((resolve) => {
+      if (this._status !== 'online') return resolve([])
+      let settle: NodeJS.Timeout | null = null
+      const cap: Capture = { test, lines: [], hide, onLine: () => {
+        if (settle) clearTimeout(settle)
+        settle = setTimeout(finish, settleMs)
+      } }
+      const finish = () => {
+        clearTimeout(timer)
+        if (settle) clearTimeout(settle)
+        this._captures = this._captures.filter((c) => c !== cap)
+        resolve(cap.lines)
+      }
+      const timer = setTimeout(finish, timeoutMs)
+      this._captures.push(cap)
+      this.sendCommand(command)
+    })
+    const p = this._captureChain.then(run, run)
+    this._captureChain = p.catch(() => undefined)
+    return p
+  }
 
   // Pide los TPS al servidor (Paper/Spigot: "tps"; Forge/NeoForge: "forge tps")
   // y devuelve el promedio del último minuto, o null si no respondió
@@ -192,6 +233,8 @@ export class MinecraftInstance extends EventEmitter {
       const crashed = this._status !== 'stopping' && code !== 0
       this.process = null
       this._players.clear()
+      this._sessions.clear()
+      this._pendingUuid.clear()
       this._setStatus('offline')
       this._addConsole({
         timestamp: new Date().toISOString(),
@@ -324,6 +367,14 @@ export class MinecraftInstance extends EventEmitter {
       if (/Mean tick time:|TPS from last/i.test(clean)) return
     }
     const msg = parseLogLine(raw)
+    if (this._captures.length) {
+      const text = cleanLine(msg.text)
+      let hidden = false
+      for (const cap of this._captures) {
+        if (cap.test(text)) { cap.lines.push(text); cap.onLine(); if (cap.hide) hidden = true }
+      }
+      if (hidden) return
+    }
     this._addConsole(msg)
 
     // El puerto ya lo usa otro proceso: Minecraft sigue cargando, se marca
@@ -345,17 +396,27 @@ export class MinecraftInstance extends EventEmitter {
       this._setStatus('online')
     }
 
-    // Detecta jugadores conectándose: "UUID of player Steve is ..."
-    const joinMatch = raw.match(/(\w+)\[.*\] logged in/)
+    // "UUID of player Steve is 069a79f4-…" (llega antes del "logged in")
+    const uuidMatch = raw.match(/UUID of player (\S+) is ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i)
+    if (uuidMatch) this._pendingUuid.set(uuidMatch[1], uuidMatch[2].toLowerCase())
+
+    // "Steve[/1.2.3.4:51234] logged in with entity id …"
+    const joinMatch = raw.match(/([\w.*-]{1,40})\[\/?([^\]]*)\] logged in/)
     if (joinMatch) {
-      this._players.add(joinMatch[1])
-      this.emit('playerJoin', joinMatch[1])
+      const name = joinMatch[1]
+      const addr = joinMatch[2]
+      const ip = addr.startsWith('[') ? addr.slice(1, addr.indexOf(']')) : addr.replace(/:\d+$/, '')
+      this._players.add(name)
+      this._sessions.set(name, { uuid: this._pendingUuid.get(name) ?? null, ip: ip && ip !== 'local' ? ip : null, since: Date.now() })
+      this._pendingUuid.delete(name)
+      this.emit('playerJoin', name)
     }
 
     // Detecta jugadores desconectándose: "Steve lost connection"
-    const leaveMatch = raw.match(/(\w+) lost connection/)
+    const leaveMatch = raw.match(/([\w.*-]{1,40}) lost connection/)
     if (leaveMatch) {
       this._players.delete(leaveMatch[1])
+      this._sessions.delete(leaveMatch[1])
       this.emit('playerLeave', leaveMatch[1])
     }
   }
