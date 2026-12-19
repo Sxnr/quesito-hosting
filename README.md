@@ -295,6 +295,13 @@ sudo git clone https://github.com/Sxnr/quesito-hosting.git /opt/completo-hosting
 cd /opt/completo-hosting
 ```
 
+> **Nombres internos.** El panel se llama *Quesito Hosting*, pero por compatibilidad con el servidor ya instalado
+> se mantienen los nombres técnicos antiguos: la carpeta `/opt/completo-hosting`, el proceso de PM2
+> `completo-hosting-backend`, la base de datos `completos_hosting` y los archivos `completo-web-<id>` de Nginx y
+> PHP-FPM. Cambiarlos obligaría a mover carpetas, renombrar la base de datos y rehacer la configuración de cada
+> sitio en el servidor, sin ninguna ventaja para quien usa el panel. Todos los scripts de `deploy/` usan estos
+> nombres, así que no hay que cambiar nada a mano.
+
 ### 2. Build
 ```bash
 cd backend && npm ci && npm run build

@@ -1,8 +1,7 @@
 -- =========================================================
 -- Quesito Hosting — Red y Dominio para instancias de Minecraft
--- Coronel SRV (_minecraft._tcp.<sub>) + CNAME al túnel Cloudflare.
--- Ejecutar después de schema.sql:
---   psql -U postgres -d completos_hosting -f sql/minecraft_network.sql
+-- Registro SRV (_minecraft._tcp.<sub>) + registro A a la IP pública.
+-- Lo aplica `npm run migrate` después de schema.sql.
 -- =========================================================
 
 -- allocated_port: puerto TCP real que usa la instancia (lo asigna el

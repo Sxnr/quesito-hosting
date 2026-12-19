@@ -1,7 +1,6 @@
 -- =========================================================
--- Completo Hosting — Módulos nativos: Bases de Datos y Web
--- Ejecutar después de schema.sql:
---   psql -U postgres -d completos_hosting -f sql/schema_modules.sql
+-- Quesito Hosting — Módulos nativos: Bases de Datos y Web
+-- Lo aplica `npm run migrate` después de schema.sql.
 -- =========================================================
 
 CREATE TABLE IF NOT EXISTS database_instances (

@@ -30,7 +30,7 @@ No es código, pero sin esto nada de la fase 2 funciona.
   - Si la WAN es `100.64.x.x`–`100.127.x.x`, `10.x`, `172.16–31.x` o `192.168.x` → hay CGNAT → llamar a Movistar y pedir salir del CGNAT / IP pública.
 - [x] **P0** Reservar **IP local fija** para el servidor (reserva DHCP en el router, ej. `192.168.1.50`).
 - [x] **P0** **Port forwarding** en el router: TCP `25565–25600` → IP local del servidor.
-- [ ] **P0** Abrir el firewall de Debian: `ufw allow 25565:25600/tcp`.
+- [x] **P0** Abrir el firewall de Debian: `ufw allow 25565:25600/tcp`.
 - [x] **P1** Reinstalar/verificar `cloudflared` para el **panel web** (el panel sigue por túnel, eso sí funciona bien con HTTP).
 - [ ] **P1** Configurar Wake-on-LAN de nuevo (la MAC/broadcast puede cambiar con la red nueva) → `POWER_WOL_*` en `.env`.
 - [ ] **P2** UPS o al menos "encender tras corte de luz" en la BIOS.
@@ -38,7 +38,7 @@ No es código, pero sin esto nada de la fase 2 funciona.
 ---
 
 - [x] **P0** Desactivar la suspensión automática del servidor (GNOME lo dormía → error 522)
-- [ ] **P2** Limpieza de disco pendiente: `/mc` (37 GB de modpacks), Playit, Wine
+- [x] **P2** Limpieza de disco: `/mc` (37 GB de modpacks), Playit, Wine
 - [x] **P2** El dominio raíz `quesitohosting.shop` apunta al parking de Namecheap: decidir si redirige al panel o a una landing ✅ *landing pública en `/`, panel en `/panel`; falta apuntar el dominio al túnel (SERVIDOR.md §7)*
 
 ## 🔐 Fase 1 — Seguridad crítica (fixes)
@@ -95,14 +95,14 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P1** **Enrutador por dominio**: varios servidores en el puerto 25565 según el dominio con el que entra el jugador. ✅ *Minecraft → Enrutador*
 - [x] **P2** Auto-reinicio opcional de un servidor de Minecraft cuando se cae (hoy solo avisa a Discord). ✅ *también Terraria; máx. 3 intentos en 10 min y luego alerta*
 - [x] **P1 · Anti-DDoS**: relay VPS + WireGuard que oculta la IP de casa (`EDGE_IP`), firewall nftables con límites por IP, fail2ban y revisión de seguridad en Ajustes. ✅ *`deploy/seguridad/`, SERVIDOR.md §9*
-- [ ] **P2** Integración opcional con **TCPShield** (solo Minecraft Java, ping alto desde Chile).
-- [ ] **P2** Migración SQL para limpiar columnas obsoletas (`tunnel_address`) cuando se elimine playit.
+- [x] **P2** Integración opcional con **TCPShield** (solo Minecraft Java, ping alto desde Chile). ✅ *por servidor en Red y Dominio: el dominio pasa a CNAME a TCPShield (sin A ni SRV, el DDNS no lo toca), muestra el origen para copiar, instala el plugin/mod de IP real y la prueba de conexión lo entiende (SERVIDOR.md §11.5c)*
+- [x] **P2** Migración SQL para limpiar columnas obsoletas (`tunnel_address`) cuando se elimine playit. ✅ *`015_drop_tunnel_address.sql`*
 
 ---
 
 ## 🧹 Fase 3 — Orden y consistencia (fixes)
 
-- [ ] **P1 · Nombres mezclados** "completo/completos" vs "quesito": *(parcial: el README ya usa `/opt/completo-hosting`, igual que PM2 y Nginx; falta decidir si se migran carpetas y DB a "quesito")*
+- [x] **P1 · Nombres mezclados** "completo/completos" vs "quesito": ✅ *decidido: la marca es Quesito en todo lo visible; los nombres técnicos (`/opt/completo-hosting`, PM2 `completo-hosting-backend`, DB `completos_hosting`, archivos `completo-web-<id>`) se quedan por compatibilidad y están explicados en el README. Migrarlos solo movería cosas en el servidor sin beneficio*
   `backend/package.json`, `ecosystem.config.js` (`/opt/completo-hosting`, logs), `nginx.conf` (`root`), `backend/.env.example` (`completos_hosting`), `sql/*.sql`, rutas de bots en el README.
   **Fix:** unificar en `quesito-hosting` y documentar la migración de carpetas/DB en el servidor.
 - [x] **P1 · Roles inconsistentes:** README dice `admin/user`, el código y SQL usan `admin/viewer` → alinear el README (o definir los roles nuevos de la fase 5).
@@ -126,8 +126,8 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 
 - [x] **P1** **CI en GitHub Actions**: `tsc` + `eslint` + `build` de backend y frontend en cada push/PR. ✅ *además tests, `npm audit` y ShellCheck de los scripts de deploy*
 - [x] **P1** **Tests** de lo más delicado. ✅ *`npm test` (runner de Node, sin dependencias nuevas): rutas seguras y enlaces simbólicos, `normalizeSubdomain`, IPs públicas, cifrado, 2FA (vectores RFC 6238), registros con rotación y reencendido*
-- [ ] **P2** Tests de asignación de puertos y de `cloudflare.ensureDns` con la API simulada.
-- [ ] **P1** **Backups programados** de mundos de Minecraft y bots (zip diario con retención de N días, a otro disco).
+- [x] **P2** Tests de asignación de puertos y de `cloudflare.ensureDns` con la API simulada. ✅ *`utils/ports.ts` compartido por Minecraft y Terraria (ahora también reserva el puerto de server.properties); `test/ports.test.ts` y `test/cloudflareDns.test.ts`*
+- [x] **P1** **Backups programados** de mundos de Minecraft y bots (zip diario con retención de N días, a otro disco). ✅ *bots con pestañas Backups y Tareas; `BACKUP_MIRROR_DIR` copia todos los backups (Minecraft, Terraria, TeamSpeak y bots) a otro disco con la misma retención, y restaurar usa la copia si falta el original (SERVIDOR.md §10.4)*
 - [x] **P1** **Logs persistentes con rotación** por bot y por servidor de Minecraft (hoy solo en memoria). ✅ *Minecraft, Terraria, TeamSpeak y bots en `logs/<tipo>/<id>.log` (10 MB × 5 por defecto) + botón **Descargar** en cada consola*
 - [x] **P2** Endpoint `/api/health` + monitor externo (UptimeRobot / healthchecks.io). ✅ *`HEARTBEAT_URL` + aparece en la nota de seguridad*
 - [x] **P2** Apagado limpio: al detener el backend, `stop` ordenado de los servidores de Minecraft (guardar mundo) antes de salir. ✅ *Minecraft, Terraria, TeamSpeak y bases de datos; y al volver se prenden solos los que estaban encendidos*
@@ -140,7 +140,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 ### Minecraft
 - [x] **P1** Backups/restore de mundos desde la interfaz (con programación). ✅ *pestañas Backups y Tareas*
 - [x] **P1** Instalador de **plugins y mods** (Modrinth / Hangar API). ✅ *pestaña Plugins/Mods: buscar, instalar con dependencias, verificar huella, actualizar y quitar*
-- [ ] **P2** Tareas programadas (reinicio diario, avisos en el chat antes de reiniciar).
+- [x] **P2** Tareas programadas (reinicio diario, avisos en el chat antes de reiniciar). ✅ *pestaña Tareas: backup, reinicio y apagado con aviso en el chat (N min, 1 min y 10 s), encender y comandos*
 - [x] **P2** Soporte **Bedrock** (Geyser o servidor nativo) y versiones de Java por instancia. ✅ *Geyser + Floodgate en un clic (Paper/Purpur/Spigot/Fabric/NeoForge), mismo puerto en UDP; versiones de Java ya estaban*
 - [x] **P2** Gráfica de TPS/RAM por instancia. ✅ *TPS (Paper/Spigot/Forge/NeoForge), RAM y CPU cada minuto, últimas 24 h, en la pestaña Info*
 

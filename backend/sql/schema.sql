@@ -1,7 +1,8 @@
 -- =========================================================
--- Completo Hosting — Esquema de base de datos (PostgreSQL)
--- Ejecutar con un usuario con permisos:
---   psql -U postgres -d completos_hosting -f sql/schema.sql
+-- Quesito Hosting — Esquema de base de datos (PostgreSQL)
+-- No se ejecuta a mano: `npm run migrate` aplica este archivo,
+-- schema_modules.sql, minecraft_network.sql y sql/migrations/*.sql
+-- en orden (la base se llama como DB_NAME en backend/.env).
 -- Luego crear el admin:
 --   npx tsx scripts/create-admin.ts
 -- =========================================================
