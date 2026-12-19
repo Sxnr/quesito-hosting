@@ -1,4 +1,4 @@
-# 🧀 Quesito Hosting — Roadmap
+# 🐱 Quesito Hosting — Roadmap
 
 > Última revisión: 11-12-2026 · Estado actual: **funcionando en la casa nueva (Movistar)** — panel en `dashboard.quesitohosting.shop`, Minecraft por dominio propio con IP pública (sin CGNAT) y DDNS.
 >
@@ -182,6 +182,112 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **P2** API documentada con Swagger (`@fastify/swagger`). ✅ *`/api/docs` con `API_DOCS=1`*
 - [x] **P2** CLI `quesito`. ✅ *estado, logs, reiniciar, actualizar, admin, respaldo-db, red*
 - [x] **P2** Animaciones de entrada en las líneas de consola. ✅ *animación CSS corta, respeta "movimiento reducido"*
+
+---
+
+# 🚀 Etapa 2 — Hosting avanzado
+
+> Llevar el panel a la escala de un hosting completo: todo lo que se pueda hacer desde el panel, sin escribir
+> comandos ni entrar al juego. Se trabaja por fases; cada fase va en su propia rama y se une a `main` al terminar.
+
+| Fase | Contenido |
+|---|---|
+| **H1 — Juegos** | Jugadores, estadísticas, herramientas de mundo, versiones, proxy, tienda de mundos, estabilidad |
+| **H2 — Bots, web, bases y archivos** | Panel de bots de Discord, runtimes, deploy web, SQL, backups fuera de casa, papelera |
+| **H3 — Uso diario, avisos, estadísticas, servidor y red** | Ctrl+K, widgets, campanita, uptime, salud de discos, mantenimiento |
+| **H4 — Seguridad, comunidad y Quesi-Cat** | Sesiones, avisos de login, accesorios, sonidos, tour |
+
+## 🎮 Fase H1 — Juegos
+
+### Jugadores (Minecraft)
+- [ ] Pestaña **Jugadores**: conectados con **skin**, **rango** (OP / grupo de LuckPerms), whitelist, OPs y baneados con botones.
+- [ ] **Acciones completas** sobre cada jugador sin comandos: modo de juego, tp, curar, alimentar, experiencia, efectos, kick, ban, mensaje privado…
+- [ ] **Estadísticas** por jugador: horas jugadas, última conexión, muertes, bloques, distancia (sin ranking).
+- [ ] **Monitor de ping** de cada jugador conectado.
+- [ ] **Recuperar ítems tras una muerte** — *activable por servidor* (apagado por defecto).
+
+### Crear y administrar servidores
+- [ ] **Asistente "crear servidor para…"** (vanilla con amigos, técnico, minijuegos, pruebas de plugins…).
+- [ ] **Clonar servidor**.
+- [ ] **Cambiar la versión** de Minecraft con un clic (aviso de plugins/mods incompatibles).
+- [ ] **Pre-generar el mundo** (Chunky) con barra de progreso.
+- [ ] **Mapa del mundo** (BlueMap) dentro del panel.
+- [ ] **Editor de mundo** más intuitivo: hora, clima, dificultad, reglas con interruptores y explicación.
+- [ ] **MOTD, reglas e ícono** completos y didácticos, con vista previa.
+- [ ] **Proxy Velocity / BungeeCord** en un clic (lobby + varios servidores).
+- [ ] **Servidores temporales** para pruebas (por ejemplo, probar un plugin propio) que se borran solos.
+- [ ] **Tienda de mundos** (sección aparte, como los modpacks).
+- [ ] **Mundos por temporada**: archivar el mundo y empezar otro.
+- [ ] **Pack de mods para amigos**: un `.zip` o link con los mods del servidor que necesita el cliente.
+- [ ] **Eventos programados** (encender, avisar, apagar).
+
+### Estabilidad y rendimiento
+- [ ] **Apagado automático** si no hay jugadores y **encender al entrar**.
+- [ ] **Detector de crasheos** que explica qué falló.
+- [ ] **Arranque seguro** sin los últimos mods/plugins si no enciende.
+- [ ] **Backup antes de cambios riesgosos** — *activable* (apagado por defecto, para no llenar el disco).
+- [ ] **Buscador de lag** (Spark).
+- [ ] **Consola con autocompletado** e historial que se puede buscar.
+
+### Otros juegos
+- [ ] Terraria: **usuarios y grupos de TShock** — *pendiente de confirmar*.
+- [ ] Sección **"Próximamente"** para más juegos (Valheim, Palworld, Satisfactory, Project Zomboid…).
+
+## 🤖 Fase H2 — Bots, web, bases de datos y archivos
+- [ ] **Panel del bot de Discord**: servidores, usuarios y comandos registrados.
+- [ ] **Logs de bots** con filtros y descarga.
+- [ ] **Elegir runtime y versión** por bot (Node, Python, Java, Go, Rust… no solo Node y Python).
+- [ ] **Reinicio si un bot pasa de cierta memoria**.
+- [ ] **Variables secretas compartidas** entre bots.
+- [ ] **Desplegar sitios desde GitHub** con cada push.
+- [ ] **Versión de PHP** por sitio.
+- [ ] **Consola SQL** con historial.
+- [ ] **Importar y exportar** bases en `.sql`.
+- [ ] **Backup fuera de casa**: conectar una cuenta (Google Drive, etc.) o descargar un `.zip` y guardarlo donde uno quiera.
+- [ ] **Verificación** de que los backups no están corruptos.
+- [ ] **Papelera de reciclaje** de 7 días.
+- [ ] **Historial de versiones** de archivos de configuración.
+- [ ] **Limpieza de disco** con un clic.
+
+## 📊 Fase H3 — Uso diario, avisos, estadísticas, servidor y red
+- [ ] **Paleta de comandos (Ctrl+K)**.
+- [ ] **Acciones en grupo** (encender, apagar, respaldar varios).
+- [ ] **Widgets del dashboard** a gusto.
+- [ ] **Atajos de teclado**.
+- [ ] **Campanita de notificaciones** que lleva a donde vino cada aviso.
+- [ ] **Resumen semanal** a Discord.
+- [ ] **Muro de novedades**, ordenado y fácil de leer.
+- [ ] **Historial de uptime** estilo calendario.
+- [ ] **Ranking de consumo** con aviso cuando un servidor usa más de lo normal.
+- [ ] **Proyección de disco**.
+- [ ] **Consumo eléctrico** estimado.
+- [ ] **Speedtest** programado.
+- [ ] **Salud de los discos (SMART)**.
+- [ ] **Actualizaciones del sistema** con un botón (paquetes del sistema, no solo Debian).
+- [ ] **Prueba de puertos desde afuera**.
+- [ ] **Modo mantenimiento**.
+- [ ] **Modo ahorro nocturno**.
+- [ ] **Encender y apagar el equipo por horario**.
+- [ ] **Alertas de temperatura** de día y de noche.
+- [ ] **Bitácora de cambios** con deshacer.
+- [ ] **Límites de RAM y CPU** por servidor.
+- [ ] **Explicación en simple** de cada proceso.
+
+## 🛡️ Fase H4 — Seguridad, comunidad y Quesi-Cat
+- [ ] **Sesiones activas** y cerrar sesión a distancia.
+- [ ] **Aviso de login** desde un lugar nuevo.
+- [ ] **Registro de lo que hizo cada amigo**.
+- [ ] **Solicitudes de mods**.
+- [ ] **Chat del panel**.
+- [ ] **Quesi-Cat que reacciona** al estado de los servidores.
+- [ ] **Quesi-Cat según la hora y las fechas**.
+- [ ] **Accesorios** de Quesi-Cat a elección.
+- [ ] **Sonidos opcionales**.
+- [ ] **Tour de bienvenida**.
+- [ ] **Easter egg** (código Konami).
+
+### Para más adelante
+- Perfil de amigo · Informe mensual en PDF · Panel instalable en el celular (PWA) · Más juegos.
 
 ---
 
