@@ -16,6 +16,8 @@ import FriendsPack from "../components/minecraft/FriendsPack";
 import { ADDON_KIND } from "../components/minecraft/addonKind";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import EventsPanel from "../components/minecraft/EventsPanel";
+import ProxyTab from "../components/minecraft/proxy/ProxyTab";
+import NetworkBanner from "../components/minecraft/proxy/NetworkBanner";
 import { toast } from "../components/Toast";
 import ServerIdentity, { StatePill } from "../components/ServerIdentity";
 import { type McInstance, type Tab, SOFTWARE_LABEL } from "../components/minecraft/detail/types";
@@ -146,7 +148,16 @@ export default function MinecraftDetailPage() {
   if (!instance) return null;
 
   // Cada pestaña exige un nivel de acceso (los admin ven todas)
-  const ALL_TABS: { id: Tab; label: string; need: Level | "admin" }[] = [
+  const isProxy = instance.software === "velocity";
+  const ALL_TABS: { id: Tab; label: string; need: Level | "admin" }[] = isProxy ? [
+    { id: "info", label: "Información", need: "view" },
+    { id: "proxy", label: "Red", need: "view" },
+    { id: "network", label: "Dominio", need: "admin" },
+    { id: "files", label: "Archivos", need: "files" },
+    { id: "backups", label: "Backups", need: "manage" },
+    { id: "schedules", label: "Tareas", need: "manage" },
+    { id: "manage", label: "Administrar", need: "manage" },
+  ] : [
     { id: "info", label: "Información", need: "view" },
     { id: "players", label: "Jugadores", need: "view" },
     { id: "world", label: "Mundo", need: "view" },
@@ -179,6 +190,7 @@ export default function MinecraftDetailPage() {
           <StatePill state={instance.status} />
         </div>
 
+        {!isProxy && <NetworkBanner instanceId={instance.id} />}
         <div className="mcd-tabs">
           {TABS.map((tab) => (
             <button
@@ -218,9 +230,10 @@ export default function MinecraftDetailPage() {
           </>
         )}
         {tabOk && activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
+        {tabOk && activeTab === "proxy" && <ProxyTab instanceId={instance.id} proxyOnline={instance.status === "online"} />}
         {tabOk && activeTab === "schedules" && (
           <>
-            {instance.edition !== "bedrock" && <EventsPanel instanceId={instance.id} />}
+            {instance.edition !== "bedrock" && !isProxy && <EventsPanel instanceId={instance.id} />}
             <SchedulesTab instanceId={instance.id} />
           </>
         )}

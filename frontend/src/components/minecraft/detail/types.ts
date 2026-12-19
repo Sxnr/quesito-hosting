@@ -4,7 +4,7 @@
 
 import type { Access } from "../../../utils/access";
 
-export type Tab = "info" | "players" | "world" | "manage" | "config" | "files" | "addons" | "network" | "backups" | "schedules";
+export type Tab = "info" | "players" | "world" | "manage" | "config" | "files" | "addons" | "network" | "backups" | "schedules" | "proxy";
 
 export interface McInstance {
   id: number;
@@ -60,5 +60,5 @@ export const formatDate = (iso: string) =>
 /** Nombre bonito del software del servidor */
 export const SOFTWARE_LABEL: Record<string, string> = {
   vanilla: "Vanilla", paper: "Paper", purpur: "Purpur", spigot: "Spigot", fabric: "Fabric",
-  forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", arclight: "Arclight", bedrock: "Bedrock",
+  forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", arclight: "Arclight", bedrock: "Bedrock", velocity: "Velocity",
 };

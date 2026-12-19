@@ -30,6 +30,7 @@ const FALLBACK_VERSIONS: Record<string, string[]> = {
   arclight:['1.21.4', '1.20.6', '1.20.1', '1.19.4', '1.18.2', '1.16.5'],
   bedrock: ['1.21.4', '1.21.3', '1.21.1', '1.20.6', '1.20.4', '1.20.1'],
   pocketmine: ['5.0.0', '4.0.0', '3.30.0'],
+  velocity: ['4.4.1', '4.4.0'],
 }
 
 // Solo versiones estables: fuera "-rc-1", "-pre2", snapshots…
@@ -55,6 +56,14 @@ export async function fetchVersions(software: string): Promise<string[]> {
         })
         return ((res.data.versions ?? []) as Array<{ version: { id: string } }>)
           .map((v) => v.version.id).filter(isStable)
+      }
+      case 'velocity': {
+        // Proxy de PaperMC: solo versiones estables (las -SNAPSHOT cambian a diario)
+        const res = await axios.get('https://fill.papermc.io/v3/projects/velocity/versions', {
+          headers: { 'User-Agent': PAPER_UA }, timeout: 10_000,
+        })
+        const list = ((res.data.versions ?? []) as Array<{ version: { id: string } }>).map((v) => v.version.id).filter(isStable)
+        return list.length ? list : fallback
       }
       case 'purpur': {
         // Purpur las entrega de la más vieja a la más nueva
@@ -87,6 +96,15 @@ export async function downloadUrl(software: string, version: string): Promise<st
       )
       const url = res.data?.downloads?.['server:default']?.url
       if (!url) throw new Error(`No se encontró el JAR para Paper ${version}`)
+      return url
+    }
+    case 'velocity': {
+      const res = await axios.get(
+        `https://fill.papermc.io/v3/projects/velocity/versions/${version}/builds/latest`,
+        { headers: { 'User-Agent': PAPER_UA } },
+      )
+      const url = res.data?.downloads?.['server:default']?.url
+      if (!url) throw new Error(`No se encontró el JAR para Velocity ${version}`)
       return url
     }
     case 'purpur':

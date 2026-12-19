@@ -65,6 +65,8 @@ export class MinecraftInstance extends EventEmitter {
 
   private process:    ChildProcessWithoutNullStreams | null = null
   private _status:    InstanceStatus = 'offline'
+  // Proxy Velocity (otra forma de arrancar, apagar y contar jugadores)
+  proxyMode = false
   private _players:   Set<string>    = new Set()
   private _console:   ConsoleMessage[] = []   // Historial en memoria
   // Consulta de TPS que manda el panel: su respuesta no se muestra en la consola
@@ -137,8 +139,10 @@ export class MinecraftInstance extends EventEmitter {
     ramMb:     number    // RAM en MB
     javaFlags: string    // Flags extra JVM
     javaPath?: string    // Java a usar (por defecto MC_CONFIG.javaExecutable)
+    proxy?:    boolean   // Velocity: sin "nogui", se apaga con "end"
   }): Promise<void> {
     if (this.isRunning) throw new Error('El servidor ya está corriendo')
+    this.proxyMode = !!opts.proxy
 
     if (opts.jarFile && !fs.existsSync(opts.jarFile)) {
       throw new Error(`JAR no encontrado: ${opts.jarFile}`)
@@ -189,7 +193,7 @@ export class MinecraftInstance extends EventEmitter {
             `@${opts.argsFile}`,
           ]
         : ['-jar', opts.jarFile as string]),
-      'nogui',   // Sin ventana de Swing
+      ...(opts.proxy ? [] : ['nogui']),   // Sin ventana de Swing (Velocity no la tiene)
     ]
 
     const javaBin = opts.javaPath || MC_CONFIG.javaExecutable
@@ -257,8 +261,8 @@ export class MinecraftInstance extends EventEmitter {
 
     this._setStatus('stopping')
 
-    // Envía el comando /stop al servidor
-    this.sendCommand('stop')
+    // Envía el comando /stop al servidor ("end" en Velocity)
+    this.sendCommand(this.proxyMode ? 'end' : 'stop')
 
     // Si no termina en el timeout, fuerza el kill
     const timeout = setTimeout(() => {
@@ -392,6 +396,7 @@ export class MinecraftInstance extends EventEmitter {
     if (
       raw.includes('Done (') && raw.includes('For help, type "help"')
       || raw.includes('Done! For help')
+      || (this.proxyMode && /\bDone \(\d+(?:[.,]\d+)?s\)!/.test(raw))
     ) {
       this._setStatus('online')
     }
@@ -410,6 +415,24 @@ export class MinecraftInstance extends EventEmitter {
       this._sessions.set(name, { uuid: this._pendingUuid.get(name) ?? null, ip: ip && ip !== 'local' ? ip : null, since: Date.now() })
       this._pendingUuid.delete(name)
       this.emit('playerJoin', name)
+    }
+
+    // Velocity: "[connected player] Steve (/1.2.3.4:5555) has connected" / "has disconnected"
+    if (this.proxyMode) {
+      const v = raw.match(/\[connected player\] ([\w.*-]{1,40}) \(\/?([^)]*)\) has (connected|disconnected)/)
+      if (v) {
+        const [, name, addr, what] = v
+        if (what === 'connected') {
+          const ip = addr.startsWith('[') ? addr.slice(1, addr.indexOf(']')) : addr.replace(/:\d+$/, '')
+          this._players.add(name)
+          this._sessions.set(name, { uuid: null, ip: ip || null, since: Date.now() })
+          this.emit('playerJoin', name)
+        } else {
+          this._players.delete(name)
+          this._sessions.delete(name)
+          this.emit('playerLeave', name)
+        }
+      }
     }
 
     // Detecta jugadores desconectándose: "Steve lost connection"

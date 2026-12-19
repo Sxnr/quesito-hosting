@@ -31,6 +31,9 @@ import { attachMap } from './bluemap'
 import { checkVersionChange, copyServer, wizardProperties, type WizardSettings } from './manage'
 import { PlayersError, writeProperties } from './players'
 import { encodeProp, normalizeMotd } from './branding'
+import {
+  ProxyError, backendHealth, proxyJava, backendProblem, ensureSecret, isProxy, linkBackend, serverKey, unlinkBackend, validKey, writeVelocityConfig,
+} from './proxy'
 
 
 interface InstanceRow {
@@ -178,11 +181,10 @@ export class MinecraftManager {
     const allocated = opts.port || await this._nextAvailablePort()
     const port = allocated
 
-    const properties = {
-      ...MC_CONFIG.defaultProperties,
-      ...extra,
-      'server-port': port,
-    }
+    // Un proxy no usa server.properties más que para recordar su puerto
+    const properties = isProxy(opts.software)
+      ? { 'server-port': port }
+      : { ...MC_CONFIG.defaultProperties, ...extra, 'server-port': port }
 
     const { rows } = await this.db.query<InstanceRow>(
       `INSERT INTO minecraft_instances
@@ -214,6 +216,113 @@ export class MinecraftManager {
     this._track(row.id, folderName)
 
     return row
+  }
+
+  // ── Red de servidores (proxy Velocity) ────────────────
+
+  async proxyLinks(proxyId: number): Promise<Array<{
+    backend_id: number; server_key: string; position: number; name: string; software: string; version: string
+    status: string; port: number; issues: string[]
+  }>> {
+    const proxy = await this.getInstance(proxyId)
+    if (!proxy) return []
+    const secret = ensureSecret(path.join(MC_CONFIG.serversDir, proxy.folder_name))
+    const { rows } = await this.db.query<InstanceRow & { server_key: string; position: number; backend_id: number }>(
+      `SELECT l.server_key, l.position, l.backend_id, m.* FROM minecraft_proxy_links l
+         JOIN minecraft_instances m ON m.id = l.backend_id WHERE l.proxy_id = $1 ORDER BY l.position, l.created_at`, [proxyId])
+    return rows.map((r) => ({
+      backend_id: r.backend_id, server_key: r.server_key, position: r.position, name: r.name, software: r.software, version: r.version,
+      status: this.instances.get(r.backend_id)?.status ?? 'offline',
+      port: this.configuredPort(r),
+      issues: backendHealth(path.join(MC_CONFIG.serversDir, r.folder_name), secret),
+    }))
+  }
+
+  // Proxy al que pertenece un servidor (o null)
+  async proxyOf(backendId: number): Promise<{ proxy_id: number; server_key: string; name: string } | null> {
+    const { rows } = await this.db.query<{ proxy_id: number; server_key: string; name: string }>(
+      `SELECT l.proxy_id, l.server_key, m.name FROM minecraft_proxy_links l JOIN minecraft_instances m ON m.id = l.proxy_id
+        WHERE l.backend_id = $1`, [backendId])
+    return rows[0] ?? null
+  }
+
+  // Escribe velocity.toml y forwarding.secret con los servidores de la red
+  async prepareProxy(row: InstanceRow): Promise<void> {
+    const dir = path.join(MC_CONFIG.serversDir, row.folder_name)
+    ensureSecret(dir)
+    const links = await this.proxyLinks(row.id)
+    writeVelocityConfig(dir, { port: this.configuredPort(row), servers: links.map((l) => ({ key: l.server_key, port: l.port })) })
+  }
+
+  // Reescribe la configuración y, si el proxy está encendido, la recarga
+  async refreshProxy(proxyId: number): Promise<boolean> {
+    const row = await this.getInstance(proxyId)
+    if (!row) return false
+    await this.prepareProxy(row)
+    const inst = this.instances.get(proxyId)
+    if (inst?.status === 'online') { inst.sendCommand('velocity reload'); return true }
+    return false
+  }
+
+  async linkToProxy(proxyId: number, backendId: number, key?: string): Promise<{ server_key: string; reloaded: boolean }> {
+    const proxy = await this.getInstance(proxyId)
+    const backend = await this.getInstance(backendId)
+    if (!proxy || !isProxy(proxy.software)) throw new ProxyError('Proxy no encontrado', 404)
+    if (!backend) throw new ProxyError('Servidor no encontrado', 404)
+    const problem = backendProblem(backend)
+    if (problem) throw new ProxyError(problem)
+    if (this.instances.get(backendId)?.isRunning) throw new ProxyError(`Apaga "${backend.name}" antes de conectarlo a la red`, 409)
+    const already = await this.proxyOf(backendId)
+    if (already) throw new ProxyError(already.proxy_id === proxyId ? 'Ya está en esta red' : `Ya está en la red "${already.name}"`, 409)
+    const { rows: taken } = await this.db.query<{ server_key: string; n: number }>(
+      'SELECT server_key FROM minecraft_proxy_links WHERE proxy_id = $1', [proxyId])
+    const keys = taken.map((t) => t.server_key)
+    const serverKeyName = key ? validKey(key) : serverKey(backend.name, keys)
+    if (keys.includes(serverKeyName)) throw new ProxyError(`Ya hay un servidor llamado "${serverKeyName}" en esta red`, 409)
+    const secret = ensureSecret(path.join(MC_CONFIG.serversDir, proxy.folder_name))
+    const prev = linkBackend(path.join(MC_CONFIG.serversDir, backend.folder_name), secret)
+    await this.db.query(
+      `INSERT INTO minecraft_proxy_links (proxy_id, backend_id, server_key, position, prev_online_mode, prev_server_ip)
+       VALUES ($1, $2, $3, COALESCE((SELECT MAX(position) + 1 FROM minecraft_proxy_links WHERE proxy_id = $1), 0), $4, $5)`,
+      [proxyId, backendId, serverKeyName, prev.onlineMode, prev.serverIp])
+    this.getInstance_mem(backendId).log(`[Panel] Conectado a la red "${proxy.name}" como "${serverKeyName}": ahora solo se entra por el proxy`)
+    return { server_key: serverKeyName, reloaded: await this.refreshProxy(proxyId) }
+  }
+
+  async unlinkFromProxy(backendId: number, opts: { force?: boolean } = {}): Promise<{ reloaded: boolean }> {
+    const link = await this.proxyOf(backendId)
+    if (!link) throw new ProxyError('Ese servidor no está en ninguna red', 404)
+    const backend = await this.getInstance(backendId)
+    if (!opts.force && this.instances.get(backendId)?.isRunning) throw new ProxyError(`Apaga "${backend?.name}" antes de sacarlo de la red`, 409)
+    const { rows: [prev] } = await this.db.query<{ prev_online_mode: string | null; prev_server_ip: string | null }>(
+      'DELETE FROM minecraft_proxy_links WHERE backend_id = $1 RETURNING prev_online_mode, prev_server_ip', [backendId])
+    if (backend) unlinkBackend(path.join(MC_CONFIG.serversDir, backend.folder_name), { onlineMode: prev?.prev_online_mode ?? null, serverIp: prev?.prev_server_ip ?? null })
+    if (backend) this.getInstance_mem(backendId).log('[Panel] Sacado de la red: vuelve a funcionar como servidor normal')
+    return { reloaded: await this.refreshProxy(link.proxy_id) }
+  }
+
+  // Nuevo orden (el primero es donde entran los jugadores)
+  async reorderProxy(proxyId: number, backendIds: number[]): Promise<{ reloaded: boolean }> {
+    const links = await this.proxyLinks(proxyId)
+    const known = new Set(links.map((l) => l.backend_id))
+    if (backendIds.length !== known.size || backendIds.some((b) => !known.has(b))) throw new ProxyError('La lista de servidores no coincide')
+    for (const [i, b] of backendIds.entries()) {
+      await this.db.query('UPDATE minecraft_proxy_links SET position = $1 WHERE proxy_id = $2 AND backend_id = $3', [i, proxyId, b])
+    }
+    return { reloaded: await this.refreshProxy(proxyId) }
+  }
+
+  // Cambia el nombre dentro del proxy (/server <nombre>)
+  async renameInProxy(backendId: number, key: string): Promise<{ reloaded: boolean }> {
+    const link = await this.proxyOf(backendId)
+    if (!link) throw new ProxyError('Ese servidor no está en ninguna red', 404)
+    const k = validKey(key)
+    try {
+      await this.db.query('UPDATE minecraft_proxy_links SET server_key = $1 WHERE backend_id = $2', [k, backendId])
+    } catch {
+      throw new ProxyError(`Ya hay un servidor llamado "${k}" en esta red`, 409)
+    }
+    return { reloaded: await this.refreshProxy(link.proxy_id) }
   }
 
   // ── Clonar, cambiar versión, temporales ───────────────
@@ -249,6 +358,10 @@ export class MinecraftManager {
 
     const properties = { ...(src.properties || {}), 'server-port': port }
     writeProperties(dstDir, { 'server-port': String(port) })
+    // La copia de un servidor que estaba en una red queda normal (fuera del proxy)
+    const { rows: linked } = await this.db.query<{ prev_online_mode: string | null; prev_server_ip: string | null }>(
+      'SELECT prev_online_mode, prev_server_ip FROM minecraft_proxy_links WHERE backend_id = $1', [id])
+    if (linked.length) unlinkBackend(dstDir, { onlineMode: linked[0].prev_online_mode, serverIp: linked[0].prev_server_ip })
 
     let rows: InstanceRow[]
     try {
@@ -510,6 +623,14 @@ export class MinecraftManager {
     // archivos en la carpeta recién borrada
     if (instance?.isRunning) await instance.stopAndWait()
 
+    // Red de servidores: si se borra el proxy, sus servidores vuelven a ser
+    // normales; si se borra un servidor de la red, el proxy lo olvida.
+    const { rows: asBackend } = await this.db.query<{ proxy_id: number }>('SELECT proxy_id FROM minecraft_proxy_links WHERE backend_id = $1', [id])
+    const { rows: asProxy } = await this.db.query<{ backend_id: number }>('SELECT backend_id FROM minecraft_proxy_links WHERE proxy_id = $1', [id])
+    for (const b of asProxy) await this.unlinkFromProxy(b.backend_id, { force: true }).catch(() => {})
+    await this.db.query('DELETE FROM minecraft_proxy_links WHERE backend_id = $1', [id])
+    for (const p of asBackend) await this.refreshProxy(p.proxy_id).catch(() => {})
+
     const { rows } = await this.db.query<{
       folder_name: string
       subdomain: string | null
@@ -676,10 +797,29 @@ export class MinecraftManager {
       )
     }
 
+    const proxy = isProxy(row.software)
+    let javaPath: string | undefined
+    if (proxy) {
+      await this.prepareProxy(row)
+      if (row.java_path) javaPath = row.java_path
+      else {
+        const need = proxyJava(row.version)
+        const java = pickJava(need, listJavaRuntimes(MC_CONFIG.javaExecutable))
+        if (!java) {
+          throw new Error(
+            `Velocity ${row.version} necesita Java ${need} y no está instalado. Instala Temurin ${need} ` +
+            `o, en Administrar → Cambiar versión, elige Velocity 3.5 (funciona con Java 21).`)
+        }
+        javaPath = java.path
+      }
+    }
+
     await instance.start({
       jarFile,
       ramMb:     row.ram_mb,
       javaFlags: row.java_flags || '',
+      javaPath,
+      proxy,
     })
 
     await this.db.query(

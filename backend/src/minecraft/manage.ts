@@ -113,10 +113,11 @@ export async function copyServer(srcDir: string, dstDir: string, withWorld: bool
 
 // ── Cambiar versión ────────────────────────────────────────
 
-export const FAMILY: Record<string, 'plugins' | 'mods' | 'vanilla'> = {
+export const FAMILY: Record<string, 'plugins' | 'mods' | 'vanilla' | 'proxy'> = {
   paper: 'plugins', purpur: 'plugins', spigot: 'plugins',
   fabric: 'mods', forge: 'mods', neoforge: 'mods',
   vanilla: 'vanilla',
+  velocity: 'proxy',
 }
 
 // -1 si a < b, 0 si iguales, 1 si a > b ("1.21.4" vs "1.20.1"; "26.1" > "1.21.11")
@@ -146,6 +147,9 @@ export function checkVersionChange(from: { software: string; version: string }, 
   if (!/^\d+\.\d+(\.\d+)?$/.test(to.version)) return { ok: false, downgrade: false, warnings, error: 'Versión inválida' }
   if (from.software === to.software && from.version === to.version) return { ok: false, downgrade: false, warnings, error: 'Ya está en esa versión' }
 
+  if ((fFam === 'proxy') !== (tFam === 'proxy')) {
+    return { ok: false, downgrade: false, warnings, error: 'Un proxy solo puede cambiar de versión de Velocity (y un servidor no puede volverse proxy).' }
+  }
   if (fFam && fFam !== tFam && !(fFam === 'vanilla')) {
     return {
       ok: false, downgrade: false, warnings,
@@ -160,6 +164,10 @@ export function checkVersionChange(from: { software: string; version: string }, 
 
   const cmp = compareVersions(to.version, from.version)
   const downgrade = cmp < 0
+  if (tFam === 'proxy') {
+    if (downgrade) warnings.push('Bajar de versión puede hacer que algunos plugins del proxy dejen de funcionar.')
+    return { ok: true, downgrade: false, warnings }
+  }
   if (downgrade) warnings.push('Bajar de versión puede ROMPER el mundo (bloques y objetos nuevos desaparecen o el mundo no abre). Solo hazlo con un backup.')
   else if (cmp > 0 && from.version.split('.').slice(0, 2).join('.') !== to.version.split('.').slice(0, 2).join('.')) {
     warnings.push('Es un salto grande: revisa que tus plugins o mods tengan versión para la nueva.')

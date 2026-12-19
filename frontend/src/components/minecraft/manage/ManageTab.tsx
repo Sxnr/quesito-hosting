@@ -26,6 +26,7 @@ const FAMILY: Record<string, string[]> = {
   paper: ["paper", "purpur", "spigot"], purpur: ["purpur", "paper", "spigot"], spigot: ["spigot", "paper", "purpur"],
   fabric: ["fabric", "neoforge", "forge"], forge: ["forge", "neoforge", "fabric"], neoforge: ["neoforge", "forge", "fabric"],
   vanilla: ["vanilla", "paper", "purpur", "fabric", "neoforge", "forge"],
+  velocity: ["velocity"],
 };
 const HOURS = [{ h: 2, label: "2 h" }, { h: 6, label: "6 h" }, { h: 24, label: "1 día" }, { h: 72, label: "3 días" }, { h: 168, label: "1 semana" }];
 
@@ -170,13 +171,13 @@ export default function ManageTab({ instance, reload }: Props) {
             </label>
           </div>
           <div className="mg-row">
-            <label className="cw-toggle">
+            {instance.software !== "velocity" && <label className="cw-toggle">
               <span className="pl-switch">
                 <input type="checkbox" checked={clone.withWorld} onChange={(e) => setClone({ ...clone, withWorld: e.target.checked })} />
                 <span className="pl-switch-track" aria-hidden><span /></span>
               </span>
               <span><b>Copiar también el mundo</b><small>Si lo apagas, la copia empieza con un mundo nuevo.</small></span>
-            </label>
+            </label>}
             <label className="cw-toggle">
               <span className="pl-switch">
                 <input type="checkbox" checked={clone.temporary} onChange={(e) => setClone({ ...clone, temporary: e.target.checked })} />
@@ -207,8 +208,8 @@ export default function ManageTab({ instance, reload }: Props) {
         </section>
       )}
 
-      {/* ── Temporadas ── */}
-      <section className="mg-card">
+      {/* ── Temporadas (un proxy no tiene mundo) ── */}
+      {instance.software !== "velocity" && <section className="mg-card">
         <h3>🗓️ Temporadas</h3>
         <p>¿Quieren empezar de cero sin perder lo construido? Guarda el mundo actual como temporada y al encender se crea uno nuevo. Puedes volver a cualquier temporada cuando quieras.</p>
         {seasons.length > 0 && (
@@ -256,7 +257,7 @@ export default function ManageTab({ instance, reload }: Props) {
             <p className="pl-note">Las temporadas quedan en la carpeta <code>quesito-temporadas</code> (pestaña Archivos), por si quieres descargarlas.</p>
           </>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

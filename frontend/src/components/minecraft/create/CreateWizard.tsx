@@ -47,6 +47,7 @@ const PRESETS: { id: string; emoji: string; title: string; text: string; patch: 
   { id: "mods", emoji: "🧩", title: "Con mods", text: "Fabric: la opción más liviana para agregar mods. Después los eliges en la pestaña Mods.", patch: { software: "fabric", ramMb: 4096 } },
   { id: "test", emoji: "🧪", title: "Probar un plugin", text: "Un servidor de usar y tirar: mundo plano, creativo, y se borra solo.", patch: { gamemode: "creative", difficulty: "peaceful", levelType: "flat", whitelist: false, maxPlayers: 5, temporary: true, hours: 6, ramMb: 2048, commandBlocks: true } },
   { id: "vanilla", emoji: "🍃", title: "Vanilla puro", text: "Exactamente como Minecraft oficial, sin plugins ni mods.", patch: { software: "vanilla", ramMb: 2048 } },
+  { id: "proxy", emoji: "🔀", title: "Red de servidores (proxy)", text: "Una sola dirección para varios servidores (lobby, survival, minijuegos…). Se pasa de uno a otro con /server.", patch: { software: "velocity", ramMb: 1024, whitelist: false } },
 ];
 
 const SOFTWARES: { id: string; kind: string; text: string; tag?: string }[] = [
@@ -73,13 +74,18 @@ const LEVELS: { id: LevelType; label: string; text: string }[] = [
   { id: "amplified", label: "Amplificado", text: "Montañas gigantes (pide más CPU)." },
 ];
 const RAMS = [1024, 2048, 3072, 4096, 6144, 8192, 12288];
+const PROXY_RAMS = [512, 1024, 2048];
 const HOURS = [{ h: 2, label: "2 horas" }, { h: 6, label: "6 horas" }, { h: 24, label: "1 día" }, { h: 72, label: "3 días" }, { h: 168, label: "1 semana" }];
 const STEPS = ["Tipo", "Versión", "Cómo se juega", "Recursos", "Listo"];
 
 const isMods = (sw: string) => ["fabric", "forge", "neoforge"].includes(sw);
+const isProxy = (sw: string) => sw === "velocity";
+// Velocity 4.x necesita Java 25; 3.4/3.5 funcionan con Java 21
+const proxyJava = (v: string) => (parseInt(v, 10) >= 4 ? 25 : 21);
 
 // Memoria sugerida según el software y la cantidad de jugadores
 function suggestRam(sw: string, players: number): number {
+  if (isProxy(sw)) return 1024;
   const base = isMods(sw) ? 4096 : 2048;
   const extra = Math.max(0, Math.ceil((players - 5) / 5)) * 512;
   return Math.min(12288, base + extra);
@@ -93,6 +99,7 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
   const [loadingV, setLoadingV] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [javas, setJavas] = useState<number[] | null>(null);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const software = f.software;
@@ -105,6 +112,18 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
         const list = (r.data.versions ?? []).filter((v) => /^\d+\.\d+(\.\d+)?$/.test(v));
         setVersions(list);
         setF((x) => ({ ...x, version: list.includes(x.version) ? x.version : list[0] ?? "" }));
+        // Proxy: la más nueva que funcione con el Java instalado
+        if (isProxy(software)) {
+          api.get<{ runtimes: { major: number }[] }>("/api/minecraft/java")
+            .then((j) => {
+              if (!alive) return;
+              const majors = j.data.runtimes.map((x) => x.major);
+              setJavas(majors);
+              const best = list.find((v) => majors.some((m) => m >= proxyJava(v)));
+              if (best) setF((x) => ({ ...x, version: best }));
+            })
+            .catch(() => {});
+        }
       })
       .catch(() => alive && setVersions([]))
       .finally(() => alive && setLoadingV(false));
@@ -118,7 +137,12 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
   };
 
   const suggested = useMemo(() => suggestRam(f.software, f.maxPlayers), [f.software, f.maxPlayers]);
+  const proxy = isProxy(f.software);
   const canNext = step !== 1 || (!!f.version && !loadingV);
+  // El proxy no tiene "cómo se juega"
+  const next = () => setStep(proxy && step === 1 ? 3 : step + 1);
+  const back = () => setStep(proxy && step === 3 ? 1 : step - 1);
+  const javaMissing = proxy && !!f.version && javas !== null && !javas.some((m) => m >= proxyJava(f.version));
   const ready = f.name.trim().length > 0 && !!f.version;
 
   const create = async () => {
@@ -134,7 +158,7 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
         ramMb: f.ramMb,
         hours: f.temporary ? f.hours : null,
         download: true,
-        settings: {
+        settings: proxy ? undefined : {
           gamemode: f.gamemode, difficulty: f.hardcore ? "hard" : f.difficulty, maxPlayers: f.maxPlayers, pvp: f.pvp,
           whitelist: f.whitelist, onlineMode: f.onlineMode, hardcore: f.hardcore, levelType: f.levelType,
           seed: f.seed.trim() || undefined, motd: f.motd.trim() || undefined, commandBlocks: f.commandBlocks,
@@ -151,14 +175,14 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
     <div className="mc-modal-overlay" onClick={onClose}>
       <div className="mc-modal cw" role="dialog" aria-label="Crear servidor" onClick={(e) => e.stopPropagation()}>
         <div className="mc-modal-header">
-          <h2 className="mc-modal-title">Nuevo servidor de Minecraft</h2>
+          <h2 className="mc-modal-title">{proxy ? "Nueva red de servidores" : "Nuevo servidor de Minecraft"}</h2>
           <button className="mc-modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>
 
         <ol className="cw-steps" aria-label="Pasos">
           {STEPS.map((s, i) => (
             <li key={s} className={`${i === step ? "cw-step--on" : ""} ${i < step ? "cw-step--done" : ""}`}>
-              <button type="button" disabled={i > step} onClick={() => setStep(i)}><span>{i < step ? "✓" : i + 1}</span>{s}</button>
+              <button type="button" disabled={i > step || (proxy && i === 2)} onClick={() => setStep(i)}><span>{i < step ? "✓" : i + 1}</span>{proxy && i === 2 ? "—" : s}</button>
             </li>
           ))}
         </ol>
@@ -179,7 +203,23 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
             </>
           )}
 
-          {step === 1 && (
+          {step === 1 && proxy && (
+            <>
+              <p className="cw-lead">
+                <b>Velocity</b> es la puerta de entrada de la red: tus amigos se conectan solo a él y pasan entre servidores sin desconectarse.
+                Después, en su pestaña <b>Red</b>, eliges qué servidores (Paper o Purpur) van detrás.
+              </p>
+              <label className="cw-field">
+                <span>Versión de Velocity <small>(sirve para todas las versiones de Minecraft)</small></span>
+                <select className="input" value={f.version} disabled={loadingV} onChange={(e) => set("version", e.target.value)}>
+                  {loadingV ? <option>Cargando…</option> : versions.map((v, i) => <option key={v} value={v}>{v}{i === 0 ? " (la más nueva)" : ""} · Java {proxyJava(v)}</option>)}
+                </select>
+              </label>
+              {javaMissing && <p className="cw-warn">Velocity {f.version} necesita Java {proxyJava(f.version)} y este servidor no lo tiene instalado: elige una 3.x o instala Temurin {proxyJava(f.version)}.</p>}
+            </>
+          )}
+
+          {step === 1 && !proxy && (
             <>
               <p className="cw-lead">¿Con qué funciona? <b>Plugins</b> y <b>mods</b> no se mezclan: los plugins no se instalan en el juego de cada uno; los mods sí (todos necesitan los mismos).</p>
               <div className="cw-cards cw-cards--sm">
@@ -262,14 +302,14 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
               <div className="cw-group">
                 <span className="cw-label">Memoria RAM</span>
                 <div className="cw-chips">
-                  {RAMS.map((mb) => (
+                  {(proxy ? PROXY_RAMS : RAMS).map((mb) => (
                     <button key={mb} type="button" className={`cw-chip ${f.ramMb === mb ? "cw-chip--on" : ""}`} onClick={() => set("ramMb", mb)}>
                       {gb(mb)}{mb === suggested ? " ★" : ""}
                     </button>
                   ))}
                 </div>
                 <small className="cw-help">
-                  ★ Sugerido para {f.maxPlayers} jugadores con {SOFTWARE_LABEL[f.software] ?? f.software}: <b>{gb(suggested)}</b>.
+                  ★ Sugerido {proxy ? "para un proxy" : `para ${f.maxPlayers} jugadores`} con {SOFTWARE_LABEL[f.software] ?? f.software}: <b>{gb(suggested)}</b>.
                   {f.ramMb < suggested && " Con menos puede haber lag."}
                   {f.ramMb > suggested * 2 && " Es más de lo necesario: deja RAM libre para lo demás."}
                 </small>
@@ -301,12 +341,15 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
               <dl className="cw-summary">
                 <div><dt>Tipo</dt><dd>{PRESETS.find((p) => p.id === f.preset)?.title}</dd></div>
                 <div><dt>Software</dt><dd>{SOFTWARE_LABEL[f.software] ?? f.software} {f.version}</dd></div>
-                <div><dt>Juego</dt><dd>{GAMEMODES.find((g) => g.id === f.gamemode)?.label} · {f.hardcore ? "Extremo" : DIFFS.find((d) => d.id === f.difficulty)?.label} · mundo {LEVELS.find((l) => l.id === f.levelType)?.label.toLowerCase()}</dd></div>
-                <div><dt>Jugadores</dt><dd>hasta {f.maxPlayers}{f.whitelist ? " · solo amigos" : " · abierto"}{f.pvp ? " · con PvP" : " · sin PvP"}{f.onlineMode ? "" : " · sin cuenta premium"}</dd></div>
+                {!proxy && <div><dt>Juego</dt><dd>{GAMEMODES.find((g) => g.id === f.gamemode)?.label} · {f.hardcore ? "Extremo" : DIFFS.find((d) => d.id === f.difficulty)?.label} · mundo {LEVELS.find((l) => l.id === f.levelType)?.label.toLowerCase()}</dd></div>}
+                {!proxy && <div><dt>Jugadores</dt><dd>hasta {f.maxPlayers}{f.whitelist ? " · solo amigos" : " · abierto"}{f.pvp ? " · con PvP" : " · sin PvP"}{f.onlineMode ? "" : " · sin cuenta premium"}</dd></div>}
                 <div><dt>Memoria</dt><dd>{gb(f.ramMb)}</dd></div>
                 <div><dt>Duración</dt><dd>{f.temporary ? `Temporal: se borra en ${HOURS.find((h) => h.h === f.hours)?.label}` : "Permanente"}</dd></div>
               </dl>
-              <p className="cw-help">Al crear se empieza a descargar {SOFTWARE_LABEL[f.software] ?? f.software} {f.version} de una vez, para que puedas encenderlo enseguida. Los jugadores de celular o consola (Bedrock) pueden entrar activando Geyser en "Red y Dominio".</p>
+              <p className="cw-help">
+                Al crear se empieza a descargar {SOFTWARE_LABEL[f.software] ?? f.software} {f.version} de una vez, para que puedas encenderlo enseguida.
+                {proxy ? " Después ve a su pestaña Red para conectar los servidores." : ' Los jugadores de celular o consola (Bedrock) pueden entrar activando Geyser en "Red y Dominio".'}
+              </p>
             </>
           )}
 
@@ -314,11 +357,11 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
         </div>
 
         <div className="mc-modal-footer">
-          <button type="button" className="mc-btn mc-btn--ghost" onClick={step === 0 ? onClose : () => setStep(step - 1)}>{step === 0 ? "Cancelar" : "← Atrás"}</button>
+          <button type="button" className="mc-btn mc-btn--ghost" onClick={step === 0 ? onClose : back}>{step === 0 ? "Cancelar" : "← Atrás"}</button>
           {step < STEPS.length - 1 ? (
-            <button type="button" className="mc-btn mc-btn--primary" disabled={!canNext} onClick={() => setStep(step + 1)}>Siguiente →</button>
+            <button type="button" className="mc-btn mc-btn--primary" disabled={!canNext} onClick={next}>Siguiente →</button>
           ) : (
-            <button type="button" className="mc-btn mc-btn--primary" disabled={!ready || busy} onClick={create}>{busy ? "Creando…" : "Crear servidor"}</button>
+            <button type="button" className="mc-btn mc-btn--primary" disabled={!ready || busy} onClick={create}>{busy ? "Creando…" : proxy ? "Crear red" : "Crear servidor"}</button>
           )}
         </div>
       </div>
