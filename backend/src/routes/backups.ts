@@ -1,7 +1,8 @@
 // =========================================================
-// RUTAS — Backups y tareas programadas (Minecraft, Terraria y TeamSpeak)
+// RUTAS — Backups y tareas programadas (Minecraft, Terraria, TeamSpeak y bots)
 // ---------------------------------------------------------
-//   /api/minecraft/...  y  /api/terraria/...  con las mismas rutas
+//   /api/minecraft/..., /api/terraria/..., /api/teamspeak/... y
+//   /api/bots/... con las mismas rutas
 // =========================================================
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -11,6 +12,7 @@ import type { BackupRow, BackupScope } from "../minecraft/backups";
 import { MC_CONFIG } from "../config/minecraft";
 import { TR_CONFIG } from "../config/terraria";
 import { TS_CONFIG } from "../config/teamspeak";
+import { BOT_CONFIG } from "../config/bots";
 
 type IdParams = { Params: { id: string } };
 
@@ -34,7 +36,9 @@ interface Backups {
 }
 
 interface GameBackups {
-  game: "minecraft" | "terraria" | "teamspeak";
+  game: "minecraft" | "terraria" | "teamspeak" | "bots";
+  perm: "minecraft" | "terraria" | "teamspeak" | "bot"; // clave de permisos
+  table: "minecraft" | "terraria" | "teamspeak" | "bot"; // prefijo de las tablas <x>_backups y <x>_schedules
   backups: Backups;
   schedules: ScheduleService;
   exists(id: number): Promise<boolean>;
@@ -45,6 +49,8 @@ interface GameBackups {
 export default async function backupRoutes(fastify: FastifyInstance) {
   register(fastify, {
     game: "minecraft",
+    perm: "minecraft",
+    table: "minecraft",
     backups: fastify.mcBackups,
     schedules: fastify.mcSchedules,
     exists: async (id) => !!(await fastify.minecraft.getInstance(id)),
@@ -53,6 +59,8 @@ export default async function backupRoutes(fastify: FastifyInstance) {
   });
   register(fastify, {
     game: "terraria",
+    perm: "terraria",
+    table: "terraria",
     backups: fastify.trBackups,
     schedules: fastify.trSchedules,
     exists: async (id) => !!(await fastify.terraria.get(id)),
@@ -61,16 +69,28 @@ export default async function backupRoutes(fastify: FastifyInstance) {
   });
   register(fastify, {
     game: "teamspeak",
+    perm: "teamspeak",
+    table: "teamspeak",
     backups: fastify.tsBackups,
     schedules: fastify.tsSchedules,
     exists: async (id) => !!(await fastify.teamspeak.get(id)),
     isRunning: (id) => fastify.teamspeak.mem(id).isRunning,
     dir: TS_CONFIG.backupsDir,
   });
+  register(fastify, {
+    game: "bots",
+    perm: "bot",
+    table: "bot",
+    backups: fastify.botBackups,
+    schedules: fastify.botSchedules,
+    exists: async (id) => !!fastify.bots.getMeta(id),
+    isRunning: (id) => fastify.bots.isRunning(id),
+    dir: BOT_CONFIG.backupsDir,
+  });
 }
 
 function register(fastify: FastifyInstance, g: GameBackups) {
-  const { game, backups, schedules } = g;
+  const { game, perm, table, backups, schedules } = g;
   const base = `/api/${game}`;
   // Todo lo de backups y tareas exige nivel "Gestionar" sobre el servidor.
   // Las rutas por backup/tarea buscan primero a qué servidor pertenecen.
@@ -80,9 +100,9 @@ function register(fastify: FastifyInstance, g: GameBackups) {
     const { rows } = await fastify.db.query(`SELECT instance_id FROM ${table} WHERE id = $1`, [id]);
     return rows[0]?.instance_id ?? null;
   };
-  const manage = { preHandler: [fastify.requireServer(game, "manage")] };
-  const manageBackup = { preHandler: [fastify.requireServer(game, "manage", lookup(`${game}_backups`, "backupId"))] };
-  const manageSchedule = { preHandler: [fastify.requireServer(game, "manage", lookup(`${game}_schedules`, "scheduleId"))] };
+  const manage = { preHandler: [fastify.requireServer(perm, "manage")] };
+  const manageBackup = { preHandler: [fastify.requireServer(perm, "manage", lookup(`${table}_backups`, "backupId"))] };
+  const manageSchedule = { preHandler: [fastify.requireServer(perm, "manage", lookup(`${table}_schedules`, "scheduleId"))] };
 
   const instanceOr404 = async (idStr: string, reply: FastifyReply) => {
     const id = parseInt(idStr);
@@ -139,7 +159,7 @@ function register(fastify: FastifyInstance, g: GameBackups) {
       try {
         backups.runInBackground(b.instance_id, "restore", async () => {
           await backups.restore(backupId, { safetyBackup: request.body?.safetyBackup !== false });
-          return "Backup restaurado. Ya puedes encender el servidor.";
+          return `Backup restaurado. Ya puedes encender ${game === "bots" ? "el bot" : "el servidor"}.`;
         });
         return reply.status(202).send({ success: true, started: true });
       } catch (err) {

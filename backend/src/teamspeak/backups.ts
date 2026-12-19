@@ -12,6 +12,7 @@
 import fs from 'fs'
 import path from 'path'
 import type { Pool } from 'pg'
+import { mirrorCopy, mirrorRemove, mirrorRemoveAll, mirrorStatus, resolveBackupFile, type MirrorStatus } from '../utils/backupMirror'
 import { TS_CONFIG } from '../config/teamspeak'
 import { runTar, listTar, type BackupKind, type BackupRow, type BackupScope } from '../minecraft/backups'
 import type { TeamSpeakManager } from './TeamSpeakManager'
@@ -74,14 +75,14 @@ export class TeamSpeakBackupService {
   }
 
   filePath(row: BackupRow): string {
-    return path.join(this.dirFor(row.instance_id), path.basename(row.file_name))
+    return resolveBackupFile('teamspeak', row.instance_id, path.join(this.dirFor(row.instance_id), path.basename(row.file_name)))
   }
 
-  diskInfo(): { freeBytes: number; totalBytes: number } | null {
+  diskInfo(): { freeBytes: number; totalBytes: number; mirror: MirrorStatus | null } | null {
     try {
       fs.mkdirSync(TS_CONFIG.backupsDir, { recursive: true })
       const s = fs.statfsSync(TS_CONFIG.backupsDir)
-      return { freeBytes: s.bavail * s.bsize, totalBytes: s.blocks * s.bsize }
+      return { freeBytes: s.bavail * s.bsize, totalBytes: s.blocks * s.bsize, mirror: mirrorStatus(TS_CONFIG.backupsDir) }
     } catch {
       return null
     }
@@ -128,6 +129,7 @@ export class TeamSpeakBackupService {
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
         [instanceId, fileName, size, scope, kind, opts.scheduleId ?? null, opts.note ?? null],
       )
+      void mirrorCopy('teamspeak', instanceId, outFile)
       inst.log(`[Panel] Backup listo (${(size / 1024 / 1024).toFixed(1)} MB)`)
       return rows[0]
     } catch (err) {
@@ -181,7 +183,8 @@ export class TeamSpeakBackupService {
   async remove(backupId: number): Promise<void> {
     const b = await this.get(backupId)
     if (!b) return
-    fs.rmSync(this.filePath(b), { force: true })
+    fs.rmSync(path.join(this.dirFor(b.instance_id), path.basename(b.file_name)), { force: true })
+    mirrorRemove('teamspeak', b.instance_id, b.file_name)
     await this.db.query('DELETE FROM teamspeak_backups WHERE id = $1', [backupId])
   }
 
@@ -197,5 +200,6 @@ export class TeamSpeakBackupService {
 
   removeAllFiles(instanceId: number): void {
     fs.rmSync(this.dirFor(instanceId), { recursive: true, force: true })
+    mirrorRemoveAll('teamspeak', instanceId)
   }
 }

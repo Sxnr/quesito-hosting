@@ -393,6 +393,29 @@ Un servidor apagado no puede avisar que se apagó: lo tiene que notar alguien de
 Opcional, para revisar también que la página responda desde internet: en **UptimeRobot** crea un monitor HTTP(s) a
 `https://dashboard.quesitohosting.shop/api/health` cada 5 minutos.
 
+### 10.4 Backups en otro disco (opcional)
+Los backups de Minecraft, Terraria, TeamSpeak y bots se guardan en el mismo disco que los servidores. Si ese disco
+muere, se pierden los dos. Con un segundo disco (o un pendrive grande) el panel guarda una copia de cada backup:
+
+1. Conecta el disco y busca su UUID con `lsblk -f`. Móntalo siempre en el mismo lugar agregando a `/etc/fstab`
+   (con `nofail` el equipo arranca igual si el disco no está):
+   ```
+   UUID=<el-uuid>  /mnt/respaldo  ext4  defaults,nofail  0  2
+   ```
+   ```bash
+   sudo mkdir -p /mnt/respaldo && sudo mount -a
+   sudo mkdir -p /mnt/respaldo/quesito && sudo chown quesito:quesito /mnt/respaldo/quesito
+   ```
+2. En `backend/.env`:
+   ```
+   BACKUP_MIRROR_DIR=/mnt/respaldo/quesito
+   ```
+3. `sudo quesito reiniciar`. Al arrancar copia los backups que ya tenías; desde ahí cada backup nuevo se copia solo.
+
+La retención es la misma: si una tarea conserva los 7 últimos, en el otro disco también quedan 7. Si el archivo
+original se pierde, **Restaurar** y **Descargar** usan la copia. La pestaña **Backups** muestra el espacio libre del
+otro disco y avisa si no está montado o si por error apunta al mismo disco.
+
 ## 11. Funciones extra del panel
 
 ### 11.1 Enrutador de Minecraft por dominio (un solo puerto)
@@ -432,6 +455,12 @@ sudo apt install -y python3-venv
 ```
 
 Los bots ya **no** reciben las variables del panel (base de datos, JWT…): solo las de su propio `.env`.
+
+### 11.5b Backups y tareas de los bots
+Cada bot tiene las pestañas **Backups** y **Tareas**, igual que los servidores. El backup guarda el código, los datos y
+el `.env` (sin `node_modules` ni `.venv`, que se reinstalan solos); el "completo" suma el historial de git. Las tareas
+pueden hacer backups diarios (con cuántos conservar), reiniciar, encender o apagar el bot. Quedan en
+`<BOTS_DIR>/.backups/<id>/` (o `BOTS_BACKUPS_DIR`) y también se copian al otro disco si configuraste el §10.4.
 
 ### 11.6 Comando `quesito`
 `actualizar.sh` lo instala en `/usr/local/bin`. Lo más útil:

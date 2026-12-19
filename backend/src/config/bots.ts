@@ -6,11 +6,14 @@
 
 import path from 'path'
 
+const baseDir = process.env.BOTS_DIR || path.join(process.cwd(), 'bots')
+
 export const BOT_CONFIG = {
   // Directorio base donde viven los bots (disco del host)
-  baseDir:
-    process.env.BOTS_DIR ||
-    path.join(process.cwd(), 'bots'),
+  baseDir,
+
+  // Backups .tar.gz de los bots (por defecto <BOTS_DIR>/.backups)
+  backupsDir: process.env.BOTS_BACKUPS_DIR || path.join(baseDir, '.backups'),
 
   // Comando de arranque por defecto (puede sobreescribirse por bot)
   defaultRunCommand: process.env.BOT_RUN_CMD || 'npm start',

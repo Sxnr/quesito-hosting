@@ -10,6 +10,7 @@
 import fs from 'fs'
 import path from 'path'
 import type { Pool } from 'pg'
+import { mirrorCopy, mirrorRemove, mirrorRemoveAll, mirrorStatus, resolveBackupFile, type MirrorStatus } from '../utils/backupMirror'
 import { TR_CONFIG } from '../config/terraria'
 import { runTar, listTar, type BackupKind, type BackupRow, type BackupScope } from '../minecraft/backups'
 import type { TerrariaManager } from './TerrariaManager'
@@ -68,14 +69,14 @@ export class TerrariaBackupService {
   }
 
   filePath(row: BackupRow): string {
-    return path.join(this.dirFor(row.instance_id), path.basename(row.file_name))
+    return resolveBackupFile('terraria', row.instance_id, path.join(this.dirFor(row.instance_id), path.basename(row.file_name)))
   }
 
-  diskInfo(): { freeBytes: number; totalBytes: number } | null {
+  diskInfo(): { freeBytes: number; totalBytes: number; mirror: MirrorStatus | null } | null {
     try {
       fs.mkdirSync(TR_CONFIG.backupsDir, { recursive: true })
       const s = fs.statfsSync(TR_CONFIG.backupsDir)
-      return { freeBytes: s.bavail * s.bsize, totalBytes: s.blocks * s.bsize }
+      return { freeBytes: s.bavail * s.bsize, totalBytes: s.blocks * s.bsize, mirror: mirrorStatus(TR_CONFIG.backupsDir) }
     } catch {
       return null
     }
@@ -126,6 +127,7 @@ export class TerrariaBackupService {
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
         [instanceId, fileName, size, scope, kind, opts.scheduleId ?? null, opts.note ?? null],
       )
+      void mirrorCopy('terraria', instanceId, outFile)
       if (live) inst.log(`[Panel] Backup listo (${(size / 1024 / 1024).toFixed(1)} MB)`)
       return rows[0]
     } catch (err) {
@@ -186,7 +188,8 @@ export class TerrariaBackupService {
   async remove(backupId: number): Promise<void> {
     const b = await this.get(backupId)
     if (!b) return
-    fs.rmSync(this.filePath(b), { force: true })
+    fs.rmSync(path.join(this.dirFor(b.instance_id), path.basename(b.file_name)), { force: true })
+    mirrorRemove('terraria', b.instance_id, b.file_name)
     await this.db.query('DELETE FROM terraria_backups WHERE id = $1', [backupId])
   }
 
@@ -202,5 +205,6 @@ export class TerrariaBackupService {
 
   removeAllFiles(instanceId: number): void {
     fs.rmSync(this.dirFor(instanceId), { recursive: true, force: true })
+    mirrorRemoveAll('terraria', instanceId)
   }
 }

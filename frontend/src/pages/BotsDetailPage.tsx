@@ -15,13 +15,19 @@ import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
 import LogDownloadButton from '../components/LogDownloadButton'
 import BotAutoDeploy from '../components/bots/BotAutoDeploy'
+import BackupsTab from '../components/minecraft/BackupsTab'
+import SchedulesTab from '../components/minecraft/SchedulesTab'
 
-type Tab = 'console' | 'files' | 'config'
+type Tab = 'console' | 'files' | 'config' | 'backups' | 'schedules'
+const TABS: Tab[] = ['console', 'files', 'config', 'backups', 'schedules']
+const TAB_LABEL: Record<Tab, string> = {
+  console: 'Consola', files: 'Archivos', config: 'Configuración', backups: 'Backups', schedules: 'Tareas',
+}
 
 // Qué pestañas puede abrir cada nivel de acceso
 function tabAllowed(t: Tab, bot: Bot): boolean {
   if (t === 'files') return can(bot.access, 'files')
-  if (t === 'config') return can(bot.access, 'manage')
+  if (t === 'config' || t === 'backups' || t === 'schedules') return can(bot.access, 'manage')
   return true
 }
 
@@ -406,11 +412,11 @@ export default function BotsDetailPage() {
 
         {/* Tabs */}
         <div className="bot-tabs">
-          {(['console', 'files', 'config'] as Tab[]).filter(t => tabAllowed(t, bot)).map(t => (
+          {TABS.filter(t => tabAllowed(t, bot)).map(t => (
             <button key={t}
               className={`bot-tab ${activeTab === t ? 'bot-tab--active' : ''}`}
               onClick={() => setActiveTab(t)}>
-              {t === 'console' ? 'Consola' : t === 'files' ? 'Archivos' : 'Configuración'}
+              {TAB_LABEL[t]}
             </button>
           ))}
         </div>
@@ -671,6 +677,14 @@ export default function BotsDetailPage() {
             </div>
             )}
           </div>
+        )}
+
+        {activeTab === 'backups' && tabAllowed('backups', bot) && (
+          <BackupsTab game="bots" instanceId={bot.id} status={!bot.status || bot.status === 'crashed' ? 'offline' : bot.status} />
+        )}
+
+        {activeTab === 'schedules' && tabAllowed('schedules', bot) && (
+          <SchedulesTab game="bots" instanceId={bot.id} />
         )}
 
       </div>

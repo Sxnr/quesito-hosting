@@ -28,6 +28,9 @@ import processesRoutes from "./routes/processes";
 import settingsRoutes from "./routes/settings";
 import powerRoutes from "./routes/power";
 import { BOT_CONFIG } from "./config/bots";
+import { MC_CONFIG } from "./config/minecraft";
+import { TR_CONFIG } from "./config/terraria";
+import { TS_CONFIG } from "./config/teamspeak";
 import { MinecraftManager } from "./minecraft/MinecraftManager";
 import { DatabaseManager } from "./services/databases";
 import { WebHostingManager } from "./services/webhosting";
@@ -37,6 +40,8 @@ import { BackupService } from "./minecraft/backups";
 import { ScheduleService } from "./minecraft/scheduler";
 import { TerrariaBackupService } from "./terraria/backups";
 import { TeamSpeakBackupService } from "./teamspeak/backups";
+import { BotBackupService } from "./bots/backups";
+import { mirrorCatchUp, mirrorDir } from "./utils/backupMirror";
 import { MonitorService } from "./services/monitor";
 import { RouterService } from "./minecraft/routerService";
 import { TerrariaManager } from "./terraria/TerrariaManager";
@@ -99,6 +104,8 @@ declare module "fastify" {
     trSchedules: ScheduleService;
     tsBackups: TeamSpeakBackupService;
     tsSchedules: ScheduleService;
+    botBackups: BotBackupService;
+    botSchedules: ScheduleService;
     monitor: MonitorService;
     changelog: ChangelogService;
     terraria: TerrariaManager;
@@ -343,6 +350,32 @@ async function bootstrap() {
   }
   fastify.decorate("bots", bots);
 
+  // Backups y tareas programadas de los bots (sin avisos: no hay chat)
+  const botBackups = new BotBackupService(fastify.db, bots);
+  const botSchedules = new ScheduleService(fastify.db, {
+    table: "bot_schedules",
+    label: "bots",
+    actions: ["backup", "restart", "stop", "start"],
+    noWarnings: true,
+    inst: (id) => {
+      const rt = bots.getRuntime(id);
+      return { status: rt?.status ?? "offline", isRunning: bots.isRunning(id), sendCommand: () => {} };
+    },
+    start: async (id) => { bots.startBot(id); },
+    stop: async (id) => { bots.stopBot(id); await botBackups.waitStopped(id); },
+    restart: async (id) => { bots.stopBot(id); await botBackups.waitStopped(id); bots.startBot(id); },
+  }, botBackups, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await botSchedules.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar las tareas de los bots: ${(err as Error).message}`);
+  }
+  fastify.decorate("botBackups", botBackups);
+  fastify.decorate("botSchedules", botSchedules);
+
   const terraria = new TerrariaManager(fastify.db);
   try {
     await terraria.init();
@@ -408,6 +441,16 @@ async function bootstrap() {
   }
   fastify.decorate("trBackups", trBackups);
   fastify.decorate("trSchedules", trSchedules);
+
+  // Copia al otro disco los backups que falten (en segundo plano)
+  if (mirrorDir()) {
+    void mirrorCatchUp({
+      minecraft: MC_CONFIG.backupsDir,
+      terraria: TR_CONFIG.backupsDir,
+      teamspeak: TS_CONFIG.backupsDir,
+      bots: BOT_CONFIG.backupsDir,
+    }).then((n) => { if (n) fastify.log.info(`💾 ${n} backup(s) copiados a ${mirrorDir()}`); });
+  }
 
   // Monitoreo: historial de métricas + alertas a Discord
   const monitor = new MonitorService(fastify.db, minecraft, bots, terraria, teamspeak, {
@@ -483,6 +526,7 @@ async function bootstrap() {
     mcSchedules.stopAll();
     trSchedules.stopAll();
     tsSchedules.stopAll();
+    botSchedules.stopAll();
     monitor.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga

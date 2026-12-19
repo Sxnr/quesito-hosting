@@ -1,5 +1,5 @@
 // =========================================================
-// TAREAS PROGRAMADAS (Minecraft, Terraria y TeamSpeak)
+// TAREAS PROGRAMADAS (Minecraft, Terraria, TeamSpeak y bots)
 // ---------------------------------------------------------
 // Cada fila de <juego>_schedules es un cron (min hora díaMes
 // mes díaSemana) en la zona horaria MC_TIMEZONE que ejecuta:
@@ -37,10 +37,12 @@ export interface ScheduleRow {
 
 // Lo que el programador necesita de cada juego
 export interface ScheduleTarget {
-  table: 'minecraft_schedules' | 'terraria_schedules' | 'teamspeak_schedules'
+  table: 'minecraft_schedules' | 'terraria_schedules' | 'teamspeak_schedules' | 'bot_schedules'
   label: string
   // Acciones permitidas (TeamSpeak no tiene consola de comandos)
   actions?: ScheduleAction[]
+  // Sin chat donde avisar (bots): reinicia/apaga sin cuenta regresiva
+  noWarnings?: boolean
   inst(id: number): { status: string; isRunning: boolean; sendCommand(cmd: string): void }
   start(id: number): Promise<void>
   stop(id: number): Promise<void>
@@ -184,7 +186,7 @@ export class ScheduleService {
   // Avisos en el chat antes de reiniciar/apagar: a los N min, 1 min y 10 s
   private async countdown(instanceId: number, minutes: number, verb: string): Promise<void> {
     const inst = this.target.inst(instanceId)
-    if (minutes <= 0 || inst.status !== 'online') return
+    if (this.target.noWarnings || minutes <= 0 || inst.status !== 'online') return
     const say = (t: string) => inst.sendCommand(`say ${t}`)
     say(`El servidor se ${verb} en ${minutes} minuto${minutes === 1 ? '' : 's'}`)
     if (minutes > 1) {

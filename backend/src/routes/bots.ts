@@ -79,6 +79,7 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
       try {
         await fastify.bots.deleteBot(id)
+        await fastify.botBackups.removeAll(id)
         await fastify.perms.removeServer('bot', id)
         return { success: true }
       }

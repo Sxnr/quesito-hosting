@@ -431,6 +431,9 @@ export class BotManager {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
   }
 
+  // Línea en la consola del bot (también la usan los backups)
+  log(id: number, line: string): void { this.pushLog(id, line) }
+
   private pushLog(id: number, line: string): void {
     const rt = this.runtimes.get(id)
     if (!rt) return

@@ -29,6 +29,44 @@ function fmtBytes(n: number) {
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
+type Game = "minecraft" | "terraria" | "teamspeak" | "bots";
+
+// Textos de cada juego: [solo datos, completo, etiqueta corta de "solo datos", explicación]
+const TEXTS: Record<Game, { world: string; full: string; short: string; help: string }> = {
+  minecraft: {
+    world: "Solo el mundo",
+    full: "Servidor completo (mods, config, mundo)",
+    short: "Mundo",
+    help: "Si el servidor está encendido, el backup se hace en caliente (se pausa el guardado unos segundos, los jugadores no se desconectan).",
+  },
+  terraria: {
+    world: "Solo los mundos",
+    full: "Servidor completo (mundos, ajustes, TShock)",
+    short: "Mundo",
+    help: "Si el servidor está encendido, primero se guarda el mundo y luego se copia (los jugadores no se desconectan).",
+  },
+  teamspeak: {
+    world: "Datos (canales, grupos, permisos)",
+    full: "Completo (datos + archivos subidos)",
+    short: "Datos",
+    help: "Guarda canales, grupos, permisos, usuarios registrados y baneos. Se puede hacer con el servidor encendido (nadie se desconecta); para restaurar hay que apagarlo.",
+  },
+  bots: {
+    world: "Archivos del bot y .env",
+    full: "Completo (+ historial de git)",
+    short: "Archivos",
+    help: "Guarda el código, los datos y el .env del bot (sin node_modules ni .venv: se reinstalan solos). Se puede hacer con el bot encendido; para restaurar hay que apagarlo.",
+  },
+};
+
+interface Mirror {
+  dir: string;
+  ok: boolean;
+  sameDisk: boolean | null;
+  freeBytes: number | null;
+  last: { at: string; ok: boolean; message: string } | null;
+}
+
 const fmtDate = (s: string) =>
   new Date(s).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" });
 
@@ -39,10 +77,11 @@ export default function BackupsTab({
 }: {
   instanceId: number;
   status: string;
-  game?: "minecraft" | "terraria" | "teamspeak";
+  game?: Game;
 }) {
+  const t = TEXTS[game];
   const [backups, setBackups] = useState<Backup[] | null>(null);
-  const [disk, setDisk] = useState<{ freeBytes: number; totalBytes: number } | null>(null);
+  const [disk, setDisk] = useState<{ freeBytes: number; totalBytes: number; mirror?: Mirror | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState<"world" | "full">("world");
   const [working, setWorking] = useState<string | null>(null);
@@ -104,12 +143,14 @@ export default function BackupsTab({
 
   const restore = async (b: Backup) => {
     if (status !== "offline") {
-      toast.error("Apaga el servidor antes de restaurar");
+      toast.error(game === "bots" ? "Apaga el bot antes de restaurar" : "Apaga el servidor antes de restaurar");
       return;
     }
     const ok = window.confirm(
       `¿Restaurar el backup del ${fmtDate(b.created_at)}?\n\n` +
-        `Se reemplazará ${b.scope === "world" ? "el mundo actual" : "todo el servidor"} por el del backup. ` +
+        (game === "bots"
+          ? "Se reemplazarán los archivos y el .env del bot por los del backup (las dependencias se conservan). "
+          : `Se reemplazará ${b.scope === "world" ? "el mundo actual" : "todo el servidor"} por el del backup. `) +
         `Antes se guardará una copia de lo actual ("Antes de restaurar").`,
     );
     if (!ok) return;
@@ -149,10 +190,8 @@ export default function BackupsTab({
               value={scope}
               onChange={(e) => setScope(e.target.value as "world" | "full")}
             >
-              <option value="world">{game === "teamspeak" ? "Datos (canales, grupos, permisos)" : game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
-              <option value="full">
-                {game === "teamspeak" ? "Completo (datos + archivos subidos)" : game === "terraria" ? "Servidor completo (mundos, ajustes, TShock)" : "Servidor completo (mods, config, mundo)"}
-              </option>
+              <option value="world">{t.world}</option>
+              <option value="full">{t.full}</option>
             </select>
             <button
               className="mc-btn mc-btn--primary"
@@ -165,11 +204,7 @@ export default function BackupsTab({
         </div>
 
         <p className="mcd-empty-text" style={{ marginTop: 0 }}>
-          {game === "teamspeak"
-            ? "Guarda canales, grupos, permisos, usuarios registrados y baneos. Se puede hacer con el servidor encendido (nadie se desconecta); para restaurar hay que apagarlo."
-            : game === "terraria"
-            ? "Si el servidor está encendido, primero se guarda el mundo y luego se copia (los jugadores no se desconectan)."
-            : "Si el servidor está encendido, el backup se hace en caliente (se pausa el guardado unos segundos, los jugadores no se desconectan)."}
+          {t.help}
           {disk && (
             <>
               {" "}
@@ -178,6 +213,17 @@ export default function BackupsTab({
           )}
           {backups && backups.length > 0 && <> Estos backups ocupan {fmtBytes(total)}.</>}
         </p>
+
+        {disk?.mirror && (
+          <p className={`mcd-mirror ${disk.mirror.ok && disk.mirror.last?.ok !== false ? "" : "mcd-mirror--bad"}`}>
+            💾 Copia en otro disco: <code>{disk.mirror.dir}</code>
+            {!disk.mirror.ok
+              ? " — no está disponible (¿el disco está montado?). Los backups se siguen haciendo, pero sin copia."
+              : disk.mirror.freeBytes !== null && <> · libre {fmtBytes(disk.mirror.freeBytes)}</>}
+            {disk.mirror.ok && disk.mirror.sameDisk && " · ⚠️ está en el mismo disco que los backups, no protege si el disco falla."}
+            {disk.mirror.last && !disk.mirror.last.ok && <> · ⚠️ {disk.mirror.last.message}</>}
+          </p>
+        )}
 
         {backups === null && <p className="mcd-empty-text">Cargando...</p>}
         {backups?.length === 0 && (
@@ -197,7 +243,7 @@ export default function BackupsTab({
                 <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                   <div style={{ fontWeight: 600 }}>{fmtDate(b.created_at)}</div>
                   <div style={{ fontSize: 12, opacity: 0.7 }}>
-                    {KIND_LABEL[b.kind]} · {b.scope === "world" ? (game === "teamspeak" ? "Datos" : "Mundo") : "Completo"} ·{" "}
+                    {KIND_LABEL[b.kind]} · {b.scope === "world" ? t.short : "Completo"} ·{" "}
                     {fmtBytes(Number(b.size_bytes))}
                     {b.note ? ` · ${b.note}` : ""}
                   </div>
@@ -210,7 +256,7 @@ export default function BackupsTab({
                     className="mc-btn mc-btn--warning mc-btn--sm"
                     onClick={() => restore(b)}
                     disabled={!!working}
-                    title={status !== "offline" ? "Apaga el servidor para restaurar" : ""}
+                    title={status !== "offline" ? (game === "bots" ? "Apaga el bot para restaurar" : "Apaga el servidor para restaurar") : ""}
                   >
                     {working === `restore-${b.id}` ? "Restaurando..." : "Restaurar"}
                   </button>

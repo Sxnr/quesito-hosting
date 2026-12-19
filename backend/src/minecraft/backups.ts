@@ -11,6 +11,7 @@ import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
 import type { Pool } from 'pg'
+import { mirrorCopy, mirrorRemove, mirrorRemoveAll, mirrorStatus, resolveBackupFile, type MirrorStatus } from '../utils/backupMirror'
 import { MC_CONFIG } from '../config/minecraft'
 import type { MinecraftManager } from './MinecraftManager'
 
@@ -127,15 +128,15 @@ export class BackupService {
   }
 
   filePath(row: BackupRow): string {
-    return path.join(this.dirFor(row.instance_id), path.basename(row.file_name))
+    return resolveBackupFile('minecraft', row.instance_id, path.join(this.dirFor(row.instance_id), path.basename(row.file_name)))
   }
 
   // Espacio libre en el disco de los backups
-  diskInfo(): { freeBytes: number; totalBytes: number } | null {
+  diskInfo(): { freeBytes: number; totalBytes: number; mirror: MirrorStatus | null } | null {
     try {
       fs.mkdirSync(MC_CONFIG.backupsDir, { recursive: true })
       const s = fs.statfsSync(MC_CONFIG.backupsDir)
-      return { freeBytes: s.bavail * s.bsize, totalBytes: s.blocks * s.bsize }
+      return { freeBytes: s.bavail * s.bsize, totalBytes: s.blocks * s.bsize, mirror: mirrorStatus(MC_CONFIG.backupsDir) }
     } catch {
       return null
     }
@@ -193,6 +194,7 @@ export class BackupService {
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
         [instanceId, fileName, size, scope, kind, opts.scheduleId ?? null, opts.note ?? null],
       )
+      void mirrorCopy('minecraft', instanceId, outFile)
       if (live) instance.log(`[Panel] Backup listo (${(size / 1024 / 1024).toFixed(1)} MB)`)
       return rows[0]
     } catch (err) {
@@ -243,7 +245,8 @@ export class BackupService {
   async remove(backupId: number): Promise<void> {
     const b = await this.get(backupId)
     if (!b) return
-    fs.rmSync(this.filePath(b), { force: true })
+    fs.rmSync(path.join(this.dirFor(b.instance_id), path.basename(b.file_name)), { force: true })
+    mirrorRemove('minecraft', b.instance_id, b.file_name)
     await this.db.query('DELETE FROM minecraft_backups WHERE id = $1', [backupId])
   }
 
@@ -261,5 +264,6 @@ export class BackupService {
   // Al borrar una instancia: borra también sus archivos de backup
   removeAllFiles(instanceId: number): void {
     fs.rmSync(this.dirFor(instanceId), { recursive: true, force: true })
+    mirrorRemoveAll('minecraft', instanceId)
   }
 }

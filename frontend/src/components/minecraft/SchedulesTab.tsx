@@ -90,6 +90,8 @@ const EMPTY = {
   only_if_online: false,
 };
 
+type Game = "minecraft" | "terraria" | "teamspeak" | "bots";
+
 function ScheduleForm({
   instanceId,
   game,
@@ -97,7 +99,7 @@ function ScheduleForm({
   onCancel,
 }: {
   instanceId: number;
-  game: "minecraft" | "terraria" | "teamspeak";
+  game: Game;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -116,7 +118,7 @@ function ScheduleForm({
         command: f.command,
         scope: f.scope,
         keep: f.keep,
-        warn_minutes: f.warn_minutes,
+        warn_minutes: game === "bots" ? 0 : f.warn_minutes,
         only_if_online: f.only_if_online,
       });
       toast.success("Tarea creada");
@@ -136,10 +138,10 @@ function ScheduleForm({
           <label>Qué hacer</label>
           <select value={f.action} onChange={(e) => set("action", e.target.value as Action)}>
             <option value="backup">Hacer un backup</option>
-            <option value="restart">Reiniciar (con aviso{game === "teamspeak" ? " a los conectados" : " en el chat"})</option>
-            <option value="stop">Apagar (con aviso en el chat)</option>
+            <option value="restart">{game === "bots" ? "Reiniciar" : `Reiniciar (con aviso${game === "teamspeak" ? " a los conectados" : " en el chat"})`}</option>
+            <option value="stop">{game === "bots" ? "Apagar" : "Apagar (con aviso en el chat)"}</option>
             <option value="start">Encender</option>
-            {game !== "teamspeak" && <option value="command">Enviar un comando</option>}
+            {game !== "teamspeak" && game !== "bots" && <option value="command">Enviar un comando</option>}
           </select>
         </div>
         <div className="mcd-form-row">
@@ -200,8 +202,8 @@ function ScheduleForm({
             <div className="mcd-form-row">
               <label>Qué guardar</label>
               <select value={f.scope} onChange={(e) => set("scope", e.target.value as "world" | "full")}>
-                <option value="world">{game === "teamspeak" ? "Datos (canales, permisos)" : game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
-                <option value="full">{game === "teamspeak" ? "Completo (+ archivos subidos)" : "Servidor completo"}</option>
+                <option value="world">{game === "bots" ? "Archivos del bot y .env" : game === "teamspeak" ? "Datos (canales, permisos)" : game === "terraria" ? "Solo los mundos" : "Solo el mundo"}</option>
+                <option value="full">{game === "bots" ? "Completo (+ historial de git)" : game === "teamspeak" ? "Completo (+ archivos subidos)" : "Servidor completo"}</option>
               </select>
             </div>
             <div className="mcd-form-row">
@@ -217,7 +219,7 @@ function ScheduleForm({
           </>
         )}
 
-        {(f.action === "restart" || f.action === "stop") && (
+        {game !== "bots" && (f.action === "restart" || f.action === "stop") && (
           <div className="mcd-form-row">
             <label>Avisar en el chat antes</label>
             <select value={f.warn_minutes} onChange={(e) => set("warn_minutes", parseInt(e.target.value))}>
@@ -263,7 +265,7 @@ function ScheduleForm({
             checked={f.only_if_online}
             onChange={(e) => set("only_if_online", e.target.checked)}
           />
-          Solo si el servidor está encendido (si está apagado, el mundo no cambió)
+          {game === "bots" ? "Solo si el bot está encendido" : "Solo si el servidor está encendido (si está apagado, el mundo no cambió)"}
         </label>
       )}
 
@@ -284,7 +286,7 @@ export default function SchedulesTab({
   game = "minecraft",
 }: {
   instanceId: number;
-  game?: "minecraft" | "terraria" | "teamspeak";
+  game?: Game;
 }) {
   const [list, setList] = useState<Schedule[] | null>(null);
   const [tz, setTz] = useState("");
@@ -364,7 +366,7 @@ export default function SchedulesTab({
         </div>
         <p className="mcd-empty-text" style={{ marginTop: 0 }}>
           Horarios en la zona {tz || "del servidor"}. Recomendado: un backup diario de madrugada
-          {game === "teamspeak" ? ". Los avisos de reinicio llegan como mensaje a todos los conectados." : game === "terraria" ? "." : " y un reinicio diario para liberar memoria (sobre todo con modpacks)."}
+          {game === "bots" ? ". Los bots se reinician sin aviso (no tienen chat)." : game === "teamspeak" ? ". Los avisos de reinicio llegan como mensaje a todos los conectados." : game === "terraria" ? "." : " y un reinicio diario para liberar memoria (sobre todo con modpacks)."}
         </p>
 
         {list === null && <p className="mcd-empty-text">Cargando...</p>}
