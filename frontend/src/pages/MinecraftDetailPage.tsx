@@ -12,6 +12,7 @@ import { DownloadJarModal } from "../components/DownloadJarModal";
 import MinecraftNetworkTab from "../components/MinecraftNetworkTab";
 import BackupsTab from "../components/minecraft/BackupsTab";
 import AddonsTab from "../components/minecraft/AddonsTab";
+import FriendsPack from "../components/minecraft/FriendsPack";
 import { ADDON_KIND } from "../components/minecraft/addonKind";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import EventsPanel from "../components/minecraft/EventsPanel";
@@ -210,7 +211,12 @@ export default function MinecraftDetailPage() {
           />
         )}
         {tabOk && activeTab === "files" && <FilesTab instance={instance} onChanged={loadInstance} />}
-        {tabOk && activeTab === "addons" && <AddonsTab instanceId={instance.id} running={instance.status !== "offline"} />}
+        {tabOk && activeTab === "addons" && (
+          <>
+            {ADDON_KIND[instance.software] === "mod" && <FriendsPack instanceId={instance.id} access={instance.access} />}
+            <AddonsTab instanceId={instance.id} running={instance.status !== "offline"} />
+          </>
+        )}
         {tabOk && activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
         {tabOk && activeTab === "schedules" && (
           <>

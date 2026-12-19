@@ -22,6 +22,7 @@ import minecraftWorldRoutes from "./routes/minecraftWorld";
 import minecraftMapRoutes from "./routes/minecraftMap";
 import minecraftManageRoutes from "./routes/minecraftManage";
 import minecraftEventsRoutes from "./routes/minecraftEvents";
+import minecraftFriendsPackRoutes from "./routes/minecraftFriendsPack";
 import { EventService } from "./minecraft/events";
 import { HeartbeatService } from "./services/heartbeat";
 import { resumeRunning, saveRunning, shutdownAll, type Service } from "./services/lifecycle";
@@ -527,6 +528,7 @@ async function bootstrap() {
   await fastify.register(minecraftMapRoutes);
   await fastify.register(minecraftManageRoutes);
   await fastify.register(minecraftEventsRoutes);
+  await fastify.register(minecraftFriendsPackRoutes);
 
   // Salud del panel (sin datos privados): /health local y /api/health
   // desde afuera (UptimeRobot u otro monitor, pasa por Nginx)
