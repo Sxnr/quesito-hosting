@@ -86,3 +86,19 @@
   .cw-step--on button { font-size: var(--text-xs); gap: 6px; }
   .cw-summary > div { grid-template-columns: 1fr; gap: 0; }
 }
+
+/* ── Eventos programados ── */
+.ev-form { margin-bottom: var(--space-3); }
+.ev-cmds { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.ev-cmds textarea { resize: vertical; min-height: 84px; font-size: var(--text-xs); }
+.ev-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.ev-item {
+  display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center;
+  padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface);
+}
+.ev-item--live { border-color: var(--color-green); background: linear-gradient(135deg, var(--color-green-dim), transparent 70%); }
+.ev-icon { font-size: 1.6rem; line-height: 1; }
+.ev-info { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ev-info small { color: var(--color-text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.ev-live { font-size: 10px; font-weight: 700; letter-spacing: .05em; color: var(--color-green); margin-left: 6px; white-space: nowrap; }
+.ev-actions { display: flex; flex-wrap: wrap; gap: 6px; }

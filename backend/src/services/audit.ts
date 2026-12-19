@@ -40,7 +40,7 @@ const VERBS: Record<string, string> = {
   upload: 'Subir archivo', file: 'Archivo', files: 'Archivos', config: 'Configuración', env: 'Variables',
   pull: 'git pull', redeploy: 'Redeploy', webhook: 'Auto-deploy', ssl: 'HTTPS', adminer: 'Abrir Adminer',
   password: 'Contraseña', network: 'Dominio', subdomain: 'Dominio', router: 'Enrutador', plugins: 'Plugins',
-  mods: 'Mods', bedrock: 'Bedrock', action: 'Jugador', list: 'Lista de jugadores', whitelist: 'Whitelist', say: 'Mensaje a todos', graves: 'Tumbas', permissions: 'Permisos', schedules: 'Tarea programada', world: 'Mundo', motd: 'MOTD', icon: 'Ícono del servidor', welcome: 'Bienvenida y reglas', pregen: 'Pre-generar mundo', map: 'Mapa del mundo', session: 'Abrir mapa', clone: 'Clonar servidor', version: 'Cambiar versión', expiry: 'Duración (temporal)', seasons: 'Temporada', control: 'Pre-generar (pausa/continuar)',
+  mods: 'Mods', bedrock: 'Bedrock', action: 'Jugador', list: 'Lista de jugadores', whitelist: 'Whitelist', say: 'Mensaje a todos', graves: 'Tumbas', permissions: 'Permisos', schedules: 'Tarea programada', world: 'Mundo', motd: 'MOTD', icon: 'Ícono del servidor', welcome: 'Bienvenida y reglas', pregen: 'Pre-generar mundo', map: 'Mapa del mundo', session: 'Abrir mapa', clone: 'Clonar servidor', version: 'Cambiar versión', expiry: 'Duración (temporal)', seasons: 'Temporada', control: 'Pre-generar (pausa/continuar)', events: 'Evento programado',
   login: 'Inicio de sesión', '2fa': 'Verificación en dos pasos', logout: 'Cierre de sesión',
 }
 const METHOD: Record<string, string> = { POST: '', PUT: 'Cambiar', PATCH: 'Cambiar', DELETE: 'Borrar' }
@@ -48,6 +48,9 @@ const METHOD: Record<string, string> = { POST: '', PUT: 'Cambiar', PATCH: 'Cambi
 export function describe(method: string, route: string): string {
   const parts = route.split('/').filter((p) => p && p !== 'api' && !p.startsWith(':'))
   const last = parts[parts.length - 1] ?? ''
+  if (parts[parts.length - 2] === 'events' && (last === 'start' || last === 'end')) {
+    return last === 'start' ? 'Evento · Empezar ya' : 'Evento · Terminar ya'
+  }
   const verb = VERBS[last]
   if (verb) return method === 'DELETE' ? `Borrar · ${verb}` : verb
   const area = parts[0] ?? route

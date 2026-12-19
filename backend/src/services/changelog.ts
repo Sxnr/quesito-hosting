@@ -71,6 +71,15 @@ export class ChangelogService {
     return s.changelogWebhook || s.discordWebhook
   }
 
+  // Anuncio suelto (eventos de Minecraft, etc.) al webhook de Discord configurado
+  async announce(embed: { title: string; description?: string; color?: number }): Promise<boolean> {
+    const s = this.monitor.getSettings()
+    const url = s.discordWebhook || s.changelogWebhook
+    if (!url) return false
+    await this.post(url, { username: 'Quesito Hosting', embeds: [{ color: 0xf59e0b, ...embed }] })
+    return true
+  }
+
   // Se puede reemplazar en pruebas
   post = async (url: string, payload: unknown): Promise<void> => {
     await axios.post(url, payload, { timeout: 10_000 })

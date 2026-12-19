@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, getApiError } from "../../services/api";
 import { toast } from "../Toast";
+import { buildCron, DAYS, describeCron, fmtDate, type Freq } from "./cron";
 
 type Action = "backup" | "restart" | "stop" | "start" | "command";
 
@@ -33,47 +34,6 @@ const ACTION_LABEL: Record<Action, string> = {
   start: "Encender",
   command: "Comando",
 };
-
-const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-
-// Frecuencias simples → cron. "custom" deja escribir el cron a mano.
-type Freq = "daily" | "weekly" | "hours" | "hourly" | "custom";
-
-function buildCron(freq: Freq, time: string, day: number, hours: number, custom: string) {
-  const [h, m] = time.split(":").map((x) => parseInt(x) || 0);
-  switch (freq) {
-    case "daily":
-      return `${m} ${h} * * *`;
-    case "weekly":
-      return `${m} ${h} * * ${day}`;
-    case "hours":
-      return `${m} */${hours} * * *`;
-    case "hourly":
-      return `${m} * * * *`;
-    default:
-      return custom.trim();
-  }
-}
-
-// Descripción legible de un cron (para los casos comunes)
-function describeCron(cron: string) {
-  const p = cron.trim().split(/\s+/);
-  if (p.length !== 5) return cron;
-  const [mi, ho, dom, mon, dow] = p;
-  const pad = (x: string) => x.padStart(2, "0");
-  if (/^\d+$/.test(mi) && /^\d+$/.test(ho) && dom === "*" && mon === "*") {
-    if (dow === "*") return `Todos los días a las ${pad(ho)}:${pad(mi)}`;
-    if (/^\d$/.test(dow)) return `Cada ${DAYS[Number(dow) % 7]} a las ${pad(ho)}:${pad(mi)}`;
-  }
-  if (/^\d+$/.test(mi) && /^\*\/\d+$/.test(ho) && dom === "*" && mon === "*" && dow === "*")
-    return `Cada ${ho.slice(2)} horas (minuto ${mi})`;
-  if (/^\d+$/.test(mi) && ho === "*" && dom === "*" && mon === "*" && dow === "*")
-    return `Cada hora (minuto ${mi})`;
-  return cron;
-}
-
-const fmtDate = (s: string) =>
-  new Date(s).toLocaleString("es-CL", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 const EMPTY = {
   name: "",

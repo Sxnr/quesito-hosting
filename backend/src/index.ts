@@ -21,6 +21,8 @@ import minecraftPlayersRoutes from "./routes/minecraftPlayers";
 import minecraftWorldRoutes from "./routes/minecraftWorld";
 import minecraftMapRoutes from "./routes/minecraftMap";
 import minecraftManageRoutes from "./routes/minecraftManage";
+import minecraftEventsRoutes from "./routes/minecraftEvents";
+import { EventService } from "./minecraft/events";
 import { HeartbeatService } from "./services/heartbeat";
 import { resumeRunning, saveRunning, shutdownAll, type Service } from "./services/lifecycle";
 import type { FastifyRequest, FastifyReply } from "fastify";
@@ -104,6 +106,7 @@ declare module "fastify" {
     ddns: DdnsService;
     mcBackups: BackupService;
     mcSchedules: ScheduleService;
+    mcEvents: EventService;
     trBackups: TerrariaBackupService;
     trSchedules: ScheduleService;
     tsBackups: TeamSpeakBackupService;
@@ -474,6 +477,24 @@ async function bootstrap() {
     error: (m) => fastify.log.error(m),
   });
   fastify.decorate("changelog", changelog);
+
+  // Eventos programados de Minecraft (usan Discord para anunciar)
+  const mcEvents = new EventService(fastify.db, {
+    inst: (id) => minecraft.getInstance_mem(id),
+    version: async (id) => (await minecraft.getInstance(id))?.version ?? null,
+    start: (id) => minecraft.startInstance(id),
+    stop: (id) => minecraft.stopInstance(id),
+    announce: (e) => changelog.announce(e),
+  }, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  try {
+    await mcEvents.init();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar los eventos: ${(err as Error).message}`);
+  }
+  fastify.decorate("mcEvents", mcEvents);
   registerActivityHooks(fastify);
   registerAuditHook(fastify);
   await fastify.register(auditRoutes);
@@ -505,6 +526,7 @@ async function bootstrap() {
   await fastify.register(minecraftWorldRoutes);
   await fastify.register(minecraftMapRoutes);
   await fastify.register(minecraftManageRoutes);
+  await fastify.register(minecraftEventsRoutes);
 
   // Salud del panel (sin datos privados): /health local y /api/health
   // desde afuera (UptimeRobot u otro monitor, pasa por Nginx)
@@ -532,6 +554,7 @@ async function bootstrap() {
     heartbeat.stop();
     ddns.stop();
     mcSchedules.stopAll();
+    mcEvents.stopAll();
     trSchedules.stopAll();
     tsSchedules.stopAll();
     botSchedules.stopAll();

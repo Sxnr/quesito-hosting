@@ -14,6 +14,7 @@ import BackupsTab from "../components/minecraft/BackupsTab";
 import AddonsTab from "../components/minecraft/AddonsTab";
 import { ADDON_KIND } from "../components/minecraft/addonKind";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
+import EventsPanel from "../components/minecraft/EventsPanel";
 import { toast } from "../components/Toast";
 import ServerIdentity, { StatePill } from "../components/ServerIdentity";
 import { type McInstance, type Tab, SOFTWARE_LABEL } from "../components/minecraft/detail/types";
@@ -155,7 +156,7 @@ export default function MinecraftDetailPage() {
       ? [{ id: "addons" as Tab, label: ADDON_KIND[instance.software] === "mod" ? "Mods" : "Plugins", need: "files" as const }]
       : []),
     { id: "backups", label: "Backups", need: "manage" },
-    { id: "schedules", label: "Tareas", need: "manage" },
+    { id: "schedules", label: "Tareas y eventos", need: "manage" },
     { id: "manage", label: "Administrar", need: "manage" },
   ];
   const TABS = ALL_TABS.filter((t) =>
@@ -211,7 +212,12 @@ export default function MinecraftDetailPage() {
         {tabOk && activeTab === "files" && <FilesTab instance={instance} onChanged={loadInstance} />}
         {tabOk && activeTab === "addons" && <AddonsTab instanceId={instance.id} running={instance.status !== "offline"} />}
         {tabOk && activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
-        {tabOk && activeTab === "schedules" && <SchedulesTab instanceId={instance.id} />}
+        {tabOk && activeTab === "schedules" && (
+          <>
+            {instance.edition !== "bedrock" && <EventsPanel instanceId={instance.id} />}
+            <SchedulesTab instanceId={instance.id} />
+          </>
+        )}
       </div>
 
       {downloadModal && (

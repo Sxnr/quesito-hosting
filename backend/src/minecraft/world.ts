@@ -330,3 +330,24 @@ export async function applyChange(inst: MinecraftInstance, change: WorldChange, 
 }
 
 export function forgetWeather(id: number): void { lastWeather.delete(id) }
+
+// "gamerule doDaylightCycle false" escrito con cualquiera de los dos nombres
+// → el nombre que entiende esta versión (invirtiendo disableRaids ↔ raids).
+// Si la regla no existe en esta versión devuelve null; otros comandos pasan igual.
+export function translateGamerule(cmd: string, version: string): string | null {
+  const m = cmd.trim().match(/^\/?gamerule\s+(\S+)(?:\s+(\S+))?\s*$/i)
+  if (!m) return cmd
+  const def = RULES.find((r) => r.old === m[1] || r.neu === m[1] || r.key === m[1])
+  if (!def) return cmd
+  const snake = snakeRules(version)
+  const name = ruleName(def, snake)
+  if (!name) return null
+  let value = m[2]
+  const given = m[1] === def.old && def.old !== def.neu ? 'old' : m[1] === def.neu ? 'new' : 'key'
+  if (def.invertOld && value !== undefined && (value === 'true' || value === 'false')) {
+    // El valor viene en el sentido del nombre usado (key/new = "raids" positivo)
+    const positive = given === 'old' ? value === 'false' : value === 'true'
+    value = String(snake ? positive : !positive)
+  }
+  return value === undefined ? `gamerule ${name}` : `gamerule ${name} ${value}`
+}
