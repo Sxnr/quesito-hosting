@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 206" width="1200" height="206">
+<style>
+.f{animation:flota 4s ease-in-out infinite both}
+.s{animation:sombra 4s ease-in-out infinite both;transform-box:fill-box;transform-origin:center}
+.g{animation:brillo 4s ease-in-out infinite both}
+@keyframes flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes sombra{0%,100%{transform:scaleX(1);opacity:.32}50%{transform:scaleX(.82);opacity:.16}}
+@keyframes brillo{0%,100%{stroke-opacity:.35}50%{stroke-opacity:.9}}
+@keyframes huella{0%,100%{opacity:0}20%,60%{opacity:1}}
+@keyframes aparece{0%{opacity:0;transform:translateY(6px)}6%,92%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes parpadeo{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes zz{0%{opacity:0;transform:translate(0,0)}30%{opacity:1}100%{opacity:0;transform:translate(14px,-34px)}}
+@keyframes recorre{0%{transform:translateX(0)}100%{transform:translateX(var(--d))}}
+@keyframes mueve{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<defs>
+<linearGradient id="grad" x1="0" x2="1"><stop offset="0" stop-color="#ff9f1c"/><stop offset="1" stop-color="#ffd23f"/></linearGradient>
+<linearGradient id="gradD" x1="0" x2="1"><stop offset="0" stop-color="#b45309"/><stop offset="1" stop-color="#ff9f1c"/></linearGradient>
+<linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d150c"/><stop offset="1" stop-color="#0f0b07"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#ff9f1c" stop-opacity=".45"/><stop offset="1" stop-color="#ff9f1c" stop-opacity="0"/></radialGradient>
+<g id="paw"><ellipse cx="0" cy="4" rx="6.5" ry="5.5"/><ellipse cx="-7" cy="-4" rx="2.6" ry="3.4"/><ellipse cx="-2.5" cy="-8" rx="2.6" ry="3.4"/><ellipse cx="2.5" cy="-8" rx="2.6" ry="3.4"/><ellipse cx="7" cy="-4" rx="2.6" ry="3.4"/></g>
+
+</defs>
+
+<g class="f" style="animation-delay:0.00s">
+<rect x="103.93359999999996" y="12" width="158.209" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="103.93359999999996" y="12" width="158.209" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:0.00s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(127.93359999999996 35) scale(.62)"/>
+<text x="145.93359999999996" y="40" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">TypeScript</text>
+</g>
+<g class="f" style="animation-delay:0.37s">
+<rect x="278.14259999999996" y="12" width="141.81079999999997" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="278.14259999999996" y="12" width="141.81079999999997" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:0.37s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(302.14259999999996 35) scale(.62)"/>
+<text x="320.14259999999996" y="40" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Fastify 5</text>
+</g>
+<g class="f" style="animation-delay:0.74s">
+<rect x="435.95339999999993" y="12" width="156.5872" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="435.95339999999993" y="12" width="156.5872" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:0.74s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(459.95339999999993 35) scale(.62)"/>
+<text x="477.95339999999993" y="40" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">WebSocket</text>
+</g>
+<g class="f" style="animation-delay:1.11s">
+<rect x="608.5405999999999" y="12" width="167.0388" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="608.5405999999999" y="12" width="167.0388" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:1.11s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(632.5405999999999 35) scale(.62)"/>
+<text x="650.5405999999999" y="40" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">PostgreSQL</text>
+</g>
+<g class="f" style="animation-delay:1.48s">
+<rect x="791.5794" y="12" width="151.72179999999997" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="791.5794" y="12" width="151.72179999999997" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:1.48s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(815.5794 35) scale(.62)"/>
+<text x="833.5794" y="40" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Node.js 22</text>
+</g>
+<g class="f" style="animation-delay:1.85s">
+<rect x="959.3011999999999" y="12" width="136.7652" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="959.3011999999999" y="12" width="136.7652" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:1.85s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(983.3011999999999 35) scale(.62)"/>
+<text x="1001.3011999999999" y="40" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Swagger</text>
+</g>
+<g class="f" style="animation-delay:2.22s">
+<rect x="179.52749999999997" y="74" width="136.7652" height="44" rx="22" fill="url(#gradD)"/>
+<rect class="g" x="179.52749999999997" y="74" width="136.7652" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:2.22s"/>
+<use href="#paw" fill="#fff4e0" transform="translate(203.52749999999997 97) scale(.62)"/>
+<text x="221.52749999999997" y="102" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">React 19</text>
+</g>
+<g class="f" style="animation-delay:2.59s">
+<rect x="332.29269999999997" y="74" width="96.7608" height="44" rx="22" fill="url(#gradD)"/>
+<rect class="g" x="332.29269999999997" y="74" width="96.7608" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:2.59s"/>
+<use href="#paw" fill="#fff4e0" transform="translate(356.29269999999997 97) scale(.62)"/>
+<text x="374.29269999999997" y="102" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Vite</text>
+</g>
+<g class="f" style="animation-delay:2.96s">
+<rect x="445.0535" y="74" width="131.3592" height="44" rx="22" fill="url(#gradD)"/>
+<rect class="g" x="445.0535" y="74" width="131.3592" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:2.96s"/>
+<use href="#paw" fill="#fff4e0" transform="translate(469.0535 97) scale(.62)"/>
+<text x="487.0535" y="102" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Zustand</text>
+</g>
+<g class="f" style="animation-delay:3.33s">
+<rect x="592.4127" y="74" width="192.2668" height="44" rx="22" fill="url(#gradD)"/>
+<rect class="g" x="592.4127" y="74" width="192.2668" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:3.33s"/>
+<use href="#paw" fill="#fff4e0" transform="translate(616.4127 97) scale(.62)"/>
+<text x="634.4127" y="102" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Framer Motion</text>
+</g>
+<g class="f" style="animation-delay:3.70s">
+<rect x="800.6795" y="74" width="106.6718" height="44" rx="22" fill="url(#gradD)"/>
+<rect class="g" x="800.6795" y="74" width="106.6718" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:3.70s"/>
+<use href="#paw" fill="#fff4e0" transform="translate(824.6795 97) scale(.62)"/>
+<text x="842.6795" y="102" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Nginx</text>
+</g>
+<g class="f" style="animation-delay:0.07s">
+<rect x="923.3512999999999" y="74" width="97.1212" height="44" rx="22" fill="url(#gradD)"/>
+<rect class="g" x="923.3512999999999" y="74" width="97.1212" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:0.07s"/>
+<use href="#paw" fill="#fff4e0" transform="translate(947.3512999999999 97) scale(.62)"/>
+<text x="965.3512999999999" y="102" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">PM2</text>
+</g>
+<g class="f" style="animation-delay:0.44s">
+<rect x="162.11599999999999" y="136" width="141.81079999999997" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="162.11599999999999" y="136" width="141.81079999999997" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:0.44s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(186.11599999999999 159) scale(.62)"/>
+<text x="204.11599999999999" y="164" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Debian 12</text>
+</g>
+<g class="f" style="animation-delay:0.81s">
+<rect x="319.92679999999996" y="136" width="151.3614" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="319.92679999999996" y="136" width="151.3614" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:0.81s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(343.92679999999996 159) scale(.62)"/>
+<text x="361.92679999999996" y="164" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Cloudflare</text>
+</g>
+<g class="f" style="animation-delay:1.18s">
+<rect x="487.28819999999996" y="136" width="183.43699999999998" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="487.28819999999996" y="136" width="183.43699999999998" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:1.18s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(511.28819999999996 159) scale(.62)"/>
+<text x="529.2882" y="164" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">Let's Encrypt</text>
+</g>
+<g class="f" style="animation-delay:1.55s">
+<rect x="686.7252" y="136" width="144.69400000000002" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="686.7252" y="136" width="144.69400000000002" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:1.55s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(710.7252 159) scale(.62)"/>
+<text x="728.7252" y="164" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">PHP-FPM</text>
+</g>
+<g class="f" style="animation-delay:1.92s">
+<rect x="847.4192" y="136" width="190.4648" height="44" rx="22" fill="#1d150c"/>
+<rect class="g" x="847.4192" y="136" width="190.4648" height="44" rx="22" fill="none" stroke="#ffd23f" stroke-width="1.3" style="animation-delay:1.92s"/>
+<use href="#paw" fill="#ff9f1c" transform="translate(871.4192 159) scale(.62)"/>
+<text x="889.4192" y="164" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#fff4e0">GitHub Actions</text>
+</g>
+</svg>

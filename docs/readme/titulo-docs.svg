@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 84" width="1200" height="84">
+<style>
+.f{animation:flota 4s ease-in-out infinite both}
+.s{animation:sombra 4s ease-in-out infinite both;transform-box:fill-box;transform-origin:center}
+.g{animation:brillo 4s ease-in-out infinite both}
+@keyframes flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes sombra{0%,100%{transform:scaleX(1);opacity:.32}50%{transform:scaleX(.82);opacity:.16}}
+@keyframes brillo{0%,100%{stroke-opacity:.35}50%{stroke-opacity:.9}}
+@keyframes huella{0%,100%{opacity:0}20%,60%{opacity:1}}
+@keyframes aparece{0%{opacity:0;transform:translateY(6px)}6%,92%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes parpadeo{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes zz{0%{opacity:0;transform:translate(0,0)}30%{opacity:1}100%{opacity:0;transform:translate(14px,-34px)}}
+@keyframes recorre{0%{transform:translateX(0)}100%{transform:translateX(var(--d))}}
+@keyframes mueve{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<defs>
+<linearGradient id="grad" x1="0" x2="1"><stop offset="0" stop-color="#ff9f1c"/><stop offset="1" stop-color="#ffd23f"/></linearGradient>
+<linearGradient id="gradD" x1="0" x2="1"><stop offset="0" stop-color="#b45309"/><stop offset="1" stop-color="#ff9f1c"/></linearGradient>
+<linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d150c"/><stop offset="1" stop-color="#0f0b07"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#ff9f1c" stop-opacity=".45"/><stop offset="1" stop-color="#ff9f1c" stop-opacity="0"/></radialGradient>
+<g id="paw"><ellipse cx="0" cy="4" rx="6.5" ry="5.5"/><ellipse cx="-7" cy="-4" rx="2.6" ry="3.4"/><ellipse cx="-2.5" cy="-8" rx="2.6" ry="3.4"/><ellipse cx="2.5" cy="-8" rx="2.6" ry="3.4"/><ellipse cx="7" cy="-4" rx="2.6" ry="3.4"/></g>
+
+</defs>
+
+<rect x="1" y="6" width="1198" height="72" rx="20" fill="url(#card)"/>
+<rect x="1" y="6" width="1198" height="72" rx="20" fill="none" stroke="#ff9f1c" stroke-opacity=".28"/>
+<circle cx="50" cy="42" r="24" fill="url(#gradD)"/>
+<g transform="translate(50 44)"><g style="animation:mueve 2.4s ease-in-out infinite;transform-origin:0 0"><use href="#paw" fill="#fff4e0" transform="scale(1.05)"/></g></g>
+<text x="96" y="53" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="30" font-weight="800" fill="#fff4e0">Documentación</text>
+
+<use href="#paw" fill="#ff9f1c" transform="translate(367.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 0.00s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(413.822 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 0.22s infinite;opacity:0"/><use href="#paw" fill="#ffd23f" transform="translate(459.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 0.44s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(505.822 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 0.66s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(551.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 0.88s infinite;opacity:0"/><use href="#paw" fill="#ffd23f" transform="translate(597.822 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 1.10s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(643.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 1.32s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(689.822 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 1.54s infinite;opacity:0"/><use href="#paw" fill="#ffd23f" transform="translate(735.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 1.76s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(781.822 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 1.98s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(827.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 2.20s infinite;opacity:0"/><use href="#paw" fill="#ffd23f" transform="translate(873.822 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 2.42s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(919.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 2.64s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(965.822 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 2.86s infinite;opacity:0"/><use href="#paw" fill="#ffd23f" transform="translate(1011.822 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 3.08s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(1057.8220000000001 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 3.30s infinite;opacity:0"/><use href="#paw" fill="#ff9f1c" transform="translate(1103.8220000000001 36) rotate(78) scale(.75)" style="animation:huella 4s ease-in-out 3.52s infinite;opacity:0"/><use href="#paw" fill="#ffd23f" transform="translate(1149.8220000000001 50) rotate(102) scale(.75)" style="animation:huella 4s ease-in-out 3.74s infinite;opacity:0"/>
+</svg>

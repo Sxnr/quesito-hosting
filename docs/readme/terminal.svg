@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 454" width="1200" height="454">
+<style>
+.f{animation:flota 4s ease-in-out infinite both}
+.s{animation:sombra 4s ease-in-out infinite both;transform-box:fill-box;transform-origin:center}
+.g{animation:brillo 4s ease-in-out infinite both}
+@keyframes flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes sombra{0%,100%{transform:scaleX(1);opacity:.32}50%{transform:scaleX(.82);opacity:.16}}
+@keyframes brillo{0%,100%{stroke-opacity:.35}50%{stroke-opacity:.9}}
+@keyframes huella{0%,100%{opacity:0}20%,60%{opacity:1}}
+@keyframes aparece{0%{opacity:0;transform:translateY(6px)}6%,92%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes parpadeo{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes zz{0%{opacity:0;transform:translate(0,0)}30%{opacity:1}100%{opacity:0;transform:translate(14px,-34px)}}
+@keyframes recorre{0%{transform:translateX(0)}100%{transform:translateX(var(--d))}}
+@keyframes mueve{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<defs>
+<linearGradient id="grad" x1="0" x2="1"><stop offset="0" stop-color="#ff9f1c"/><stop offset="1" stop-color="#ffd23f"/></linearGradient>
+<linearGradient id="gradD" x1="0" x2="1"><stop offset="0" stop-color="#b45309"/><stop offset="1" stop-color="#ff9f1c"/></linearGradient>
+<linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d150c"/><stop offset="1" stop-color="#0f0b07"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#ff9f1c" stop-opacity=".45"/><stop offset="1" stop-color="#ff9f1c" stop-opacity="0"/></radialGradient>
+<g id="paw"><ellipse cx="0" cy="4" rx="6.5" ry="5.5"/><ellipse cx="-7" cy="-4" rx="2.6" ry="3.4"/><ellipse cx="-2.5" cy="-8" rx="2.6" ry="3.4"/><ellipse cx="2.5" cy="-8" rx="2.6" ry="3.4"/><ellipse cx="7" cy="-4" rx="2.6" ry="3.4"/></g>
+
+</defs>
+
+<ellipse class="s" cx="600" cy="446" rx="520" ry="5" fill="#000"/>
+<g class="f">
+<rect x="10" y="10" width="1180" height="420" rx="20" fill="#0c0906"/>
+<rect class="g" x="10" y="10" width="1180" height="420" rx="20" fill="none" stroke="#ff9f1c" stroke-width="1.5"/>
+<path d="M10 54V30a20 20 0 0 1 20-20h1140a20 20 0 0 1 20 20v24z" fill="#1d150c"/>
+<circle cx="40" cy="32" r="7" fill="#ff5f56"/><circle cx="62" cy="32" r="7" fill="#ffbd2e"/><circle cx="84" cy="32" r="7" fill="#27c93f"/>
+<text x="600" y="38" text-anchor="middle" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="15" fill="#cbb79a">quesito@servidor: ~</text>
+<g style="animation:aparece 16s ease 0.0s infinite both">
+<text x="44" y="104" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18"><tspan fill="#ff9f1c">$</tspan><tspan fill="#cbb79a"> sudo </tspan><tspan fill="#ffd23f" font-weight="700">quesito</tspan><tspan fill="#fff4e0"> estado</tspan></text>
+<text x="520" y="104" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="16.5" fill="#cbb79a"># Si el panel responde, memoria, disco y versión</text></g>
+<g style="animation:aparece 16s ease 0.7s infinite both">
+<text x="44" y="148" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18"><tspan fill="#ff9f1c">$</tspan><tspan fill="#cbb79a"> sudo </tspan><tspan fill="#ffd23f" font-weight="700">quesito</tspan><tspan fill="#fff4e0"> logs [n]</tspan></text>
+<text x="520" y="148" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="16.5" fill="#cbb79a"># Últimas líneas del log ("seguir" para verlo en vivo)</text></g>
+<g style="animation:aparece 16s ease 1.4s infinite both">
+<text x="44" y="192" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18"><tspan fill="#ff9f1c">$</tspan><tspan fill="#cbb79a"> sudo </tspan><tspan fill="#ffd23f" font-weight="700">quesito</tspan><tspan fill="#fff4e0"> reiniciar</tspan></text>
+<text x="520" y="192" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="16.5" fill="#cbb79a"># Reinicia guardando antes los servidores de juego</text></g>
+<g style="animation:aparece 16s ease 2.1s infinite both">
+<text x="44" y="236" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18"><tspan fill="#ff9f1c">$</tspan><tspan fill="#cbb79a"> sudo </tspan><tspan fill="#ffd23f" font-weight="700">quesito</tspan><tspan fill="#fff4e0"> actualizar</tspan></text>
+<text x="520" y="236" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="16.5" fill="#cbb79a"># Lo mismo que actualizar.sh</text></g>
+<g style="animation:aparece 16s ease 2.8s infinite both">
+<text x="44" y="280" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18"><tspan fill="#ff9f1c">$</tspan><tspan fill="#cbb79a"> sudo </tspan><tspan fill="#ffd23f" font-weight="700">quesito</tspan><tspan fill="#fff4e0"> admin &lt;usuario&gt;</tspan></text>
+<text x="520" y="280" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="16.5" fill="#cbb79a"># Crea un admin o le pone una contraseña nueva</text></g>
+<g style="animation:aparece 16s ease 3.5s infinite both">
+<text x="44" y="324" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18"><tspan fill="#ff9f1c">$</tspan><tspan fill="#cbb79a"> sudo </tspan><tspan fill="#ffd23f" font-weight="700">quesito</tspan><tspan fill="#fff4e0"> respaldo-db</tspan></text>
+<text x="520" y="324" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="16.5" fill="#cbb79a"># Copia de la base en /var/backups/quesito</text></g>
+<g style="animation:aparece 16s ease 4.2s infinite both">
+<text x="44" y="368" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18"><tspan fill="#ff9f1c">$</tspan><tspan fill="#cbb79a"> sudo </tspan><tspan fill="#ffd23f" font-weight="700">quesito</tspan><tspan fill="#fff4e0"> red</tspan></text>
+<text x="520" y="368" font-family="'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif" font-size="16.5" fill="#cbb79a"># Diagnóstico de red (IP pública, puertos, DNS)</text></g>
+<text x="44" y="412" font-family="'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace" font-size="18" fill="#ff9f1c">$ <tspan fill="#fff4e0" style="animation:parpadeo 1s steps(1) infinite">▌</tspan></text>
+</g>
+</svg>
