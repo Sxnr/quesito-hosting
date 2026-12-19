@@ -22,6 +22,7 @@ import {
   type ServerLayout, type JavaRuntime,
 } from './serverLayout'
 import { asError, errMsg } from '../utils/errors'
+import { hostListeningPorts, pickFreePort } from '../utils/ports'
 import { JarDownloader, isValidJar } from './jars'
 import { installPack, type PackSource } from './modpacks'
 
@@ -44,7 +45,6 @@ interface InstanceRow {
   properties:    Record<string, unknown>
   created_at:    string
   updated_at:    string
-  tunnel_address?: string
   launch_type?:    'jar' | 'args' | 'install' | null
   launch_target?:  string | null
   java_path?:      string | null
@@ -391,7 +391,6 @@ export class MinecraftManager {
     status:          InstanceStatus
     playerCount:     number
     players:         string[]
-    tunnel_address:  string | null
     fqdn:            string | null
     network_address: string
   })[]> {
@@ -413,8 +412,6 @@ export class MinecraftManager {
         status:          instance?.status      || 'offline',
         playerCount:     instance?.playerCount || 0,
         players:         instance?.players     || [],
-        // Se mantiene el campo por compatibilidad con el frontend
-        tunnel_address:  ipAddress,
         fqdn,
         // Dirección preferida para mostrar: el dominio cuando está
         // publicado (dns_created), de lo contrario IP pública:puerto.
@@ -844,18 +841,13 @@ export class MinecraftManager {
   // realmente en uso/escucha en el host (via /proc/net/tcp) para no
   // chocar con servicios que no estén registrados en el panel.
   private async _nextAvailablePort(): Promise<number> {
-    const reserved = await this._dbReservedPorts()
-    const listening = this._hostListeningPorts()
     const base = MC_CONFIG.basePort
-    const limit = base + MC_CONFIG.portScanLimit
-
-    for (let p = base; p < limit; p++) {
-      if (reserved.has(p) || listening.has(p)) continue
-      return p
-    }
-    throw new Error(
-      `No se encontró un puerto libre entre ${base} y ${limit}`,
-    )
+    const port = pickFreePort(base, MC_CONFIG.portScanLimit, await this._dbReservedPorts(), hostListeningPorts())
+    if (port !== null) return port
+    throw Object.assign(new Error(
+      `No quedan puertos libres entre ${base} y ${base + MC_CONFIG.portScanLimit - 1}: borra un servidor que no uses ` +
+      'o amplía el rango (MC_PORT_SCAN_LIMIT) y ábrelo también en el router',
+    ), { statusCode: 409 })
   }
 
   // Puerto que de verdad usará el servidor (server.properties manda)
@@ -895,7 +887,7 @@ export class MinecraftManager {
         { statusCode: 409 },
       )
     }
-    if (!this._hostListeningPorts().has(port)) return
+    if (!hostListeningPorts().has(port)) return
     const { rows } = await this.db.query<InstanceRow>('SELECT * FROM minecraft_instances WHERE id <> $1', [row.id])
     const other = rows.find((o) => this.instances.get(o.id)?.isRunning && this.configuredPort(o) === port)
     const who = other
@@ -911,59 +903,24 @@ export class MinecraftManager {
   async assertPortAvailable(port: number): Promise<void> {
     if (port < 1024 || port > 65535) throw Object.assign(new Error('El puerto debe estar entre 1024 y 65535'), { statusCode: 400 })
     const reserved = await this._dbReservedPorts()
-    if (reserved.has(port) || this._hostListeningPorts().has(port)) {
+    if (reserved.has(port) || hostListeningPorts().has(port)) {
       throw Object.assign(new Error(`El puerto ${port} ya está en uso: deja el campo vacío y el panel elige uno libre`), { statusCode: 409 })
     }
   }
 
   private async _dbReservedPorts(): Promise<Set<number>> {
-    const { rows } = await this.db.query<{ allocated_port: number | null }>(
-      'SELECT allocated_port FROM minecraft_instances',
-    )
+    // Se reserva tanto el puerto asignado como el de server.properties
+    // (se puede cambiar a mano en Configuración)
+    const { rows } = await this.db.query<InstanceRow>('SELECT * FROM minecraft_instances')
     const set = new Set<number>()
     for (const r of rows) {
       if (r.allocated_port != null) set.add(r.allocated_port)
+      set.add(this.configuredPort(r))
     }
     if (this.routerPort !== null) set.add(this.routerPort)
     return set
   }
 
-  // Lee /proc/net/tcp (y tcp6) para obtener los puertos en estado
-  // LISTEN (0A) del namespace de red. Devuelve el puerto local decimal.
-  private _hostListeningPorts(): Set<number> {
-    const set = new Set<number>()
-    for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
-      try {
-        const content = fs.readFileSync(file, 'utf8')
-        for (const line of content.split('\n').slice(1)) {
-          const parts = line.trim().split(/\s+/)
-          if (parts.length < 4) continue
-          const state = parts[3]
-          if (state !== '0A') continue // solo LISTEN
-          const local = parts[1]       // "ADDR:HEXPORT"
-          const hexPort = local.split(':').pop()
-          if (!hexPort) continue
-          const port = parseInt(hexPort, 16)
-          if (!Number.isNaN(port)) set.add(port)
-        }
-      } catch {
-        // /proc no disponible (no-Linux o restricciones); fallback a netstat
-        try {
-          const out = execSync(
-            'netstat -tln 2>/dev/null || ss -tln 2>/dev/null',
-            { encoding: 'utf-8', timeout: 10_000 },
-          )
-          for (const line of out.split('\n')) {
-            const m = line.match(/:(\d+)\s+\S+\s+LISTEN/)
-            if (m) set.add(parseInt(m[1], 10))
-          }
-        } catch {
-          /* sin datos de red: confiamos solo en la DB */
-        }
-      }
-    }
-    return set
-  }
 
   private _writeServerProperties(dir: string, props: Record<string, unknown>): void {
     const lines = [

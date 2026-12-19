@@ -22,7 +22,7 @@ import { spawn } from 'child_process'
 import type { Pool } from 'pg'
 import { TR_CONFIG, type TerrariaFlavor } from '../config/terraria'
 import { TerrariaInstance } from './TerrariaInstance'
-import { hostListeningPorts } from '../utils/ports'
+import { hostListeningPorts, pickFreePort } from '../utils/ports'
 import { isInside } from '../utils/safePath'
 import { cloudflareService, normalizeSubdomain } from '../services/cloudflare'
 
@@ -311,10 +311,8 @@ export class TerrariaManager {
   private async nextPort(): Promise<number> {
     const { rows } = await this.db.query<{ port: number }>('SELECT port FROM terraria_instances')
     const used = new Set(rows.map((r) => r.port))
-    const listening = hostListeningPorts()
-    for (let p = TR_CONFIG.basePort; p < TR_CONFIG.basePort + TR_CONFIG.portScanLimit; p++) {
-      if (!used.has(p) && !listening.has(p)) return p
-    }
+    const port = pickFreePort(TR_CONFIG.basePort, TR_CONFIG.portScanLimit, used, hostListeningPorts())
+    if (port !== null) return port
     throw bad(`No quedan puertos libres entre ${TR_CONFIG.basePort} y ${TR_CONFIG.basePort + TR_CONFIG.portScanLimit - 1}`)
   }
 

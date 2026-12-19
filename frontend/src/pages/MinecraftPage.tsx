@@ -36,7 +36,6 @@ interface McInstance {
   playerCount: number;
   players: string[];
   folder_name: string;
-  tunnel_address?: string;
   fqdn?: string | null;
   network_address?: string;
   dns_created?: boolean;
@@ -267,7 +266,7 @@ function InstanceCard({
 
       <AddressRow
         domain={!!instance.dns_created}
-        address={instance.network_address ?? instance.fqdn ?? instance.tunnel_address ?? `:${instance.port}`}
+        address={instance.network_address ?? instance.fqdn ?? `:${instance.port}`}
       />
 
       {instance.description && (

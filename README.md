@@ -215,7 +215,7 @@ quesito-hosting/
 │   │   ├── config/           # Config centralizada (minecraft, databases, webhosting, bots)
 │   │   ├── minecraft/        # MinecraftManager + MinecraftInstance
 │   │   ├── bots/             # BotManager (supervisor + file manager + console)
-│   │   ├── services/         # Lógica nativa (system, processes, power, databases, webhosting, PlayitManager)
+│   │   ├── services/         # Lógica nativa (system, processes, power, databases, webhosting, cloudflare, ddns)
 │   │   ├── routes/           # REST: auth, metrics, minecraft, bots, power, databases, web, processes, settings
 │   │   ├── plugins/          # db.ts (pool PostgreSQL)
 │   │   ├── scripts/          # create-admin.ts (crea el admin inicial)

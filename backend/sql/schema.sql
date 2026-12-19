@@ -30,7 +30,6 @@ CREATE TABLE IF NOT EXISTS minecraft_instances (
   folder_name   VARCHAR(150) NOT NULL,
   properties    JSONB        NOT NULL DEFAULT '{}'::jsonb,
   created_by    INTEGER      REFERENCES users(id) ON DELETE SET NULL,
-  tunnel_address VARCHAR(255),
   created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
