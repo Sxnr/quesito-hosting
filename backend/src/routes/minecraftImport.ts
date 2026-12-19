@@ -2,11 +2,13 @@
 // MINECRAFT — importar modpacks, servidores ya armados y mundos
 // =========================================================
 
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import path from "path";
 import fs from "fs";
 import type { Readable } from "stream";
-import { CHUNK_MAX_BYTES, stagedPath, uploadChunk } from "../utils/fileManager";
+import { CHUNK_MAX_BYTES, stagedPath, tmpDir, uploadChunk } from "../utils/fileManager";
+import { downloadWorld, listWorldFiles, searchWorlds } from "../minecraft/worldStore";
+import { curseforgeKey, ModpackError } from "../minecraft/modpacks";
 import { importMinecraftWorld, validWorldName } from "../minecraft/worldImport";
 import { MC_CONFIG } from "../config/minecraft";
 import { asError } from "../utils/errors";
@@ -157,4 +159,93 @@ export default async function minecraftImportRoutes(fastify: FastifyInstance) {
       return reply.status(202).send({ success: true, started: true });
     },
   );
+
+  // ── Tienda de mundos (CurseForge) ──
+  const storeFail = (reply: FastifyReply, err: unknown) => {
+    const e = err as Error & { statusCode?: number };
+    const status = err instanceof ModpackError ? err.status : e.statusCode || 500;
+    return reply.status(status).send({ error: "world_store", message: e.message });
+  };
+
+  fastify.get<{ Params: { id: string }; Querystring: { q?: string; offset?: string; version?: string } }>(
+    "/api/minecraft/:id/worlds/search",
+    { preHandler: [fastify.requireServer("minecraft", "manage")] },
+    async (request, reply) => {
+      if (!curseforgeKey()) return { available: false, hits: [], total: 0 };
+      try {
+        const r = await searchWorlds(String(request.query.q ?? ""), parseInt(request.query.offset ?? "0") || 0, String(request.query.version ?? ""));
+        return { available: true, ...r };
+      } catch (err) {
+        return storeFail(reply, err);
+      }
+    },
+  );
+
+  fastify.get<{ Params: { id: string; pid: string } }>(
+    "/api/minecraft/:id/worlds/:pid/files",
+    { preHandler: [fastify.requireServer("minecraft", "manage")] },
+    async (request, reply) => {
+      try {
+        return { files: await listWorldFiles(request.params.pid) };
+      } catch (err) {
+        return storeFail(reply, err);
+      }
+    },
+  );
+
+  fastify.post<{ Params: { id: string }; Body: { projectId?: string; fileId?: string; backup?: boolean } }>(
+    "/api/minecraft/:id/worlds/install",
+    { preHandler: [fastify.requireServer("minecraft", "manage")] },
+    async (request, reply) => {
+      const id = parseInt(request.params.id);
+      const row = await fastify.minecraft.getInstance(id);
+      if (!row) return reply.status(404).send({ error: "not_found" });
+      if (row.edition === "bedrock") return reply.status(400).send({ error: "bedrock", message: "Los mundos de la tienda son de Java" });
+      if (!curseforgeKey()) return reply.status(412).send({ error: "no_key", message: "Falta CURSEFORGE_API_KEY en el .env del panel" });
+      if (fastify.minecraft.getInstance_mem(id).isRunning) {
+        return reply.status(409).send({ error: "running", message: "Apaga el servidor antes de cambiar el mundo" });
+      }
+      if (worldJobs.get(id)?.running) return reply.status(409).send({ error: "busy", message: "Ya se está cargando un mundo" });
+      const projectId = String(request.body?.projectId ?? "");
+      const fileId = String(request.body?.fileId ?? "");
+      if (!/^\d{1,10}$/.test(projectId) || !/^\d{1,12}$/.test(fileId)) return reply.status(400).send({ error: "bad_request", message: "Mundo inválido" });
+      const baseDir = path.join(MC_CONFIG.serversDir, row.folder_name);
+      const instance = fastify.minecraft.getInstance_mem(id);
+      const props = readLevelName(baseDir);
+      worldJobs.set(id, { running: true, message: "Descargando el mundo…", at: new Date().toISOString() });
+      void (async () => {
+        let archive: string | null = null;
+        try {
+          const dl = await downloadWorld(projectId, fileId, tmpDir(baseDir));
+          archive = dl.file;
+          if (request.body?.backup !== false && !fastify.mcBackups.isBusy(id)) {
+            worldJobs.set(id, { running: true, message: "Guardando un backup del mundo actual…", at: new Date().toISOString() });
+            await fastify.mcBackups
+              .create(id, { scope: "world", kind: "pre-restore", note: `Antes de cargar "${dl.title}" de la tienda` })
+              .catch(() => null);
+          }
+          worldJobs.set(id, { running: true, message: "Descomprimiendo…", at: new Date().toISOString() });
+          const r = await importMinecraftWorld(baseDir, archive, props);
+          instance.log(`[Panel] Mundo "${dl.title}" (${dl.version}) cargado desde la tienda como "${r.worldName}"`);
+          worldJobs.set(id, { running: false, ok: true, message: `"${dl.title}" listo. Enciende el servidor para jugarlo.`, at: new Date().toISOString() });
+        } catch (err) {
+          worldJobs.set(id, { running: false, ok: false, message: (err as Error).message, at: new Date().toISOString() });
+        } finally {
+          if (archive) fs.rmSync(archive, { force: true });
+        }
+      })();
+      return reply.status(202).send({ success: true, started: true });
+    },
+  );
+}
+
+// level-name actual (para reemplazar ese mundo)
+function readLevelName(dir: string): string {
+  try {
+    const m = fs.readFileSync(path.join(dir, "server.properties"), "utf8").match(/^level-name=(.*)$/m);
+    const name = (m?.[1] ?? "").trim();
+    return name && /^[A-Za-z0-9_\-. ]{1,64}$/.test(name) && !name.includes("..") ? name : "world";
+  } catch {
+    return "world";
+  }
 }

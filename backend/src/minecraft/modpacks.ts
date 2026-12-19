@@ -25,12 +25,12 @@ import { extractToTemp, mergeInto } from '../utils/fileManager'
 import { isInside } from '../utils/safePath'
 import { downloadUrl as vanillaJarUrl } from './jars'
 
-const MODRINTH = 'https://api.modrinth.com/v2'
-const CURSEFORGE = 'https://api.curseforge.com/v1'
-const CF_GAME_MINECRAFT = 432
+export const MODRINTH = 'https://api.modrinth.com/v2'
+export const CURSEFORGE = 'https://api.curseforge.com/v1'
+export const CF_GAME_MINECRAFT = 432
 const CF_CLASS_MODPACK = 4471
 const CF_CLASS_MOD = 6
-const UA = 'quesito-hosting/1.0 (panel de servidores)'
+export const UA = 'quesito-hosting/1.0 (panel de servidores)'
 
 const FILE_MAX_BYTES = 1024 ** 3          // 1 GB por archivo (server packs grandes)
 const PACK_MAX_BYTES = 8 * 1024 ** 3      // 8 GB en total por modpack
@@ -38,7 +38,7 @@ const PARALLEL = 6
 
 // Hosts desde donde se aceptan descargas (spec de .mrpack + CDN de CurseForge)
 const MODRINTH_HOSTS = ['cdn.modrinth.com', 'github.com', 'raw.githubusercontent.com', 'gitlab.com']
-const CURSEFORGE_HOSTS = ['edge.forgecdn.net', 'mediafilez.forgecdn.net', 'media.forgecdn.net']
+export const CURSEFORGE_HOSTS = ['edge.forgecdn.net', 'mediafilez.forgecdn.net', 'media.forgecdn.net']
 
 export type PackSource = 'modrinth' | 'curseforge'
 
@@ -86,7 +86,7 @@ export interface InstallResult {
 
 export const curseforgeKey = () => (process.env.CURSEFORGE_API_KEY || '').trim()
 
-function cfHeaders(): Record<string, string> {
+export function cfHeaders(): Record<string, string> {
   const key = curseforgeKey()
   if (!key) {
     throw new ModpackError(
@@ -97,7 +97,7 @@ function cfHeaders(): Record<string, string> {
   return { 'x-api-key': key }
 }
 
-async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+export async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   let res: Response
   try {
     res = await fetch(url, {
@@ -123,10 +123,10 @@ export function allowedHost(url: string, hosts: string[]): boolean {
   }
 }
 
-type Hash = { algo: 'sha512' | 'sha1'; value: string }
+export type Hash = { algo: 'sha512' | 'sha1'; value: string }
 
 // Descarga a disco en streaming, con límite de tamaño y verificación de hash
-async function downloadTo(url: string, dest: string, hash: Hash | null, budget: { left: number }): Promise<number> {
+export async function downloadTo(url: string, dest: string, hash: Hash | null, budget: { left: number }): Promise<number> {
   const res = await fetch(url, { headers: { 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(15 * 60_000) })
   if (!res.ok || !res.body) throw new ModpackError(`No se pudo descargar ${path.basename(dest)} (${res.status})`, 502)
   const len = Number(res.headers.get('content-length') || 0)

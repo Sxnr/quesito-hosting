@@ -15,8 +15,9 @@ import {
 import Branding from "./Branding";
 import Pregen from "./Pregen";
 import MapPanel from "./MapPanel";
+import WorldStore from "./WorldStore";
 
-type Section = "mundo" | "reglas" | "presentacion" | "pregen" | "mapa";
+type Section = "mundo" | "reglas" | "presentacion" | "pregen" | "mapa" | "tienda";
 
 const SECTIONS: { id: Section; label: string; emoji: string }[] = [
   { id: "mundo", label: "Mundo", emoji: "🌍" },
@@ -24,12 +25,13 @@ const SECTIONS: { id: Section; label: string; emoji: string }[] = [
   { id: "presentacion", label: "MOTD, ícono y bienvenida", emoji: "🎨" },
   { id: "pregen", label: "Pre-generar", emoji: "🧱" },
   { id: "mapa", label: "Mapa", emoji: "🗺️" },
+  { id: "tienda", label: "Tienda de mundos", emoji: "🏪" },
 ];
 
 const BORDER_MAX = 59_999_968;
 const BORDER_PRESETS = [500, 1000, 2000, 5000, 10000];
 
-export default function WorldTab({ instanceId, access, software }: { instanceId: number; access?: Access; software: string }) {
+export default function WorldTab({ instanceId, access, software, version }: { instanceId: number; access?: Access; software: string; version: string }) {
   const base = `/api/minecraft/${instanceId}/world`;
   const [data, setData] = useState<WorldResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -276,6 +278,10 @@ export default function WorldTab({ instanceId, access, software }: { instanceId:
 
       {section === "mapa" && (
         <MapPanel instanceId={instanceId} software={software} access={access} />
+      )}
+
+      {section === "tienda" && (
+        <WorldStore instanceId={instanceId} version={version} running={data.running} access={access} reload={load} />
       )}
     </div>
   );

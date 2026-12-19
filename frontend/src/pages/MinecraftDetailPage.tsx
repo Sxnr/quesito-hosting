@@ -199,7 +199,7 @@ export default function MinecraftDetailPage() {
         )}
         {tabOk && activeTab === "players" && <PlayersTab instanceId={instance.id} access={instance.access} />}
         {tabOk && activeTab === "manage" && <ManageTab instance={instance} reload={loadInstance} />}
-        {tabOk && activeTab === "world" && <WorldTab instanceId={instance.id} access={instance.access} software={instance.software} />}
+        {tabOk && activeTab === "world" && <WorldTab instanceId={instance.id} access={instance.access} software={instance.software} version={instance.version} />}
         {tabOk && activeTab === "config" && (
           <ConfigTab instance={instance} onSaved={loadInstance} />
         )}
