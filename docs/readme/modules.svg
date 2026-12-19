@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="56" viewBox="0 0 900 56" role="img" aria-label="Minecraft, Terraria, TeamSpeak, Bots, Web Hosting y Bases de datos">
+  <style>
+    text { font: 700 26px 'Segoe UI', Inter, Helvetica, Arial, sans-serif; fill: #ff9f1c; text-anchor: middle; opacity: 0; }
+    text { animation: cycle 18s infinite; }
+    .w2 { animation-delay: 3s; fill: #d97706; } .w3 { animation-delay: 6s; } .w4 { animation-delay: 9s; fill: #d97706; }
+    .w5 { animation-delay: 12s; } .w6 { animation-delay: 15s; fill: #d97706; }
+    @keyframes cycle { 0% { opacity: 0; transform: translateY(10px); } 3%, 14% { opacity: 1; transform: none; } 17%, 100% { opacity: 0; transform: translateY(-10px); } }
+    @media (prefers-reduced-motion: reduce) { text { animation: none; } .w1 { opacity: 1; } }
+  </style>
+  <text class="w1" x="450" y="38">⛏️  Servidores de Minecraft con dominio propio</text>
+  <text class="w2" x="450" y="38">🌳  Terraria Vanilla y TShock con plugins</text>
+  <text class="w3" x="450" y="38">🎧  Servidores de voz TeamSpeak 3</text>
+  <text class="w4" x="450" y="38">🤖  Bots de Discord 24/7 (Node y Python)</text>
+  <text class="w5" x="450" y="38">🌐  Sitios web con HTTPS automático</text>
+  <text class="w6" x="450" y="38">🗄️  PostgreSQL, MariaDB y MySQL nativos</text>
+</svg>

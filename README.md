@@ -1,422 +1,389 @@
-# 🧇 Quesito Hosting — Dashboard
+<div align="center">
 
-Panel de administración **self-hosted** para gestionar servidores, instancias de Minecraft, bases de datos, sitios web y **bots 24/7** (Discord / Node) — todo desde una interfaz web moderna, cálida y **galardonable** (estilo Awwwards).
+<img src="docs/readme/banner.svg" alt="Quesito Hosting — panel self-hosted con su gato Quesi-Cat" width="100%">
 
-> **100% nativo, sin Docker.** Cada servicio (Minecraft, PostgreSQL/MariaDB/MySQL, PHP-FPM, Nginx, bots) corre como proceso real en tu Debian y todos los archivos se guardan en el disco del propio servidor.
+<br>
 
-**URL de producción:** [quesitohosting.shop](https://quesitohosting.shop)
+<a href="https://github.com/Sxnr/quesito-hosting/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Sxnr/quesito-hosting/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=1a1208&color=ff9f1c"></a>
+<img alt="Debian 12" src="https://img.shields.io/badge/Debian-12-ff9f1c?style=for-the-badge&logo=debian&logoColor=white&labelColor=1a1208">
+<img alt="Node.js 22" src="https://img.shields.io/badge/Node.js-22-ffd23f?style=for-the-badge&logo=nodedotjs&logoColor=white&labelColor=1a1208">
+<img alt="Sin Docker" src="https://img.shields.io/badge/Docker-no%20hace%20falta-ff9f1c?style=for-the-badge&logo=docker&logoColor=white&labelColor=1a1208">
+<img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-ffd23f?style=for-the-badge&labelColor=1a1208">
 
-> 📋 **[ROADMAP.md](ROADMAP.md)** — qué falta arreglar y qué viene.
-> 🛠️ **[SERVIDOR.md](SERVIDOR.md)** — guía de puesta en marcha del servidor (router, Cloudflare, IP pública, deploy).
+<br><br>
 
----
+<img src="docs/readme/modules.svg" alt="Minecraft, Terraria, TeamSpeak, bots, web y bases de datos" width="720">
 
-## 🧱 Stack tecnológico
+**[🌐 quesitohosting.shop](https://quesitohosting.shop)** ·
+**[🛠️ Guía del servidor](SERVIDOR.md)** ·
+**[🗺️ Roadmap](ROADMAP.md)** ·
+**[🚀 Instalar](#-instalación-en-un-servidor-nuevo)**
 
-| Capa | Tecnología |
+</div>
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
+## 🐱 ¿Qué es Quesito Hosting?
+
+<img align="right" src="frontend/src/assets/quesicat/idle-1.webp" width="150" alt="Quesi-Cat sentado, tranquilo">
+
+Un **panel web para tu propio servidor** con el que manejas servidores de juegos, bots, sitios y bases de datos
+sin tocar la terminal. Todo corre **nativo en Debian**, sin Docker: cada servidor es un proceso real y sus archivos
+viven en tu disco.
+
+La mascota es **Quesi-Cat**, dibujado a partir de **Quesito**, el gato de la casa. Vive en la barra lateral, cambia
+según la sección donde estés y se pone en alerta cuando algo se cae.
+
+> [!TIP]
+> ¿Primera vez? Salta a [**Instalación**](#-instalación-en-un-servidor-nuevo): un solo script deja todo funcionando.
+
+<br clear="right">
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
+## ✨ Qué incluye
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<img src="frontend/src/assets/quesicat/minecraft.webp" width="72" align="left" alt="Quesi-Cat con un pico">
+
+### ⛏️ Minecraft
+
+<br clear="left">
+
+- Vanilla, Paper, Purpur, Fabric, Forge, NeoForge y Quilt
+- **Buscar e instalar modpacks** de Modrinth y CurseForge en un clic
+- Plugins y mods de Modrinth y Hangar (con dependencias y huella verificada)
+- Dominio propio sin puerto (`survival.tudominio.com`) + **enrutador por dominio**
+- **Bedrock** con Geyser + Floodgate · **TCPShield** opcional anti-DDoS
+- Consola en vivo, archivos, gráficas de TPS/RAM y "Probar conexión"
+
+</td>
+<td width="50%" valign="top">
+
+<img src="frontend/src/assets/quesicat/terraria.webp" width="72" align="left" alt="Quesi-Cat con una espada">
+
+### 🌳 Terraria
+
+<br clear="left">
+
+- Servidores **Vanilla** y **TShock**
+- Subir y bajar mundos, contraseña y dominio propio
+- Plugins de TShock desde un `.dll`, un `.zip` o un repo de GitHub
+- Backups y tareas programadas, auto-reinicio si se cae
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+<img src="frontend/src/assets/quesicat/headset.webp" width="72" align="left" alt="Quesi-Cat con audífonos">
+
+### 🎧 TeamSpeak 3
+
+<br clear="left">
+
+- Crear servidores de voz y verlos en vivo (canales y usuarios)
+- Expulsar, banear, crear canales y la llave de admin
+- Backups programados con restauración
+
+</td>
+<td width="50%" valign="top">
+
+<img src="frontend/src/assets/quesicat/bot.webp" width="72" align="left" alt="Quesi-Cat con una antena">
+
+### 🤖 Bots 24/7
+
+<br clear="left">
+
+- **Node.js y Python**, desde Git (también una carpeta dentro de un repo), subida o plantilla
+- Subir un `.env` completo en vez de escribir cada variable
+- Auto-deploy con **webhook de GitHub**, consola y archivos
+- Supervisor con auto-reinicio y protección contra bucles de caídas
+- **Backups y tareas programadas** por bot
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🌐 Web Hosting
+
+- Sitios estáticos y **PHP** (pool de PHP-FPM por sitio)
+- **HTTPS con Let's Encrypt** en un botón y renovación automática
+- Subdominios automáticos y administrador de archivos
+
+</td>
+<td width="50%" valign="top">
+
+### 🗄️ Bases de datos
+
+- **PostgreSQL, MariaDB y MySQL** como procesos nativos
+- **Adminer** integrado (entra sin escribir la contraseña)
+- Backups programados y contraseñas cifradas
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>📈 Y además, para todo el panel…</b></summary>
+
+<br>
+
+| | |
 |---|---|
-| Frontend | React 19 + Vite + TypeScript |
-| Backend | Fastify + TypeScript + Node.js |
-| Base de datos | PostgreSQL (metadata, usuarios, config) |
-| Auth | JWT (`@fastify/jwt` + `bcrypt`) |
-| UI / Estilos | **Tailwind CSS** + CSS custom (design system dual-theme) |
-| Estado global | **Zustand** |
-| Animaciones | **Framer Motion** |
-| Tiempo real | WebSockets (`ws`) + SSE |
-| Process manager | PM2 |
-| Reverse proxy | Nginx + Cloudflare Tunnel |
-| OS | Debian 12 |
+| **Monitoreo** | CPU, RAM, red, discos y temperatura en vivo, con 30 días de historial |
+| **Alertas** | A Discord (webhook en Monitoreo → Alertas) cuando algo se cae o el equipo se calienta, y Quesi-Cat se pone en alerta |
+| **Backups en otro disco** | Copia automática de todos los backups a un segundo disco (`BACKUP_MIRROR_DIR`) |
+| **Energía** | Wake-on-LAN y apagado del equipo desde el panel |
+| **Usuarios "amigo"** | Acceso solo a sus servidores con nivel Ver / Operar / Gestionar / Archivos |
+| **Seguridad** | 2FA (TOTP), auditoría de cada acción, rate limit, Helmet + CSP, panel sin root |
+| **Terminal** | Comando `quesito` (estado, logs, reiniciar, actualizar, respaldo de la base…) |
+| **API** | Documentada con Swagger en `/api/docs` (con `API_DOCS=1`) |
+| **Landing pública** | Página de inicio con los servidores públicos; el panel queda en `/panel` |
 
----
+</details>
 
-## 🎨 Sistema de diseño "Quesito" — Dual Theme
+<img src="docs/readme/divider.svg" width="100%" alt="">
 
-Interfaz **Glassmorphism de alto contraste** con soporte completo de **Modo Claro y Modo Oscuro** (toggle en el sidebar, `darkMode: 'class'`).
+## 🏗️ Cómo funciona
 
-**Modo Oscuro (por defecto):**
-- Fondos abisales (`#0a0a0a`) con textos gris-blanco de **máximo contraste**.
-
-**Modo Claro:**
-- Fondos limpios y suaves (`#f7f3ec`) con textos oscuros nítidos.
-
-**Paleta de marca bloqueada** (solo tonos "Quesito"):
-- Naranja `#ff9f1c` y amarillo `#ffd23f`.
-- Usados estratégicamente en botones, estados activos y **glows difuminados** sin comprometer la legibilidad.
-
-**Tipografía:**
-- **Clash Display** (geométrica) para títulos.
-- **Inter** para el cuerpo.
-- **JetBrains Mono** para consolas WebSocket y código/terminales.
-
----
-
-## 🐈‍⬛ La mascota "Quesi-Cat"
-
-Un gato minimalista (SVG) que vive en el sidebar y **cambia de aspecto según la ruta activa**, gestionado por un store global de Zustand:
-
-| Contexto | Estado del Quesi-Cat |
-|---|---|
-| Ruta general | 😐 Neutral — observa métricas generales |
-| `/bots` | 🎧 Con auriculares — gestionando bots de Discord/Node |
-| `/minecraft` | ⛏️ Con pico y acentos naranjas — minando bloque |
-| Error PM2 (proceso caído / crash-loop) | 😮 Alerta / sorpresa |
-
-**Comportamientos interactivos:**
-- En el **login**, sigue la posición del cursor y la longitud del texto del usuario.
-- **Se tapa los ojos** cuando el foco está en el input de contraseña.
-- Al iniciar sesión, viaja fluidamente desde el centro del login hasta su posición en el sidebar (transición Framer Motion, sin recargar la página).
-
-> La mascota se puede ampliar: `stores/quesiCatStore.ts` expone `reportError()` para que el supervisor PM2 ponga al gato en estado de alerta ante procesos caídos.
-
-**Monitoreo conectado al PM2 (en vivo):**
-- El hook global `useQuesiCatAlerts` (montado en el `DashboardLayout`) sondea `/api/bots` cada 5s.
-- Si algún bot entra en estado `crashed` o `stopping` (crash-loop), el gato pasa a **alerta** automáticamente y muestra un **badge accesible** con el nombre del proceso caído.
-- Anuncio a lectores de pantalla vía `aria-live="polite"` (WCAG / ISO 9241-110).
-
----
-
-## ♿ Calidad y accesibilidad (ISO)
-
-El frontend se rige por estándares ISO de calidad de producto y ergonomía:
-
-### ISO/IEC 25010 — Calidad del producto
-- **Funcionalidad:** el monitoreo del Quesi-Cat refleja el estado real del supervisor (no es decorativo).
-- **Mantenibilidad:** lógica de estado aislada en stores de Zustand y hooks dedicados (`useQuesiCatAlerts`), UI separada en componentes reutilizables (`ConsoleLine`, `Skeleton`, `EmptyState`).
-- **Usabilidad:** feedback claro en carga/error/vacío en todos los módulos.
-
-### ISO 9241-110 — Ergonomía de interacción
-- **Feedback del sistema:** skeletons y estados de vacío informan de que hay contenido en camino.
-- **Visibilidad de estado:** el Quesi-Cat y los indicadores WS/online/offline informan proactivamente.
-- **Reducción de movimiento:** las animaciones (consola, skeletons) respetan `prefers-reduced-motion`.
-
-### ISO/IEC 40500 (WCAG 2.1) — Accesibilidad web
-- **Contraste AA/AAA:** texto siempre distintivo del fondo en ambos temas (no depende solo del color).
-- **Contenido perceptible:** `aria-live` para alertas del supervisor, `aria-label` y `role="status"` en componentes dinámicos.
-- **Operable por teclado:** navegación del sidebar sin mouse, foco visible con anillo `:focus-visible`.
-
----
-
-## 🗺️ Roadmap
-
-### ✅ v0.1 — Base
-- [x] Arquitectura backend con Fastify + WebSocket
-- [x] Autenticación JWT con PostgreSQL
-- [x] Dashboard base con React + Vite
-- [x] Despliegue en Debian 12 con PM2 + Nginx + Cloudflare
-
-### ✅ v0.2 — Seguridad y UX
-- [x] Pantalla de Login y rutas protegidas
-- [x] Sidebar de navegación modular (colapsable)
-- [x] Manejo de errores global + toasts + indicador de conexión WS
-- [x] ErrorBoundary para evitar pantallas en blanco
-
-### ✅ v0.3 — Módulo Minecraft
-- [x] Crear / iniciar / detener / reiniciar instancias
-- [x] Vanilla, Paper, Purpur, Fabric, Forge (descarga de JARs con progreso SSE)
-- [x] Consola en tiempo real (WebSocket) + historial + historial de comandos
-- [x] Explorador de archivos y editor `server.properties` guiado
-- [x] Monitor de jugadores conectados
-
-### ✅ v0.4 — Módulo Bases de Datos (nativo)
-- [x] PostgreSQL / MariaDB / MySQL como proceso real (datadir en disco)
-- [x] Start / Stop / Restart por instancia
-- [x] Backup (`dump`) y Restore
-- [x] Rotación de contraseña de usuario
-- [ ] Interfaz tipo phpMyAdmin/Adminer integrada *(futuro)*
-
-### ✅ v0.5 — Módulo Web Hosting (nativo)
-- [x] Sitios con carpeta en disco + configuración Nginx del host
-- [x] File manager (listar / leer / escribir / subir / borrar)
-- [x] Publicar / detener (enable/disable en Nginx)
-- [x] PHP con php-fpm nativo (pool por sitio)
-- [ ] Certificados SSL automáticos con Let's Encrypt *(futuro)*
-
-### ✅ v0.6 — Monitoreo y Procesos
-- [x] Gráficos en tiempo real (CPU, RAM, Red) vía SSE
-- [x] **Multi-disco**: métricas por disco duro (`getDisks`)
-- [x] Módulo Power (Wake-on-LAN + apagado del host, driver HTTP opcional)
-- [x] Módulo Processes (listado de procesos del SO)
-- [x] Módulo Settings (gestión de usuarios admin/user + perfil)
-
-### ✅ v0.7 — Módulo Bots 24/7
-- [x] Crear bots desde repositorio Git (`git clone`) o subida manual de archivos
-- [x] `npm install` automático (con `--omit=dev`) tras clonar
-- [x] Registro automático de slash commands (`npm run deploy`) una vez
-- [x] Supervisor: autoreinicio en caídas + protección anti bucle (crash-loop)
-- [x] Auto-arranque de bots al iniciar el backend (y con PM2 en reboot)
-- [x] Consola en tiempo real (WebSocket) por bot
-- [x] File manager del bot + editor de `.env` crudo (variables de entorno)
-- [x] **Mantenimiento**: `git pull` (normal y forzado), install de deps, Rebuild, Restart+install, y **Redeploy** (pull + install + build + restart)
-- [x] **Kill del árbol de procesos**: al detener, mata todo el árbol hijo (node/Discord) vía grupo + `/proc`
-- [x] Acciones: Iniciar / Detener / Reiniciar / `git pull` / enviar comandos
-
-### ✅ v0.8 — Rediseño Frontend (Dual Theme + Mascota) *(nuevo)*
-- [x] Migración a **Tailwind CSS** (`darkMode: 'class'`)
-- [x] **Modo Oscuro** abisal + **Modo Claro** limpio con legibilidad estricta
-- [x] Sistema de diseño **Glassmorphism** de alto contraste
-- [x] Paleta de marca bloqueada a tonos Quesito (naranja + amarillo)
-- [x] Tipografía **Clash Display** (títulos) + JetBrains Mono (consolas)
-- [x] Estado global con **Zustand** (tema + mascota)
-- [x] **Login interactivo** con Quesi-Cat que sigue cursor/teclado y se tapa los ojos
-- [x] Transición de login → dashboard con **Framer Motion** (sin recargar)
-- [x] Mascota **Quesi-Cat** en sidebar con estados por ruta (`/bots`, `/minecraft`, neutral, alerta)
-- [x] Animaciones de layout y navegación entre módulos (fade + desplazamiento Y)
-- [ ] CSS modules / purga final de estilos legacy no usados *(en curso)*
-- [ ] Conectar `reportError()` del Quesi-Cat con el feed de eventos PM2 en tiempo real *(futuro)*
-- [ ] Transiciones animadas en los mensajes de consola WebSocket entrantes *(futuro)*
-
-### 🔄 Próximas mejoras
-- [ ] Certificados SSL con Let's Encrypt (módulo Web)
-- [ ] phpMyAdmin/Adminer integrado (módulo Bases de Datos)
-- [ ] Alertas por uso excesivo de CPU/RAM/Disco
-- [ ] Historial de métricas con retención configurable + Prometheus/Grafana
-- [ ] Auto-deploy desde GitHub vía webhooks
-- [ ] API pública documentada con Swagger
-- [ ] Roles granulares (admin, user, viewer) y permisos por módulo
-- [ ] CLI `quesito` para gestión desde terminal
-- [ ] Marketplace de plantillas de bots (Discord.js, mineflayer, etc.)
-- [ ] Logs persistentes por bot con descarga/rotación
-- [ ] Backup programado de bots y mundos de Minecraft
-
----
-
-## 🤖 Módulo Bots — detalle
-
-Cada bot es una **carpeta en el disco del host** (`/opt/completo-hosting/backend/bots/bot_<id>`) ejecutada como proceso supervisado. No usa contenedores.
-
-**Ciclo de vida**
-1. Se crea la carpeta y (si es Git) se clona el repo.
-2. Se instalan dependencias (`npm install --omit=dev`).
-3. Si el repo define `deploy`, se registran los slash commands una vez.
-4. El bot arranca con el comando configurado (por defecto `npm start`).
-5. Si el proceso cae, el supervisor lo reinicia (con backoff y límite anti-bucle).
-6. Con `autostart` activado, el bot se levanta solo al reiniciar el backend (y con PM2 en el arranque del servidor).
-
-**Variables de entorno**
-- Se editan en la pestaña **Configuración** del bot (editor crudo de `.env`).
-- Tu bot de Discord requiere `TOKEN` y `CLIENT_ID` en formato `CLAVE=valor`.
-- Se guardan solo en el servidor (nunca se envían al frontend).
-- Si un bot usa módulos nativos (`better-sqlite3`, `canvas`, etc.), el host debe tener las herramientas de compilación:
-  ```bash
-  apt-get install -y python3 make g++ build-essential libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
-  ```
-
-**Endpoints (REST + WS)**
-`GET /api/bots` · `POST /api/bots` · `GET /api/bots/:id` · `DELETE /api/bots/:id` · `:id/start|stop|restart|pull|pull|force|install|rebuild|restart-install|redeploy` · `:id/env` (GET/PUT) · `:id/command` · `:id/console` · `:id/console/ws` (WebSocket) · `:id/files` · `:id/file` (GET/PUT/DELETE) · `:id/upload`.
-
----
-
-## 📁 Estructura del proyecto
-
-```
-quesito-hosting/
-├── backend/                  # API Fastify + WebSocket
-│   ├── src/
-│   │   ├── config/           # Config centralizada (minecraft, databases, webhosting, bots)
-│   │   ├── minecraft/        # MinecraftManager + MinecraftInstance
-│   │   ├── bots/             # BotManager (supervisor + file manager + console)
-│   │   ├── services/         # Lógica nativa (system, processes, power, databases, webhosting, cloudflare, ddns)
-│   │   ├── routes/           # REST: auth, metrics, minecraft, bots, power, databases, web, processes, settings
-│   │   ├── plugins/          # db.ts (pool PostgreSQL)
-│   │   ├── scripts/          # create-admin.ts (crea el admin inicial)
-│   │   ├── index.ts          # Entry point (dist/index.js)
-│   │   └── types/            # Tipos compartidos
-│   ├── sql/                  # schema.sql, schema_modules.sql
-│   ├── .env / .env.example
-│   └── package.json
-│
-├── frontend/                 # React + Vite
-│   ├── src/
-│   │   ├── components/       # UI reutilizable (Toast, ConnectionStatus, ErrorBoundary, QuesiCat, etc.)
-│   │   ├── stores/           # Zustand: themeStore, quesiCatStore (estado global)
-│   │   ├── hooks/            # useMinecraftConsole, useBotsConsole, useMetrics, useProcesses, useSettings
-│   │   ├── layouts/          # DashboardLayout (sidebar modular + Quesi-Cat + theme toggle)
-│   │   ├── pages/            # Dashboard, Minecraft, MinecraftDetail, Databases, Web, Power, Processes, Settings, Bots, BotsDetail, Login
-│   │   ├── services/         # api.ts (Axios) + bots, databases, web, power, auth
-│   │   └── styles/           # CSS por módulo (variables.css = design system "Quesito" dual-theme)
-│   ├── tailwind.config.js    # darkMode: 'class' + paleta Quesito
-│   ├── postcss.config.js     # Tailwind + Autoprefixer
-│   ├── .env / .env.example
-│   └── package.json
-│
-├── ecosystem.config.js        # Configuración PM2 (app: completo-hosting-backend)
-├── nginx.conf                 # Configuración Nginx
-└── README.md
+```mermaid
+flowchart LR
+    J([🎮 Jugadores]) -->|dominio + SRV| R{{Router de casa<br/>25565–25600}}
+    U([🧑‍💻 Tú en el navegador]) -->|HTTPS| CF[(Cloudflare<br/>Tunnel)]
+    CF --> N[Nginx]
+    N -->|/panel| FE[Frontend<br/>React + Vite]
+    N -->|/api y WebSocket| BE[Backend<br/>Fastify]
+    BE --> PG[(PostgreSQL)]
+    BE --> MC[⛏️ Minecraft]
+    BE --> TR[🌳 Terraria]
+    BE --> TS[🎧 TeamSpeak]
+    BE --> BOT[🤖 Bots]
+    BE --> WEB[🌐 Sitios PHP]
+    BE --> DB[🗄️ Bases de datos]
+    BE -.->|DNS y DDNS| CFAPI[(API de Cloudflare)]
+    R --> MC
+    R --> TR
+    style BE fill:#ff9f1c,stroke:#b45309,color:#1a1208
+    style FE fill:#ffd23f,stroke:#b45309,color:#1a1208
 ```
 
----
+- El **panel** entra por Cloudflare Tunnel (nube naranja, HTTPS).
+- Los **juegos** van directo a tu IP pública con registros `A` + `SRV` sin proxy. El panel los crea solo y el **DDNS**
+  los actualiza si cambia tu IP. Si no quieres mostrar tu IP, usa el **relay con VPS** o **TCPShield**.
+- El backend corre como el usuario `quesito` (nunca root). Lo que necesita privilegios pasa por `quesito-helper`,
+  que solo acepta órdenes fijas y datos validados.
 
-## ⚙️ Instalación local (desarrollo)
+<img src="docs/readme/divider.svg" width="100%" alt="">
 
-### Requisitos
-- Node.js 20+
-- PostgreSQL 15+
-- npm 10+
-- Java (solo para Minecraft), php-fpm + nginx (solo para Web Hosting)
+## 🚀 Instalación en un servidor nuevo
 
-### 1. Clonar
+<img align="right" src="frontend/src/assets/quesicat/happy.webp" width="130" alt="Quesi-Cat contento">
+
+En **Debian 12** limpio, un solo script instala todo: Nginx, PostgreSQL, Java 21, Node.js 22, PM2, el usuario
+`quesito`, la base de datos con claves aleatorias, compila el panel y crea tu usuario admin.
+
 ```bash
-git clone https://github.com/Sxnr/quesito-hosting.git
-cd quesito-hosting
+curl -fsSL https://raw.githubusercontent.com/Sxnr/quesito-hosting/main/deploy/install.sh -o install.sh
 ```
 
-### 2. Backend
 ```bash
-cd backend
-cp .env.example .env
-# Edita .env (DB_*, JWT_SECRET, rutas de módulos)
-npm install
-# Crea la base de datos (una vez):
-#   psql -U postgres -c "CREATE DATABASE quesito_hosting;"
-# Crea/actualiza las tablas (aplica solo las migraciones pendientes):
-#   npm run migrate
-# Crea el usuario admin inicial:
-#   npm run create-admin -- tu_usuario
-npm run dev
+sudo bash install.sh --dominio panel.tudominio.com --admin tu_usuario
 ```
 
-### 3. Frontend
-```bash
-cd frontend
-cp .env.example .env
-# VITE_API_URL=http://localhost:3001 · VITE_WS_URL=ws://localhost:3001
-npm install
-npm run dev
-```
+Se puede correr de nuevo sin miedo: respeta el `.env` y la base de datos que ya existan.
 
----
+<br clear="right">
 
-## 🚀 Deploy en producción (Debian 12)
+Después sigue **[SERVIDOR.md](SERVIDOR.md)** para el router, Cloudflare, el firewall y el resto, paso a paso.
 
-### 1. Clonar
-```bash
-# PM2 y Nginx esperan el proyecto en /opt/completo-hosting
-sudo git clone https://github.com/Sxnr/quesito-hosting.git /opt/completo-hosting
-cd /opt/completo-hosting
-```
+### 🔄 Actualizar
 
-> **Nombres internos.** El panel se llama *Quesito Hosting*, pero por compatibilidad con el servidor ya instalado
-> se mantienen los nombres técnicos antiguos: la carpeta `/opt/completo-hosting`, el proceso de PM2
-> `completo-hosting-backend`, la base de datos `completos_hosting` y los archivos `completo-web-<id>` de Nginx y
-> PHP-FPM. Cambiarlos obligaría a mover carpetas, renombrar la base de datos y rehacer la configuración de cada
-> sitio en el servidor, sin ninguna ventaja para quien usa el panel. Todos los scripts de `deploy/` usan estos
-> nombres, así que no hay que cambiar nada a mano.
+Baja los cambios, instala, migra la base, compila y reinicia (nunca toca tu `.env`):
 
-### 2. Build
-```bash
-cd backend && npm ci && npm run build
-cd ../frontend && npm ci && npm run build
-```
-> Usa `npm ci` para reproducibilidad exacta del `package-lock.json` (debe estar commiteado). Si prefieres conservar dependencias ya instaladas, usa `npm install`.
-
-### 3. Variables de entorno
-
-**backend/.env**
-```env
-HOST=0.0.0.0
-PORT=3001
-NODE_ENV=production
-
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=quesito_hosting
-DB_USER=quesito
-DB_PASSWORD=tu_password
-
-JWT_SECRET=<openssl rand -hex 48>   # obligatorio, mín. 32 caracteres
-JWT_EXPIRES_IN=8h
-
-# Minecraft
-MC_SERVERS_DIR=/opt/completo-hosting/minecraft/servers
-MC_JARS_DIR=/opt/completo-hosting/minecraft/jars
-JAVA_EXECUTABLE=java
-MINECRAFT_BASE_PORT=25565
-MC_PORT_SCAN_LIMIT=36            # 25565–25600 (igual que en el router)
-MC_DOMAIN=quesitohosting.shop
-MC_NETWORK_MODE=public_ip
-PUBLIC_IP=                       # vacío = detección automática + DDNS
-MC_DDNS_INTERVAL_MIN=5
-CLOUDFLARE_API_TOKEN=
-CLOUDFLARE_ZONE_ID=
-
-# Bots
-BOTS_DIR=/opt/completo-hosting/backend/bots
-BOT_RUN_CMD=npm start
-
-# Power (Wake-on-LAN + apagado host)
-POWER_DRIVER=wol
-POWER_WOL_MAC=AA:BB:CC:DD:EE:FF
-POWER_WOL_BROADCAST=255.255.255.255
-POWER_WOL_PORT=9
-POWER_OFF_COMMAND=systemctl poweroff
-
-# Bases de datos (nativo)
-DB_INSTANCES_DIR=/opt/completo-hosting/db
-DB_BASE_PORT=3306
-PG_INITDB=/usr/lib/postgresql/16/bin/initdb
-PG_SERVER=/usr/lib/postgresql/16/bin/postgres
-MARIADB_SERVER=mariadbd
-MYSQL_SERVER=mysqld
-
-# Web Hosting (nativo)
-WEB_SITES_DIR=/opt/completo-hosting/web
-NGINX_SITES_AVAILABLE=/etc/nginx/sites-available
-NGINX_SITES_ENABLED=/etc/nginx/sites-enabled
-NGINX_RELOAD_CMD=systemctl reload nginx
-PHP_FPM=/usr/sbin/php-fpm8.2
-PHP_FPM_POOLS_DIR=/etc/php/8.2/fpm/pool.d
-WEB_FPM_BASE_PORT=9000
-# HTTPS: botón "Activar HTTPS" en cada sitio (puertos 80 y 443 abiertos en el router)
-# LETSENCRYPT_EMAIL=tu@correo.com
-```
-
-**frontend/.env**
-```env
-VITE_API_URL=https://quesitohosting.shop
-VITE_WS_URL=wss://quesitohosting.shop
-```
-
-### 4. PM2
-```bash
-pm2 start ecosystem.config.js
-pm2 save
-pm2 startup
-```
-
-### 5. Nginx
-```bash
-sudo cp nginx.conf /etc/nginx/sites-available/quesitohosting
-sudo ln -s /etc/nginx/sites-available/quesitohosting /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-### 6. Cloudflare
-- El **panel** (`quesitohosting.shop`) entra por Cloudflare Tunnel con proxy (nube naranja) y SSL/TLS en modo **Full**.
-- Los **servidores de Minecraft** se publican con registros `A` + `SRV` **sin proxy** (nube gris) hacia la IP pública;
-  el panel los crea solo y el DDNS los actualiza si la IP cambia. Paso a paso en [SERVIDOR.md](SERVIDOR.md).
-
----
-
-## 🔄 Actualizar en producción
-
-Un solo comando: baja los cambios, instala, migra, compila ambos, instala `nginx.conf` si cambió y reinicia el panel
-(funciona igual si el panel corre como root o como el usuario `quesito`):
 ```bash
 sudo bash /opt/completo-hosting/deploy/actualizar.sh
 ```
-> Recarga el panel con **Ctrl+F5** para evitar caché.
-> Si iniciaste el backend con otro nombre de PM2 (p. ej. `completo-backend`), usa ese nombre en el comando `pm2 restart`.
 
----
+### 🧰 El comando `quesito`
 
-## 👤 Usuarios y roles
-- Roles: `admin` (acceso total) y `viewer`.
-- Un `viewer` puede ver todo y encender/apagar servidores de Minecraft y bases de datos, pero **no** puede crear, borrar,
-  subir archivos, editar `.env`, gestionar bots ni reiniciar servicios del sistema.
-- Un admin se crea (o se resetea su contraseña) con `npm run create-admin -- <usuario>`; la contraseña se genera al azar y se muestra una vez.
-- Desde **Settings** un admin puede crear/eliminar usuarios y cambiar contraseñas.
+| Comando | Qué hace |
+|---|---|
+| `sudo quesito estado` | Si el panel responde, memoria, disco y versión |
+| `sudo quesito logs [n]` | Últimas líneas del log (`seguir` para verlo en vivo) |
+| `sudo quesito reiniciar` | Reinicia el panel guardando antes los servidores de juego |
+| `sudo quesito actualizar` | Lo mismo que `actualizar.sh` |
+| `sudo quesito admin <usuario>` | Crea un admin o le pone una contraseña nueva |
+| `sudo quesito respaldo-db` | Copia de la base de datos en `/var/backups/quesito` |
+| `sudo quesito red` | Diagnóstico de red (IP pública, puertos, DNS) |
 
----
+<img src="docs/readme/divider.svg" width="100%" alt="">
 
-## 📜 Licencia
-MIT © Quesito Hosting
+## 💻 Desarrollo local
+
+<details>
+<summary><b>Requisitos y pasos</b></summary>
+
+<br>
+
+**Requisitos:** Node.js 20+ y PostgreSQL 15+. Java solo si pruebas Minecraft, y PHP-FPM + Nginx solo para Web Hosting.
+
+```bash
+git clone https://github.com/Sxnr/quesito-hosting.git
+```
+
+**Backend** (puerto 3001):
+
+```bash
+cd quesito-hosting/backend && cp .env.example .env
+```
+
+Edita `.env` (`DB_*` y `JWT_SECRET` de 32+ caracteres) y luego:
+
+```bash
+npm install && npm run migrate && npm run create-admin -- tu_usuario && npm run dev
+```
+
+**Frontend** (en otra terminal):
+
+```bash
+cd quesito-hosting/frontend && cp .env.example .env && npm install && npm run dev
+```
+
+**Antes de subir cambios:**
+
+```bash
+cd backend && npm run build && npm test
+```
+
+```bash
+cd frontend && npx tsc -b && npx eslint src && npm run build
+```
+
+El CI de GitHub Actions corre lo mismo en cada push, más `npm audit` y ShellCheck de los scripts de `deploy/`.
+
+</details>
+
+<details>
+<summary><b>⚙️ Variables de entorno principales</b></summary>
+
+<br>
+
+Todas están explicadas en [`backend/.env.example`](backend/.env.example). Las más importantes:
+
+| Variable | Para qué |
+|---|---|
+| `JWT_SECRET` | Obligatoria, 32+ caracteres (`openssl rand -hex 48`) |
+| `DB_HOST` · `DB_NAME` · `DB_USER` · `DB_PASSWORD` | Base de datos del panel |
+| `MC_DOMAIN` · `CLOUDFLARE_API_TOKEN` · `CLOUDFLARE_ZONE_ID` | Dominios de los servidores |
+| `MC_PORT_SCAN_LIMIT` | Cuántos puertos desde 25565 (igual que en el router) |
+| `CURSEFORGE_API_KEY` | Buscar modpacks en CurseForge (Modrinth no necesita) |
+| `BACKUP_MIRROR_DIR` | Copia de todos los backups en otro disco |
+| `POWER_WOL_MAC` · `POWER_WOL_BROADCAST` | Encender el equipo con Wake-on-LAN |
+| `HEARTBEAT_URL` | Monitor externo (healthchecks.io) |
+| `API_DOCS=1` | Activa la documentación de la API en `/api/docs` |
+
+</details>
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
+## 👥 Usuarios y permisos
+
+| Rol | Qué puede hacer |
+|---|---|
+| **admin** | Todo: crear y borrar servidores, usuarios, ajustes, energía… |
+| **amigo** (`viewer`) | Solo los servidores que un admin le asigne, con un nivel por servidor |
+
+Niveles de un amigo, de menos a más: **Ver** → **Operar** (encender, apagar, consola) → **Gestionar** (backups,
+tareas, ajustes) → **Archivos** (subir y editar archivos, plugins). Quitar un permiso aplica al instante.
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
+## 🎨 Diseño y Quesi-Cat
+
+Tema **claro y oscuro** con la paleta de la casa: naranja `#ff9f1c` y amarillo `#ffd23f`. Títulos en
+*Clash Display*, texto en *Inter* y consolas en *JetBrains Mono*. Las animaciones respetan
+"reducir movimiento" del sistema.
+
+<div align="center">
+
+| <img src="frontend/src/assets/quesicat/idle-1.webp" width="96" alt="tranquilo"> | <img src="frontend/src/assets/quesicat/happy.webp" width="96" alt="contento"> | <img src="frontend/src/assets/quesicat/alert.webp" width="96" alt="en alerta"> | <img src="frontend/src/assets/quesicat/sleep.webp" width="96" alt="durmiendo"> | <img src="frontend/src/assets/quesicat/minecraft.webp" width="96" alt="con pico"> |
+|:---:|:---:|:---:|:---:|:---:|
+| Tranquilo | Contento<br><sub>al pasarle el mouse</sub> | ¡Alerta!<br><sub>algo se cayó</sub> | Durmiendo | Minando<br><sub>en Minecraft</sub> |
+
+</div>
+
+Quesi-Cat respira, parpadea y en el login sigue lo que escribes y **se tapa los ojos** cuando escribes la
+contraseña. Las caídas le llegan al instante por WebSocket y lo anuncia también a los lectores de pantalla.
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
+## 📁 Estructura
+
+<details>
+<summary><b>Ver carpetas</b></summary>
+
+<br>
+
+```
+quesito-hosting/
+├── backend/                 API Fastify + WebSocket (TypeScript)
+│   ├── src/
+│   │   ├── minecraft/       Servidores, modpacks, plugins, backups, tareas, enrutador, TCPShield
+│   │   ├── terraria/        Servidores Vanilla/TShock y plugins
+│   │   ├── teamspeak/       Servidores de voz y ServerQuery
+│   │   ├── bots/            Supervisor de bots, .env, archivos y backups
+│   │   ├── services/        Cloudflare, DDNS, monitoreo, permisos, web, bases de datos…
+│   │   ├── routes/          Rutas REST por módulo
+│   │   ├── utils/           Rutas seguras, puertos, copia de backups, cifrado…
+│   │   └── config/          Configuración desde el .env
+│   ├── sql/migrations/      Migraciones (npm run migrate)
+│   ├── templates/bots/      Plantillas discord.js, discord.py y mineflayer
+│   └── test/                Tests (npm test)
+├── frontend/                React 19 + Vite + Zustand + Framer Motion
+│   └── src/
+│       ├── pages/           Una página por sección
+│       ├── components/      Pestañas, tarjetas, Quesi-Cat…
+│       ├── assets/quesicat/ Los dibujos de Quesi-Cat
+│       └── styles/          CSS por módulo (tema claro/oscuro)
+├── deploy/                  install.sh, actualizar.sh, comando quesito, seguridad, panel sin root
+├── docs/readme/             Banners animados de este README
+├── SERVIDOR.md              Guía de puesta en marcha
+└── ROADMAP.md               Lo hecho y lo que viene
+```
+
+</details>
+
+> [!NOTE]
+> **Nombres internos.** El panel se llama *Quesito Hosting*, pero por compatibilidad con el servidor ya instalado
+> se mantienen los nombres técnicos antiguos: la carpeta `/opt/completo-hosting`, el proceso de PM2
+> `completo-hosting-backend`, la base de datos `completos_hosting` y los archivos `completo-web-<id>` de Nginx y
+> PHP-FPM. Cambiarlos obligaría a mover carpetas y rehacer la configuración del servidor sin ninguna ventaja.
+> Todos los scripts de `deploy/` ya los usan, así que no hay que cambiar nada a mano.
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
+## 📚 Documentación
+
+| Documento | Contenido |
+|---|---|
+| 🛠️ [SERVIDOR.md](SERVIDOR.md) | Router, Cloudflare, firewall, modpacks, Terraria, TeamSpeak, seguridad, backups en otro disco, TCPShield |
+| 🗺️ [ROADMAP.md](ROADMAP.md) | Todo lo hecho por fases y lo que queda |
+| ⚙️ [backend/.env.example](backend/.env.example) | Cada variable con su explicación |
+| 🔌 `/api/docs` | La API completa (Swagger), con `API_DOCS=1` |
+
+<br>
+
+<div align="center">
+
+<img src="frontend/src/assets/quesicat/sleep.webp" width="110" alt="Quesi-Cat durmiendo">
+
+<sub>Hecho con 🧡 en Chile · Quesi-Cat duerme tranquilo mientras tus servidores corren</sub>
+
+<sub>MIT © Quesito Hosting</sub>
+
+</div>
