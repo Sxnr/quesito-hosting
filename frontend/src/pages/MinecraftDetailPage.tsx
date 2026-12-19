@@ -21,6 +21,7 @@ import InfoTab from "../components/minecraft/detail/InfoTab";
 import ConfigTab from "../components/minecraft/detail/ConfigTab";
 import FilesTab from "../components/minecraft/detail/FilesTab";
 import PlayersTab from "../components/minecraft/players/PlayersTab";
+import WorldTab from "../components/minecraft/world/WorldTab";
 
 // =========================================================
 // PÁGINA PRINCIPAL
@@ -145,6 +146,7 @@ export default function MinecraftDetailPage() {
   const ALL_TABS: { id: Tab; label: string; need: Level | "admin" }[] = [
     { id: "info", label: "Información", need: "view" },
     { id: "players", label: "Jugadores", need: "view" },
+    { id: "world", label: "Mundo", need: "view" },
     { id: "config", label: "Configuración", need: "manage" },
     { id: "network", label: "Red y Dominio", need: "admin" },
     { id: "files", label: "Archivos", need: "files" },
@@ -193,6 +195,7 @@ export default function MinecraftDetailPage() {
           />
         )}
         {tabOk && activeTab === "players" && <PlayersTab instanceId={instance.id} access={instance.access} />}
+        {tabOk && activeTab === "world" && <WorldTab instanceId={instance.id} access={instance.access} software={instance.software} />}
         {tabOk && activeTab === "config" && (
           <ConfigTab instance={instance} onSaved={loadInstance} />
         )}

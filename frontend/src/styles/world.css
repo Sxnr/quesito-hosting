@@ -1,0 +1,172 @@
+/* =========================================================
+   Pestaña Mundo (Minecraft)
+   ========================================================= */
+
+.wd { display: flex; flex-direction: column; gap: var(--space-5); }
+.wd .pl-sec-title { flex-wrap: wrap; row-gap: 2px; }
+.wd-nav { position: sticky; top: 0; z-index: 2; padding: var(--space-2) 0; background: var(--color-bg); }
+
+/* ── Cielo con la hora ── */
+.wd-hero {
+  position: relative; overflow: hidden;
+  display: grid; grid-template-columns: auto 1fr; gap: var(--space-4) var(--space-5); align-items: center;
+  padding: var(--space-5); border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, #5fb6ff 0%, #9fd6ff 60%, #ffe3a3 100%);
+  color: #0d2236;
+  transition: background 1s var(--ease-in-out);
+}
+.wd-hero--night { background: linear-gradient(160deg, #0b1130 0%, #1d2556 60%, #3a2f6b 100%); color: #e8ecff; }
+.wd-hero--rain { background: linear-gradient(160deg, #56677d 0%, #7d8ea3 70%, #a8b4c2 100%); color: #10161d; }
+.wd-hero--night.wd-hero--rain { background: linear-gradient(160deg, #10141c 0%, #262f3d 70%, #3b4555 100%); color: #e2e8f0; }
+.wd-hero-sky { position: relative; width: 72px; height: 72px; display: grid; place-items: center; }
+.wd-hero-orb { font-size: 52px; line-height: 1; filter: drop-shadow(0 4px 14px rgba(255, 210, 90, .55)); animation: wd-float 6s var(--ease-in-out) infinite; }
+.wd-hero-bolt { position: absolute; right: -6px; bottom: -4px; font-size: 26px; animation: wd-flash 3s steps(1) infinite; }
+@keyframes wd-float { 50% { transform: translateY(-5px); } }
+@keyframes wd-flash { 0%, 92% { opacity: 0; } 94%, 98% { opacity: 1; } }
+.wd-hero-main { min-width: 0; }
+.wd-hero-clock { font-family: var(--font-mono); font-size: clamp(2rem, 6vw, 3rem); font-weight: 700; line-height: 1; letter-spacing: .02em; }
+.wd-hero-sub { margin-top: 6px; font-size: var(--text-sm); opacity: .85; }
+.wd-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.wd-facts > div { background: rgba(255, 255, 255, .28); backdrop-filter: blur(4px); border-radius: var(--radius-md); padding: 6px 10px; min-width: 0; }
+.wd-hero--night .wd-facts > div, .wd-hero--rain .wd-facts > div { background: rgba(255, 255, 255, .1); }
+.wd-facts dt { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; opacity: .75; }
+.wd-facts dd { margin: 0; font-weight: 600; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.wd-seed { all: unset; cursor: pointer; font-family: var(--font-mono); font-size: var(--text-xs); border-bottom: 1px dashed currentColor; }
+.wd-hardcore { color: #c81e1e; }
+
+/* ── Botones grandes (hora, clima, dimensión…) ── */
+.wd-presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.wd-preset {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 12px; border-radius: var(--radius-md);
+  border: 1px solid var(--color-border); background: var(--color-surface-2); color: var(--color-text);
+  font-size: var(--text-sm); cursor: pointer; transition: border-color var(--transition), transform var(--transition), background var(--transition);
+}
+.wd-preset span { font-size: 1.15em; }
+.wd-preset small { color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--text-xs); }
+.wd-preset:hover:not(:disabled) { border-color: var(--color-primary); transform: translateY(-1px); }
+.wd-preset:disabled { opacity: .5; cursor: not-allowed; }
+.wd-preset--on { border-color: var(--color-primary); background: var(--color-primary-dim); }
+.wd-preset--sm { padding: 5px 10px; font-size: var(--text-xs); }
+.wd-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-text-muted); }
+.wd-switch-label { min-width: 0; }
+
+/* ── Dificultad ── */
+.wd-diffs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
+.wd-diff {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  padding: var(--space-3); border-radius: var(--radius-md);
+  border: 1px solid var(--color-border); background: var(--color-surface-2); color: var(--color-text); cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+.wd-diff small { color: var(--color-text-muted); font-size: var(--text-xs); line-height: 1.35; }
+.wd-diff-emoji { font-size: 1.5rem; }
+.wd-diff:hover:not(:disabled) { border-color: var(--color-primary); }
+.wd-diff:disabled { cursor: not-allowed; opacity: .6; }
+.wd-diff--on { border-color: var(--color-primary); background: var(--color-primary-dim); opacity: 1 !important; }
+
+/* ── Formularios en línea ── */
+.wd-form { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; }
+.wd-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--color-text-muted); min-width: 0; }
+.wd-form .input { width: 130px; max-width: 100%; }
+.wd-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.wd-actions--col { flex-direction: column; align-items: stretch; }
+.wd-bad { color: var(--color-red); }
+
+/* ── Reglas ── */
+.wd-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-2); }
+.wd-rule {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); border: 1px solid var(--color-border);
+  min-width: 0;
+}
+.wd-rule-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wd-rule-text b { font-size: var(--text-sm); }
+.wd-rule-text small { font-size: var(--text-xs); color: var(--color-text-muted); line-height: 1.35; }
+.wd-rule-num { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.wd-rule-num .input { width: 84px; }
+.wd-rule .pl-switch { flex-shrink: 0; }
+
+/* ── Lista de servidores (vista previa) ── */
+.wd-serverlist {
+  display: flex; gap: 10px; align-items: flex-start; padding: 8px;
+  max-width: 620px; border-radius: 4px;
+  background: rgba(0, 0, 0, .78) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Crect width='16' height='16' fill='%23252016'/%3E%3Crect x='16' y='16' width='16' height='16' fill='%23252016'/%3E%3C/svg%3E");
+  font-family: "Minecraft", var(--font-mono); image-rendering: pixelated; outline: 2px solid #808080; outline-offset: -2px;
+}
+.wd-sl-icon { width: 64px; height: 64px; flex-shrink: 0; display: grid; place-items: center; background: #3a3a3a; font-size: 34px; }
+.wd-sl-icon img { width: 64px; height: 64px; image-rendering: pixelated; }
+.wd-sl-main { min-width: 0; flex: 1; font-size: 14px; line-height: 1.35; }
+.wd-sl-top { display: flex; justify-content: space-between; gap: 8px; }
+.wd-sl-name { color: #fff; }
+.wd-sl-count { color: #aaa; white-space: nowrap; }
+.wd-sl-line { white-space: pre; overflow: hidden; text-overflow: ellipsis; color: #aaa; text-shadow: 2px 2px 0 rgba(0, 0, 0, .35); }
+
+/* ── Editor del MOTD ── */
+.wd-palette { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wd-swatch { width: 22px; height: 22px; border-radius: 4px; border: 2px solid var(--color-border); cursor: pointer; padding: 0; transition: transform var(--transition); }
+.wd-swatch:hover:not(:disabled) { transform: scale(1.15); }
+.wd-palette-sep { width: 1px; height: 20px; background: var(--color-divider); margin: 0 4px; }
+.wd-fmt { min-width: 26px; height: 24px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface-2); color: var(--color-text); cursor: pointer; font-size: var(--text-xs); }
+.wd-fmt--l { font-weight: 800; }
+.wd-fmt--o { font-style: italic; }
+.wd-fmt--n { text-decoration: underline; }
+.wd-fmt--m { text-decoration: line-through; }
+.wd-motd { font-family: var(--font-mono); resize: vertical; width: 100%; max-width: 620px; }
+
+/* ── Ícono ── */
+.wd-icon-row { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+.wd-icon-big {
+  width: 128px; height: 128px; border-radius: var(--radius-md); overflow: hidden; display: grid; place-items: center;
+  background: repeating-conic-gradient(var(--color-surface-2) 0 25%, var(--color-surface) 0 50%) 0 0 / 16px 16px;
+  border: 1px solid var(--color-border); color: var(--color-text-muted); font-size: var(--text-xs);
+}
+.wd-icon-big img { width: 128px; height: 128px; image-rendering: pixelated; }
+
+/* ── Bienvenida ── */
+.wd-welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.wd-welcome-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.wd-welcome-form > label { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.wd-welcome-form code { font-size: var(--text-xs); }
+.wd-rules-edit { display: flex; flex-direction: column; gap: var(--space-2); }
+.wd-rules-head { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: center; }
+.wd-rule-list { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
+.wd-rule-list li { display: list-item; }
+.wd-rule-list li > .input { width: calc(100% - 84px); min-width: 120px; }
+.wd-rule-btns { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: middle; }
+.wd-game {
+  position: sticky; top: 56px;
+  min-height: 240px; border-radius: var(--radius-md); overflow: hidden;
+  background: linear-gradient(180deg, #78a7ff 0%, #b8d3ff 55%, #5b8c3a 55%, #4a7a2c 100%);
+  display: flex; flex-direction: column; justify-content: space-between;
+  font-family: "Minecraft", var(--font-mono); font-size: 13px;
+}
+.wd-game-title { text-align: center; padding: 28px 10px 0; text-shadow: 3px 3px 0 rgba(0, 0, 0, .35); }
+.wd-game-big { font-size: 30px; font-weight: 700; }
+.wd-game-small { font-size: 15px; margin-top: 4px; }
+.wd-game-chat { margin: 10px; align-self: flex-start; max-width: calc(100% - 20px); background: rgba(0, 0, 0, .45); padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; text-shadow: 1px 1px 0 #3f3f3f; }
+.wd-game-chat > div { overflow-wrap: anywhere; }
+
+/* ── Pre-generar ── */
+.wd-range { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); max-width: 520px; }
+.wd-range input { width: 100%; accent-color: var(--color-primary); }
+.wd-task { display: flex; flex-direction: column; gap: 6px; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); border: 1px solid var(--color-border); }
+.wd-task-top { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.wd-bar { height: 10px; border-radius: var(--radius-full); background: var(--color-surface); overflow: hidden; }
+.wd-bar span { display: block; height: 100%; background: var(--brand-gradient, var(--color-primary)); transition: width 1s var(--ease-in-out); }
+.wd-task-pct { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-muted); text-align: right; }
+
+/* ── Mapa ── */
+.wd-map { display: flex; flex-direction: column; gap: var(--space-2); }
+.wd-map-frame { width: 100%; height: min(70vh, 680px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: #000; }
+.wd-map--big { position: fixed; inset: 0; z-index: 200; padding: var(--space-3); background: var(--color-bg); }
+.wd-map--big .wd-map-frame { flex: 1; height: auto; }
+
+@media (max-width: 760px) {
+  .wd-welcome { grid-template-columns: 1fr; }
+  .wd-game { position: static; }
+  .wd-rules { grid-template-columns: 1fr; }
+  .wd-hero { grid-template-columns: 1fr; padding: var(--space-4); }
+  .wd-hero-sky { width: auto; height: auto; justify-items: start; }
+  .wd-form .input { width: 110px; }
+}

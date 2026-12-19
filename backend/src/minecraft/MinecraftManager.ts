@@ -25,6 +25,9 @@ import { asError, errMsg } from '../utils/errors'
 import { hostListeningPorts, pickFreePort } from '../utils/ports'
 import { JarDownloader, isValidJar } from './jars'
 import { installPack, type PackSource } from './modpacks'
+import { attachWelcome } from './branding'
+import { attachPregen } from './pregen'
+import { attachMap } from './bluemap'
 
 
 interface InstanceRow {
@@ -95,6 +98,10 @@ export class MinecraftManager {
       this.onCrash(id, code)
       void this._autoRestart(id, instance)
     })
+    const dir = path.join(MC_CONFIG.serversDir, folderName)
+    attachWelcome(instance, dir)
+    attachPregen(instance)
+    attachMap(instance, dir)
     this.instances.set(id, instance)
     return instance
   }

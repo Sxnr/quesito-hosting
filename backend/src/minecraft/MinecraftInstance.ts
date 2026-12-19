@@ -94,7 +94,7 @@ export class MinecraftInstance extends EventEmitter {
   // Manda un comando y junta las líneas de respuesta que cumplan `test`.
   // Termina `settleMs` después de la última línea útil o al vencer el plazo.
   // Los comandos se mandan de a uno para no mezclar respuestas.
-  capture(command: string, test: (text: string) => boolean, opts: { timeoutMs?: number; settleMs?: number; hide?: boolean } = {}): Promise<string[]> {
+  capture(command: string | string[], test: (text: string) => boolean, opts: { timeoutMs?: number; settleMs?: number; hide?: boolean } = {}): Promise<string[]> {
     const { timeoutMs = 3000, settleMs = 350, hide = true } = opts
     const run = () => new Promise<string[]>((resolve) => {
       if (this._status !== 'online') return resolve([])
@@ -111,7 +111,7 @@ export class MinecraftInstance extends EventEmitter {
       }
       const timer = setTimeout(finish, timeoutMs)
       this._captures.push(cap)
-      this.sendCommand(command)
+      for (const c of Array.isArray(command) ? command : [command]) this.sendCommand(c)
     })
     const p = this._captureChain.then(run, run)
     this._captureChain = p.catch(() => undefined)

@@ -4,7 +4,7 @@
 
 import type { Access } from "../../../utils/access";
 
-export type Tab = "info" | "players" | "config" | "files" | "addons" | "network" | "backups" | "schedules";
+export type Tab = "info" | "players" | "world" | "config" | "files" | "addons" | "network" | "backups" | "schedules";
 
 export interface McInstance {
   id: number;

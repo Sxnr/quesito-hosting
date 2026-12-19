@@ -18,6 +18,8 @@ import { flushAllLogsSync } from "./utils/diskLog";
 import logsRoutes from "./routes/logs";
 import addonsRoutes from "./routes/addons";
 import minecraftPlayersRoutes from "./routes/minecraftPlayers";
+import minecraftWorldRoutes from "./routes/minecraftWorld";
+import minecraftMapRoutes from "./routes/minecraftMap";
 import { HeartbeatService } from "./services/heartbeat";
 import { resumeRunning, saveRunning, shutdownAll, type Service } from "./services/lifecycle";
 import type { FastifyRequest, FastifyReply } from "fastify";
@@ -499,6 +501,8 @@ async function bootstrap() {
   await fastify.register(logsRoutes);
   await fastify.register(addonsRoutes);
   await fastify.register(minecraftPlayersRoutes);
+  await fastify.register(minecraftWorldRoutes);
+  await fastify.register(minecraftMapRoutes);
 
   // Salud del panel (sin datos privados): /health local y /api/health
   // desde afuera (UptimeRobot u otro monitor, pasa por Nginx)
