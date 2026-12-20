@@ -14,7 +14,7 @@ import { timeLeft } from "./time";
 interface Props {
   instance: {
     id: number; name: string; software: string; version: string; edition: string; status: string;
-    launch_type?: string | null; expires_at?: string | null; access?: Access;
+    launch_type?: string | null; expires_at?: string | null; access?: Access; backup_before_changes?: boolean;
   };
   reload: () => void;
 }
@@ -42,7 +42,8 @@ export default function ManageTab({ instance, reload }: Props) {
   const [target, setTarget] = useState({ software: instance.software, version: "" });
   const [versions, setVersions] = useState<string[]>([]);
   const [check, setCheck] = useState<Check | null>(null);
-  const [backup, setBackup] = useState(true);
+  // Por defecto, lo que diga Estabilidad → Backup antes de cambios
+  const [backup, setBackup] = useState(!!instance.backup_before_changes);
   const tsw = target.software;
   useEffect(() => {
     let alive = true;
@@ -143,7 +144,7 @@ export default function ManageTab({ instance, reload }: Props) {
                   <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
                   <span className="pl-switch-track" aria-hidden><span /></span>
                 </span>
-                <span><b>Hacer un backup antes</b><small>Recomendado: si algo sale mal, se restaura desde la pestaña Backups. Apágalo si no quieres gastar disco.</small></span>
+                <span><b>Hacer un backup antes</b><small>Si algo sale mal, se restaura desde la pestaña Backups. Viene marcado si activaste “Backup antes de cambios” en Estabilidad.</small></span>
               </label>
               {running && <p className="mg-warn">Apaga el servidor para cambiar la versión.</p>}
               <div className="mg-row">

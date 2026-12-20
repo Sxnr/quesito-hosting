@@ -662,3 +662,42 @@
   .mpk-switch { grid-template-columns: 1fr; }
   .mpk-modal > .mpk { padding: 0 var(--space-3) var(--space-4); }
 }
+
+/* ── Consola: autocompletado e historial ─────────────────── */
+.cin { position: relative; flex-shrink: 0; }
+.cin-menu {
+  position: absolute; left: var(--space-3); right: var(--space-3); bottom: calc(100% + 4px);
+  margin: 0; padding: 4px; list-style: none; z-index: 5;
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 0.25)); max-height: 260px; overflow-y: auto;
+}
+.cin-item {
+  display: flex; align-items: baseline; gap: var(--space-2); padding: 6px 8px; border-radius: var(--radius-sm);
+  cursor: pointer; font-size: var(--text-xs);
+}
+.cin-item code { font-family: 'Fira Code', 'Consolas', monospace; color: var(--color-text); }
+.cin-item small { color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cin-item:hover, .cin-item--on { background: var(--color-surface-2); }
+.cin-item--on code { color: var(--color-primary); }
+.cin-tip { padding: 4px 8px 2px; font-size: 11px; color: var(--color-text-faint, var(--color-text-muted)); }
+.cin-syntax {
+  padding: 4px var(--space-3); font-size: 11px; color: var(--color-text-muted);
+  border-top: 1px solid var(--color-border); background: var(--color-surface-offset);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cin-syntax code { font-family: 'Fira Code', 'Consolas', monospace; color: var(--color-text); }
+.cin-search {
+  position: absolute; left: var(--space-3); right: var(--space-3); bottom: calc(100% + 4px); z-index: 6;
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 0.25)); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2);
+}
+.cin-search-head { display: flex; gap: var(--space-2); }
+.cin-search-head .input { flex: 1; min-width: 0; }
+.cin-search-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.cin-search-row {
+  display: flex; justify-content: space-between; gap: var(--space-3); text-align: left; padding: 6px 8px;
+  background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; color: var(--color-text);
+}
+.cin-search-row:hover { background: var(--color-surface-2); }
+.cin-search-row code { font-family: 'Fira Code', 'Consolas', monospace; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cin-search-row small { color: var(--color-text-muted); white-space: nowrap; font-size: 11px; }

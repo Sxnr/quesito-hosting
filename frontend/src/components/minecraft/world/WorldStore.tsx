@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, getApiError } from "../../../services/api";
 import { toast } from "../../Toast";
 import { can, type Access } from "../../../utils/access";
+import { useBackupDefault } from "../stability/useBackupDefault";
 
 interface Hit { id: string; title: string; description: string; author: string; downloads: number; icon: string | null; url: string; gameVersions: string[]; categories: string[] }
 interface WFile { id: string; name: string; gameVersions: string[]; date: string; sizeMb: number; downloadable: boolean }
@@ -43,7 +44,10 @@ export default function WorldStore({ instanceId, version, running, access, reloa
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<Hit | null>(null);
   const [files, setFiles] = useState<WFile[] | null>(null);
-  const [backup, setBackup] = useState(true);
+  // null = sin tocar: se usa el ajuste "Backup antes de cambios"
+  const backupDefault = useBackupDefault(instanceId);
+  const [backupPick, setBackup] = useState<boolean | null>(null);
+  const backup = backupPick ?? backupDefault;
   const [job, setJob] = useState<Job | null>(null);
   const poll = useRef<number | null>(null);
 

@@ -4,7 +4,7 @@
 
 import type { Access } from "../../../utils/access";
 
-export type Tab = "info" | "players" | "world" | "manage" | "config" | "files" | "addons" | "network" | "backups" | "schedules" | "proxy";
+export type Tab = "info" | "players" | "world" | "manage" | "config" | "files" | "addons" | "network" | "backups" | "schedules" | "proxy" | "stability";
 
 export interface McInstance {
   id: number;
@@ -33,6 +33,7 @@ export interface McInstance {
   created_at: string;
   expires_at?: string | null;
   cloned_from?: number | null;
+  backup_before_changes?: boolean;
 }
 
 // ── Helpers ───────────────────────────────────────────────

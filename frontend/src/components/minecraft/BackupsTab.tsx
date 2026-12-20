@@ -11,7 +11,7 @@ interface Backup {
   id: number;
   file_name: string;
   size_bytes: string;
-  scope: "world" | "full";
+  scope: "world" | "full" | "addons";
   kind: "manual" | "scheduled" | "pre-restore" | "pre-change";
   note: string | null;
   created_at: string;
@@ -151,7 +151,7 @@ export default function BackupsTab({
       `¿Restaurar el backup del ${fmtDate(b.created_at)}?\n\n` +
         (game === "bots"
           ? "Se reemplazarán los archivos y el .env del bot por los del backup (las dependencias se conservan). "
-          : `Se reemplazará ${b.scope === "world" ? "el mundo actual" : "todo el servidor"} por el del backup. `) +
+          : `Se reemplazará ${b.scope === "world" ? "el mundo actual" : b.scope === "addons" ? "los mods y plugins actuales" : "todo el servidor"} por el del backup. `) +
         `Antes se guardará una copia de lo actual ("Antes de restaurar").`,
     );
     if (!ok) return;
@@ -244,7 +244,7 @@ export default function BackupsTab({
                 <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                   <div style={{ fontWeight: 600 }}>{fmtDate(b.created_at)}</div>
                   <div style={{ fontSize: 12, opacity: 0.7 }}>
-                    {KIND_LABEL[b.kind]} · {b.scope === "world" ? t.short : "Completo"} ·{" "}
+                    {KIND_LABEL[b.kind]} · {b.scope === "world" ? t.short : b.scope === "addons" ? "Mods y plugins" : "Completo"} ·{" "}
                     {fmtBytes(Number(b.size_bytes))}
                     {b.note ? ` · ${b.note}` : ""}
                   </div>

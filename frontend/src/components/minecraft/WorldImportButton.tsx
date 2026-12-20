@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { api, getApiError } from "../../services/api";
 import { fmtBytes, uploadChunked } from "../../services/upload";
 import { toast } from "../Toast";
+import { useBackupDefault } from "./stability/useBackupDefault";
 
 type Job = { running: boolean; ok?: boolean; message: string };
 
@@ -26,7 +27,10 @@ export default function WorldImportButton({
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState(currentWorld || "world");
-  const [backup, setBackup] = useState(true);
+  // null = sin tocar: se usa el ajuste "Backup antes de cambios"
+  const backupDefault = useBackupDefault(instanceId);
+  const [backupPick, setBackup] = useState<boolean | null>(null);
+  const backup = backupPick ?? backupDefault;
   const [phase, setPhase] = useState<"idle" | "upload" | "import" | "done" | "error">("idle");
   const [sent, setSent] = useState(0);
   const [msg, setMsg] = useState("");

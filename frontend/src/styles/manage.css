@@ -151,3 +151,82 @@
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-primary-dim); font-size: var(--text-sm);
 }
 .mcd-net-banner a { color: var(--color-primary); font-weight: 600; }
+
+/* ── Estabilidad ── */
+.st-tab { display: flex; flex-direction: column; gap: var(--space-4); }
+.st-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.st-crash {
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3);
+  border-radius: var(--radius-md); border: 1px solid var(--color-red); background: linear-gradient(135deg, var(--color-red-dim), transparent 70%);
+}
+.st-crash-title { display: flex; gap: var(--space-3); align-items: center; }
+.st-crash-title > div { display: flex; flex-direction: column; min-width: 0; }
+.st-crash-title small { color: var(--color-text-muted); font-size: var(--text-xs); }
+.st-crash-icon { font-size: 1.6rem; line-height: 1; }
+.st-culprit code, .st-safe code { margin-left: 6px; font-size: var(--text-xs); padding: 1px 6px; border-radius: var(--radius-sm); background: var(--color-surface-2); color: var(--color-text); overflow-wrap: anywhere; }
+.st-advice { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: var(--text-sm); }
+.st-excerpt summary { cursor: pointer; font-size: var(--text-xs); color: var(--color-text-muted); }
+.st-excerpt pre {
+  margin: var(--space-2) 0 0; padding: var(--space-2); max-height: 220px; overflow: auto; font-size: 11px;
+  background: var(--color-bg); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.st-older { display: flex; flex-direction: column; gap: 4px; }
+.st-older-btn {
+  width: 100%; display: flex; align-items: center; gap: var(--space-2); text-align: left; padding: 6px 8px;
+  background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text); cursor: pointer;
+}
+.st-older-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
+.st-older-btn small { color: var(--color-text-muted); font-size: var(--text-xs); white-space: nowrap; }
+.st-older-body { padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.st-safe { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); }
+.st-safe-list, .st-pre { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.st-safe-list li, .st-pre li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.st-safe-list code { margin: 0; }
+.st-safe-actions { display: flex; gap: 4px; }
+.st-pre li { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); }
+.st-pre li > span { display: flex; flex-direction: column; min-width: 0; font-size: var(--text-sm); }
+.st-pre small { color: var(--color-text-muted); font-size: var(--text-xs); }
+.st-live { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.st-live:empty { display: none; }
+.st-pill { font-size: var(--text-xs); padding: 4px 10px; border-radius: var(--radius-full); background: var(--color-surface-2); border: 1px solid var(--color-border); }
+.st-pill--sleep { border-color: var(--color-primary); }
+.st-pill--warn { border-color: var(--color-yellow); color: var(--color-yellow); }
+.st-pill--bad { border-color: var(--color-red); color: var(--color-red); }
+
+/* Buscador de lag */
+.lag-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); }
+.lag-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); border: 1px solid var(--color-border); }
+.lag-stat b { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.lag-stat small { color: var(--color-text-muted); font-size: var(--text-xs); }
+.lag-stat--ok b { color: var(--color-green); }
+.lag-stat--warn b { color: var(--color-yellow); }
+.lag-stat--bad b { color: var(--color-red); }
+.lag-progress { height: 6px; border-radius: var(--radius-full); background: var(--color-surface-2); overflow: hidden; }
+.lag-progress span { display: block; height: 100%; background: var(--color-primary); transition: width 1s linear; }
+.lag-report { display: flex; flex-direction: column; gap: var(--space-3); }
+.lag-verdict { font-weight: 600; color: var(--color-text) !important; padding-left: var(--space-3); border-left: 3px solid var(--color-green); }
+.lag-verdict--warn { border-left-color: var(--color-yellow); }
+.lag-verdict--bad { border-left-color: var(--color-red); }
+.lag-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lag-bars li { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr 48px; gap: var(--space-2); align-items: center; font-size: var(--text-sm); }
+.lag-bar-label { display: flex; gap: 6px; align-items: baseline; min-width: 0; overflow: hidden; }
+.lag-bar-label b, .lag-bar-label { text-overflow: ellipsis; white-space: nowrap; }
+.lag-bar-label em { font-style: normal; font-size: 11px; color: var(--color-text-muted); }
+.lag-bar { height: 10px; border-radius: var(--radius-full); background: var(--color-surface-2); overflow: hidden; }
+.lag-bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--color-text-muted); }
+.lag-bar-fill--src { background: var(--color-primary); }
+.lag-bar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+@media (max-width: 560px) {
+  .lag-bars li { grid-template-columns: 1fr 44px; }
+  .lag-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Aviso de caída arriba del detalle */
+.mcd-crash-banner {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); border: 1px solid var(--color-red);
+  background: linear-gradient(135deg, var(--color-red-dim), transparent 70%);
+}
+.mcd-crash-banner > span { flex: 1; min-width: 200px; font-size: var(--text-sm); text-align: left; }
+.mcd-crash-banner > span:first-child { flex: 0 0 auto; min-width: 0; font-size: 1.4rem; }
+.mcd-crash-banner small { display: block; color: var(--color-text-muted); }

@@ -12,6 +12,7 @@ import { DownloadJarModal } from "../components/DownloadJarModal";
 import { ImportModpackModal } from "../components/ImportModpackModal";
 import ModpackBrowser from "../components/minecraft/ModpackBrowser";
 import ConsoleLine from "../components/ConsoleLine";
+import ConsoleInput from "../components/minecraft/console/ConsoleInput";
 import ServerIdentity, { StatePill } from "../components/ServerIdentity";
 import { IconArrowRight, IconMemory, IconPlay, IconRestart, IconSettings, IconStop, IconTrash, IconUsers } from "../components/icons";
 import AddressRow from "../components/AddressRow";
@@ -84,46 +85,13 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
     clearConsole,
   } = useMinecraftConsole(instance.id);
 
-  const [input, setInput] = useState("");
-  const [cmdHistory, setCmdHistory] = useState<string[]>([]);
-  const [histIdx, setHistIdx] = useState(-1);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     // Solo se desplaza la consola, no la página completa
     const box = bottomRef.current?.parentElement;
     if (box) box.scrollTop = box.scrollHeight;
   }, [lines]);
-
-  const handleSend = () => {
-    const cmd = input.trim();
-    if (!cmd) return;
-    sendCommand(cmd);
-    setCmdHistory((prev) => [cmd, ...prev.slice(0, 49)]);
-    setHistIdx(-1);
-    setInput("");
-    inputRef.current?.focus();
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      handleSend();
-      return;
-    }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      const idx = Math.min(histIdx + 1, cmdHistory.length - 1);
-      setHistIdx(idx);
-      setInput(cmdHistory[idx] ?? "");
-    }
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      const idx = Math.max(histIdx - 1, -1);
-      setHistIdx(idx);
-      setInput(idx === -1 ? "" : cmdHistory[idx]);
-    }
-  };
 
   const lineClass = (text: unknown) => {
     const t = typeof text === "string" ? text : JSON.stringify(text);
@@ -192,31 +160,8 @@ function ConsolePanel({ instance }: { instance: McInstance }) {
       </div>
 
       {can(instance.access, "operate") && (
-      <div className="mc-console-input-row">
-        <span className="mc-console-prompt">&gt;</span>
-        <input
-          ref={inputRef}
-          className="mc-console-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={
-            status === "online"
-              ? "Escribe un comando..."
-              : "El servidor no está corriendo"
-          }
-          disabled={status !== "online"}
-          spellCheck={false}
-          autoComplete="off"
-        />
-        <button
-          className="mc-btn mc-btn--primary mc-btn--sm"
-          onClick={handleSend}
-          disabled={status !== "online" || !input.trim()}
-        >
-          Enviar
-        </button>
-      </div>
+        <ConsoleInput instanceId={instance.id} software={instance.software} players={players}
+          online={status === "online"} onSend={sendCommand} />
       )}
     </div>
   );

@@ -17,6 +17,8 @@ import { ADDON_KIND } from "../components/minecraft/addonKind";
 import SchedulesTab from "../components/minecraft/SchedulesTab";
 import EventsPanel from "../components/minecraft/EventsPanel";
 import ProxyTab from "../components/minecraft/proxy/ProxyTab";
+import StabilityTab from "../components/minecraft/stability/StabilityTab";
+import CrashBanner from "../components/minecraft/stability/CrashBanner";
 import NetworkBanner from "../components/minecraft/proxy/NetworkBanner";
 import { toast } from "../components/Toast";
 import ServerIdentity, { StatePill } from "../components/ServerIdentity";
@@ -156,6 +158,7 @@ export default function MinecraftDetailPage() {
     { id: "files", label: "Archivos", need: "files" },
     { id: "backups", label: "Backups", need: "manage" },
     { id: "schedules", label: "Tareas", need: "manage" },
+    { id: "stability", label: "Estabilidad", need: "view" },
     { id: "manage", label: "Administrar", need: "manage" },
   ] : [
     { id: "info", label: "Información", need: "view" },
@@ -169,6 +172,7 @@ export default function MinecraftDetailPage() {
       : []),
     { id: "backups", label: "Backups", need: "manage" },
     { id: "schedules", label: "Tareas y eventos", need: "manage" },
+    { id: "stability", label: "Estabilidad", need: "view" },
     { id: "manage", label: "Administrar", need: "manage" },
   ];
   const TABS = ALL_TABS.filter((t) =>
@@ -191,6 +195,8 @@ export default function MinecraftDetailPage() {
         </div>
 
         {!isProxy && <NetworkBanner instanceId={instance.id} />}
+        <CrashBanner instanceId={instance.id} status={instance.status} hidden={activeTab === "stability"}
+          onOpen={() => setActiveTab("stability")} />
         <div className="mcd-tabs">
           {TABS.map((tab) => (
             <button
@@ -230,6 +236,7 @@ export default function MinecraftDetailPage() {
           </>
         )}
         {tabOk && activeTab === "backups" && <BackupsTab instanceId={instance.id} status={instance.status} />}
+        {tabOk && activeTab === "stability" && <StabilityTab instanceId={instance.id} access={instance.access} status={instance.status} />}
         {tabOk && activeTab === "proxy" && <ProxyTab instanceId={instance.id} proxyOnline={instance.status === "online"} />}
         {tabOk && activeTab === "schedules" && (
           <>
