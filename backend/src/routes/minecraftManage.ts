@@ -82,9 +82,9 @@ export default async function minecraftManageRoutes(fastify: FastifyInstance) {
         if (!check.ok) throw new PlayersError(check.error ?? "Cambio no permitido");
         if (check.downgrade && !to.force) throw new PlayersError("Bajar de versión puede romper el mundo: confírmalo si de verdad quieres hacerlo", 409);
         // Backup antes del cambio (opcional)
-        if (request.body?.backup) {
-          await fastify.mcBackups.create(id, { scope: "full", kind: "pre-change", note: `Antes de pasar de ${row.software} ${row.version} a ${to.software} ${to.version}` });
-        }
+        // (si se marcó, o si el servidor tiene "backup antes de cambios")
+        await fastify.mcStability.preChange(id, "full", `Antes de pasar de ${row.software} ${row.version} a ${to.software} ${to.version}`,
+          typeof request.body?.backup === "boolean" ? request.body.backup : undefined);
         const res = await fastify.minecraft.changeVersion(id, to);
         return { success: true, message: `Listo: ahora es ${to.software} ${to.version}. Se descarga solo y se usa al encender.`, warnings: res.warnings };
       } catch (err) { return fail(reply, err); }

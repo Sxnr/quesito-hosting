@@ -45,6 +45,12 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
 
   const source = (v: unknown): Source => (v === "hangar" ? "hangar" : "modrinth");
 
+  // Backup de mods/plugins antes de tocarlos (solo si el servidor lo tiene activado)
+  const preChange = async (id: string, note: string) => {
+    if (fastify.mcBackups.isBusy(Number(id))) return;
+    await fastify.mcStability.preChange(Number(id), "addons", note);
+  };
+
   fastify.get<Id>("/api/minecraft/:id/addons", can, async (request, reply) => {
     try {
       const t = await target(request.params.id);
@@ -73,6 +79,7 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       try {
         const t = await target(request.params.id);
+        await preChange(request.params.id, `Antes de instalar ${t.kind === "mod" ? "un mod" : "un plugin"}`);
         const r = await install(t, source(request.body?.source), String(request.body?.id ?? ""));
         const inst = fastify.minecraft.getInstance_mem(Number(request.params.id));
         for (const a of r.installed) inst?.log?.(`[Panel] Instalado ${a.title} ${a.version} (${a.file})`, "INFO");
@@ -92,6 +99,7 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
       const t = await target(request.params.id);
       const item = listInstalled(t).find((a) => a.file === request.body?.file);
       if (!item?.source || !item.id) return reply.status(404).send({ error: "addons", message: "No se sabe de dónde vino este archivo" });
+      await preChange(request.params.id, `Antes de actualizar ${item.file}`);
       if (item.source === "tcpshield") {
         const row = await fastify.minecraft.getInstance(Number(request.params.id));
         const r = await tcpshield.enable(t, row!.software);
@@ -221,7 +229,9 @@ export default async function addonsRoutes(fastify: FastifyInstance) {
 
   fastify.delete<Id & { Params: { id: string; file: string } }>("/api/minecraft/:id/addons/:file", can, async (request, reply) => {
     try {
-      removeAddon(await target(request.params.id), request.params.file);
+      const t = await target(request.params.id);
+      await preChange(request.params.id, `Antes de quitar ${path.basename(request.params.file)}`);
+      removeAddon(t, request.params.file);
       return { success: true };
     } catch (err) { return fail(reply, err); }
   });

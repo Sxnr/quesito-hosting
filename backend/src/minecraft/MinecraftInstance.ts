@@ -24,8 +24,10 @@ export interface ConsoleMessage {
 }
 
 // Parsea una línea de log de Minecraft para extraer nivel y texto
-const parseLogLine = (raw: string): ConsoleMessage => {
+const parseLogLine = (line: string): ConsoleMessage => {
   const timestamp = new Date().toISOString()
+  // Sin códigos de color de la terminal (spark y algunos plugins los usan)
+  const raw = line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
 
   // Formato: [HH:MM:SS] [Thread/LEVEL]: message
   const match = raw.match(/\[.*?\]\s+\[.*?\/(INFO|WARN|ERROR|FATAL)\]:\s*(.*)/i)
@@ -77,6 +79,9 @@ export class MinecraftInstance extends EventEmitter {
   // Comandos del panel cuya respuesta se lee (y no se muestra en la consola)
   private _captures: Capture[] = []
   private _captureChain: Promise<unknown> = Promise.resolve()
+  // Para saber si una salida fue una caída y si alcanzó a encender
+  private _reachedOnline = false
+  private _startedAt = 0
 
   constructor(id: number, folderName: string) {
     super()
@@ -161,6 +166,8 @@ export class MinecraftInstance extends EventEmitter {
     }
 
     this._setStatus('starting')
+    this._reachedOnline = false
+    this._startedAt = Date.now()
 
     // Construye los argumentos de Java
     const javaArgs = [
@@ -184,6 +191,10 @@ export class MinecraftInstance extends EventEmitter {
       '-XX:SurvivorRatio=32',
       '-XX:+PerfDisableSharedMem',
       '-XX:MaxTenuringThreshold=1',
+      // Consola en UTF-8 (ñ, tildes y símbolos se leen bien aunque el
+      // sistema no tenga un locale configurado)
+      '-Dstdout.encoding=UTF-8',
+      '-Dstderr.encoding=UTF-8',
       // Flags extra del usuario
       ...opts.javaFlags.split(' ').filter(Boolean),
       // Forge/NeoForge modernos: los argumentos vienen en archivos @...
@@ -233,8 +244,11 @@ export class MinecraftInstance extends EventEmitter {
 
     // ── Proceso terminó ─────────────────────────────────
     this.process.on('close', (code, signal) => {
-      // Se cerró sin que nadie lo apagara y con error → se cayó
-      const crashed = this._status !== 'stopping' && code !== 0
+      // Se cerró sin que nadie lo apagara y con error (o sin llegar a
+      // encender) → se cayó
+      const requested = this._status === 'stopping'
+      const reachedOnline = this._reachedOnline
+      const crashed = !requested && (code !== 0 || !reachedOnline)
       this.process = null
       this._players.clear()
       this._sessions.clear()
@@ -246,6 +260,7 @@ export class MinecraftInstance extends EventEmitter {
         text: `Proceso terminado con código ${code}`,
         raw: `Proceso terminado con código ${code}`,
       })
+      this.emit('exited', { code, signal, requested, reachedOnline, startedAt: this._startedAt })
       if (crashed) this.emit('crash', code ?? signal)
     })
 
@@ -398,6 +413,7 @@ export class MinecraftInstance extends EventEmitter {
       || raw.includes('Done! For help')
       || (this.proxyMode && /\bDone \(\d+(?:[.,]\d+)?s\)!/.test(raw))
     ) {
+      this._reachedOnline = true
       this._setStatus('online')
     }
 

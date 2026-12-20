@@ -98,20 +98,35 @@ export class MinecraftManager {
   // Puerto del enrutador por dominio (minecraft/routerService.ts) o null
   public routerPort: number | null = null
   private crashGuard = new CrashGuard()
+  // Estabilidad (minecraft/stability.ts): se engancha a cada instancia,
+  // suelta el puerto antes de encender y puede encargarse de una caída
+  // (arranque seguro) en vez del reinicio automático
+  public onTracked: (id: number, instance: MinecraftInstance) => void = () => {}
+  public beforeStart: (id: number) => Promise<void> = async () => {}
+  public crashHandled: (id: number) => Promise<boolean> = async () => false
+  public onDeleted: (id: number) => void = () => {}
 
   private _track(id: number, folderName: string): MinecraftInstance {
     const instance = new MinecraftInstance(id, folderName)
     instance.on('crash', (code: number | string | null) => {
       this.db.query("UPDATE minecraft_instances SET last_status = 'offline' WHERE id = $1", [id]).catch(() => {})
       this.onCrash(id, code)
-      void this._autoRestart(id, instance)
+      void this.crashHandled(id).catch(() => false).then((handled) => {
+        if (!handled) void this._autoRestart(id, instance)
+      })
     })
     const dir = path.join(MC_CONFIG.serversDir, folderName)
     attachWelcome(instance, dir)
     attachPregen(instance)
     attachMap(instance, dir)
     this.instances.set(id, instance)
+    this.onTracked(id, instance)
     return instance
+  }
+
+  // Instancias en memoria (id → instancia)
+  entries(): Array<[number, MinecraftInstance]> {
+    return [...this.instances.entries()]
   }
 
   private db:               Pool
@@ -616,6 +631,7 @@ export class MinecraftManager {
 
   async deleteInstance(id: number): Promise<void> {
     this.crashGuard.reset(id)
+    this.onDeleted(id)
     removeLogs('minecraft', id)
     this.stats.forget(id)
     const instance = this.instances.get(id)
@@ -752,6 +768,9 @@ export class MinecraftManager {
         `Límite alcanzado: máximo ${MC_CONFIG.maxRunningInstances} instancias corriendo a la vez`,
       )
     }
+
+    // Suelta el puerto si el panel lo tenía escuchando ("encender al entrar")
+    await this.beforeStart(id)
 
     // El puerto tiene que estar libre: si otro servidor (o un proceso que
     // quedó suelto) ya lo usa, Minecraft "arranca" pero nadie puede entrar

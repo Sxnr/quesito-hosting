@@ -25,6 +25,8 @@ import minecraftEventsRoutes from "./routes/minecraftEvents";
 import minecraftFriendsPackRoutes from "./routes/minecraftFriendsPack";
 import minecraftProxyRoutes from "./routes/minecraftProxy";
 import { EventService } from "./minecraft/events";
+import { StabilityService } from "./minecraft/stability";
+import minecraftStabilityRoutes from "./routes/minecraftStability";
 import { HeartbeatService } from "./services/heartbeat";
 import { resumeRunning, saveRunning, shutdownAll, type Service } from "./services/lifecycle";
 import type { FastifyRequest, FastifyReply } from "fastify";
@@ -109,6 +111,7 @@ declare module "fastify" {
     mcBackups: BackupService;
     mcSchedules: ScheduleService;
     mcEvents: EventService;
+    mcStability: StabilityService;
     trBackups: TerrariaBackupService;
     trSchedules: ScheduleService;
     tsBackups: TeamSpeakBackupService;
@@ -333,6 +336,15 @@ async function bootstrap() {
   fastify.decorate("mcBackups", mcBackups);
   fastify.decorate("mcSchedules", mcSchedules);
 
+  // Estabilidad: apagado por inactividad, encender al entrar, crasheos,
+  // arranque seguro y backup antes de cambios (minecraft/stability.ts)
+  const mcStability = new StabilityService(fastify.db, minecraft, mcBackups, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  mcStability.init();
+  fastify.decorate("mcStability", mcStability);
+
   const databases = new DatabaseManager(fastify.db);
   try {
     await databases.init();
@@ -528,6 +540,7 @@ async function bootstrap() {
   await fastify.register(minecraftWorldRoutes);
   await fastify.register(minecraftMapRoutes);
   await fastify.register(minecraftManageRoutes);
+  await fastify.register(minecraftStabilityRoutes);
   await fastify.register(minecraftEventsRoutes);
   await fastify.register(minecraftFriendsPackRoutes);
   await fastify.register(minecraftProxyRoutes);
@@ -559,6 +572,7 @@ async function bootstrap() {
     ddns.stop();
     mcSchedules.stopAll();
     mcEvents.stopAll();
+    await mcStability.stopAll().catch(() => {});
     trSchedules.stopAll();
     tsSchedules.stopAll();
     botSchedules.stopAll();

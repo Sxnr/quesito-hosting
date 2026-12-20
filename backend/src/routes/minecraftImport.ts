@@ -142,9 +142,10 @@ export default async function minecraftImportRoutes(fastify: FastifyInstance) {
       void (async () => {
         try {
           // Copia de seguridad del mundo actual, por si acaso
-          if (request.body?.backup !== false && !fastify.mcBackups.isBusy(id)) {
-            await fastify.mcBackups
-              .create(id, { scope: "world", kind: "pre-restore", note: "Antes de subir un mundo" })
+          // (si se marcó, o si el servidor tiene "backup antes de cambios")
+          if (!fastify.mcBackups.isBusy(id)) {
+            await fastify.mcStability
+              .preChange(id, "world", "Antes de subir un mundo", request.body?.backup)
               .catch(() => null); // sin mundo previo: no hay nada que respaldar
           }
           const r = await importMinecraftWorld(baseDir, archive, worldName);
@@ -218,10 +219,10 @@ export default async function minecraftImportRoutes(fastify: FastifyInstance) {
         try {
           const dl = await downloadWorld(projectId, fileId, tmpDir(baseDir));
           archive = dl.file;
-          if (request.body?.backup !== false && !fastify.mcBackups.isBusy(id)) {
+          if (!fastify.mcBackups.isBusy(id)) {
             worldJobs.set(id, { running: true, message: "Guardando un backup del mundo actual…", at: new Date().toISOString() });
-            await fastify.mcBackups
-              .create(id, { scope: "world", kind: "pre-restore", note: `Antes de cargar "${dl.title}" de la tienda` })
+            await fastify.mcStability
+              .preChange(id, "world", `Antes de cargar "${dl.title}" de la tienda`, request.body?.backup)
               .catch(() => null);
           }
           worldJobs.set(id, { running: true, message: "Descomprimiendo…", at: new Date().toISOString() });

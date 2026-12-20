@@ -1,0 +1,202 @@
+// =========================================================
+// ESTABILIDAD de Minecraft (pestaña "Estabilidad")
+//   GET    /api/minecraft/:id/stability              → ajustes, estado, crasheos, arranque seguro
+//   PUT    /api/minecraft/:id/stability              → guardar ajustes (gestionar)
+//   POST   /api/minecraft/:id/stability/seen         → marcar crasheos como vistos
+//   DELETE /api/minecraft/:id/stability/crashes      → borrar historial (gestionar)
+//   POST   /api/minecraft/:id/stability/safe-mode    → reactivar/borrar/dejar lo desactivado (gestionar)
+//   POST   /api/minecraft/:id/stability/safe-start   → arranque seguro ahora (gestionar)
+//   GET    /api/minecraft/:id/lag                    → ¿tiene Spark? + último análisis
+//   POST   /api/minecraft/:id/lag/now                → TPS/MSPT/CPU ahora (operar)
+//   POST   /api/minecraft/:id/lag/profile            → buscar culpables 30 s (operar)
+//   POST   /api/minecraft/:id/lag/install            → instalar Spark (archivos)
+//   GET    /api/minecraft/:id/console/history        → comandos enviados (operar)
+// =========================================================
+
+import fs from "fs";
+import path from "path";
+import type { FastifyInstance, FastifyReply } from "fastify";
+import { MC_CONFIG } from "../config/minecraft";
+import { StabilityError, SAFE_START_AFTER, IDLE_CHOICES } from "../minecraft/stability";
+import {
+  PROFILE_SECONDS, SPARK_PROJECT, isSparkLine, parseProfile, parseSparkTps, profilePathFrom, sparkBuiltIn, sparkInstalled,
+  type LagReport,
+} from "../minecraft/spark";
+import { install, targetFor, AddonError } from "../minecraft/addons";
+import { isProxy } from "../minecraft/proxy";
+import { prettyName } from "../minecraft/crashAnalyzer";
+import { cleanLine } from "../minecraft/MinecraftInstance";
+
+type Id = { Params: { id: string } };
+
+interface LagJob { running: boolean; startedAt: string; seconds: number; report: LagReport | null; error: string | null }
+
+const NO_SPARK = new Set(["vanilla"]);
+
+export default async function minecraftStabilityRoutes(fastify: FastifyInstance) {
+  const need = (lvl: "view" | "operate" | "manage" | "files") => ({ preHandler: [fastify.requireServer("minecraft", lvl)] });
+  const lagJobs = new Map<number, LagJob>();
+
+  const fail = (reply: FastifyReply, err: unknown) => {
+    const e = err as Error & { status?: number; statusCode?: number };
+    const status = e instanceof StabilityError || e instanceof AddonError ? e.status : e.statusCode || 500;
+    if (status >= 500) fastify.log.error(`Estabilidad: ${e.message}`);
+    return reply.status(status).send({ error: "stability", message: e.message });
+  };
+
+  const load = async (id: string) => {
+    const row = await fastify.minecraft.getInstance(Number(id));
+    if (!row) throw new StabilityError("Servidor no encontrado", 404);
+    return { row, dir: path.join(MC_CONFIG.serversDir, row.folder_name), inst: fastify.minecraft.getInstance_mem(row.id) };
+  };
+
+  const sparkInfo = (row: { software: string; version: string; edition: string }, dir: string) => {
+    const supported = row.edition === "java" && !isProxy(row.software) && !NO_SPARK.has(row.software);
+    const builtIn = supported && sparkBuiltIn(row.software, row.version);
+    const installed = supported && (builtIn || sparkInstalled(dir));
+    return { supported, builtIn, installed };
+  };
+
+  fastify.get<Id>("/api/minecraft/:id/stability", need("view"), async (request, reply) => {
+    try {
+      const { row, dir } = await load(request.params.id);
+      const extra = row as unknown as { safe_mode: unknown; last_good_addons: string[] | null };
+      const { rows: preChange } = await fastify.db.query(
+        `SELECT id, size_bytes, scope, note, created_at FROM minecraft_backups
+         WHERE instance_id = $1 AND kind = 'pre-change' ORDER BY created_at DESC LIMIT 5`, [row.id]);
+      const suspects = fastify.mcStability.suspects({ folder_name: row.folder_name, last_good_addons: extra.last_good_addons }, null);
+      return {
+        settings: await fastify.mcStability.settings(row.id),
+        live: fastify.mcStability.live(row.id),
+        crashes: await fastify.mcStability.crashes(row.id),
+        safeMode: extra.safe_mode ?? null,
+        safeStartAfter: SAFE_START_AFTER,
+        newSinceGood: extra.last_good_addons ? suspects.map((s) => ({ ...s, name: prettyName(s.file) })) : null,
+        preChange,
+        idleChoices: IDLE_CHOICES,
+        java: row.edition === "java",
+        proxy: isProxy(row.software),
+        backupsBusy: fastify.mcBackups.isBusy(row.id),
+        spark: sparkInfo(row, dir),
+        dir: fs.existsSync(dir),
+      };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.put<Id & { Body: Record<string, unknown> }>("/api/minecraft/:id/stability", need("manage"), async (request, reply) => {
+    try {
+      const { row } = await load(request.params.id);
+      const settings = await fastify.mcStability.update(row.id, request.body ?? {});
+      return { success: true, message: "Ajustes guardados", settings };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id>("/api/minecraft/:id/stability/seen", need("view"), async (request, reply) => {
+    try {
+      await fastify.mcStability.markSeen(Number(request.params.id));
+      return { success: true };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.delete<Id>("/api/minecraft/:id/stability/crashes", need("manage"), async (request, reply) => {
+    try {
+      await fastify.mcStability.clearCrashes(Number(request.params.id));
+      return { success: true, message: "Historial borrado" };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id & { Body: { action?: string; files?: string[] } }>("/api/minecraft/:id/stability/safe-mode", need("manage"), async (request, reply) => {
+    try {
+      const { row, inst } = await load(request.params.id);
+      const action = request.body?.action;
+      if (action !== "enable" && action !== "delete" && action !== "keep") throw new StabilityError("Acción no válida");
+      const files = Array.isArray(request.body?.files) ? request.body!.files!.map(String) : undefined;
+      const left = await fastify.mcStability.resolveSafeMode(row.id, action, files);
+      const msg = action === "enable" ? "Reactivado" : action === "delete" ? "Borrado" : "Listo: quedan desactivados";
+      return { success: true, message: action === "enable" && inst.isRunning ? `${msg}: se usa al reiniciar` : msg, safeMode: left };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id>("/api/minecraft/:id/stability/safe-start", need("manage"), async (request, reply) => {
+    try {
+      const { row, inst } = await load(request.params.id);
+      if (inst.isRunning) throw new StabilityError("Apaga el servidor primero", 409);
+      const r = await fastify.mcStability.manualSafeStart(row.id);
+      return { success: true, message: `Encendiendo sin ${r.join(", ")}` };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // ── Buscador de lag ─────────────────────────────────────
+  fastify.get<Id>("/api/minecraft/:id/lag", need("view"), async (request, reply) => {
+    try {
+      const { row, dir } = await load(request.params.id);
+      return { spark: sparkInfo(row, dir), job: lagJobs.get(row.id) ?? null, seconds: PROFILE_SECONDS };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id>("/api/minecraft/:id/lag/now", { ...need("operate"), config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
+    try {
+      const { row, dir, inst } = await load(request.params.id);
+      if (!sparkInfo(row, dir).installed) throw new StabilityError("Este servidor no tiene Spark", 409);
+      if (inst.status !== "online") throw new StabilityError("El servidor tiene que estar encendido", 409);
+      const lines = await inst.capture("spark tps", isSparkLine, { timeoutMs: 6000, settleMs: 700 });
+      if (!lines.length) throw new StabilityError("Spark no respondió (si recién lo instalaste, reinicia el servidor)", 502);
+      return { now: parseSparkTps(lines) };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id>("/api/minecraft/:id/lag/profile", { ...need("operate"), config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+    try {
+      const { row, dir, inst } = await load(request.params.id);
+      if (!sparkInfo(row, dir).installed) throw new StabilityError("Este servidor no tiene Spark", 409);
+      if (inst.status !== "online") throw new StabilityError("El servidor tiene que estar encendido", 409);
+      if (lagJobs.get(row.id)?.running) throw new StabilityError("Ya se está midiendo", 409);
+      const job: LagJob = { running: true, startedAt: new Date().toISOString(), seconds: PROFILE_SECONDS, report: null, error: null };
+      lagJobs.set(row.id, job);
+      void (async () => {
+        let file: string | null = null;
+        const onLine = (m: { text: string }) => { file = profilePathFrom(cleanLine(m.text), dir) ?? file; };
+        inst.on("console", onLine);
+        // Que no se apague por inactividad mientras se mide
+        fastify.mcStability.hold(row.id);
+        try {
+          const done = inst.waitForLine(/written to:.*\.sparkprofile|profiler is already|already (?:running|active)|There isn't an active profiler/i, (PROFILE_SECONDS + 90) * 1000);
+          inst.sendCommand(`spark profiler start --timeout ${PROFILE_SECONDS} --save-to-file`);
+          if (!(await done)) throw new Error("Spark no terminó a tiempo");
+          await new Promise((r) => setTimeout(r, 300));
+          if (!file) throw new Error("Spark no pudo medir (¿ya había otra medición corriendo?)");
+          const raw = fs.readFileSync(file);
+          job.report = parseProfile(raw);
+        } catch (err) {
+          job.error = (err as Error).message;
+        } finally {
+          inst.off("console", onLine);
+          fastify.mcStability.unhold(row.id);
+          if (file) fs.rmSync(file, { force: true });
+          job.running = false;
+        }
+      })();
+      return { success: true, job };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id>("/api/minecraft/:id/lag/install", { ...need("files"), config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+    try {
+      const { row, dir, inst } = await load(request.params.id);
+      const info = sparkInfo(row, dir);
+      if (!info.supported) throw new StabilityError("Spark no está disponible para este tipo de servidor");
+      if (info.installed) return { success: true, message: "Spark ya está instalado" };
+      const r = await install(targetFor(row.software, row.version, dir), "modrinth", SPARK_PROJECT);
+      for (const a of r.installed) inst.log(`[Panel] Instalado ${a.title} ${a.version} (${a.file})`);
+      return { success: true, message: inst.isRunning ? "Spark instalado: reinicia el servidor para usarlo" : "Spark instalado", restart: inst.isRunning };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // ── Historial de la consola ─────────────────────────────
+  fastify.get<Id & { Querystring: { q?: string; limit?: string } }>("/api/minecraft/:id/console/history", need("operate"), async (request, reply) => {
+    try {
+      const limit = Math.max(1, Math.min(200, Number(request.query.limit) || 100));
+      return { history: await fastify.mcStability.history(Number(request.params.id), String(request.query.q ?? ""), limit) };
+    } catch (err) { return fail(reply, err); }
+  });
+}

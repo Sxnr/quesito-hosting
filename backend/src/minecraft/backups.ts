@@ -16,6 +16,13 @@ import { MC_CONFIG } from '../config/minecraft'
 import type { MinecraftManager } from './MinecraftManager'
 
 export type BackupScope = 'world' | 'full'
+// Minecraft además respalda solo mods/plugins
+export type McBackupScope = BackupScope | 'addons'
+
+// Carpetas de mods/plugins y su configuración (backup liviano antes de tocarlos)
+export const ADDON_DIRS = ['mods', 'plugins', 'config', 'defaultconfigs', 'kubejs']
+// Datos pesados que se regeneran solos (mapas renderizados, perfiles)
+const ADDON_EXCLUDES = ['plugins/.paper-remapped', 'plugins/LuckPerms/libs', 'plugins/BlueMap/web/maps', 'bluemap/web/maps', 'plugins/dynmap/web/tiles', 'plugins/spark/tmp*', 'plugins/spark/*.sparkprofile', 'config/spark/tmp*']
 export type BackupKind = 'manual' | 'scheduled' | 'pre-restore' | 'pre-change'
 
 export interface BackupRow {
@@ -143,7 +150,7 @@ export class BackupService {
   }
 
   async create(instanceId: number, opts: {
-    scope?: BackupScope; kind?: BackupKind; scheduleId?: number | null; note?: string | null
+    scope?: McBackupScope; kind?: BackupKind; scheduleId?: number | null; note?: string | null
   } = {}): Promise<BackupRow> {
     const row = await this.mc.getInstance(instanceId)
     if (!row) throw new Error('Instancia no encontrada')
@@ -170,12 +177,15 @@ export class BackupService {
         entries = [level, `${level}_nether`, `${level}_the_end`]
           .filter((e) => fs.existsSync(path.join(serverDir, e)))
         if (entries.length === 0) throw new Error(`No existe el mundo "${level}" todavía (arranca el servidor una vez)`)
+      } else if (scope === 'addons') {
+        entries = ADDON_DIRS.filter((e) => fs.existsSync(path.join(serverDir, e)))
+        if (entries.length === 0) throw new Error('Este servidor todavía no tiene mods ni plugins')
       } else {
         entries = fs.readdirSync(serverDir).filter((e) => !FULL_EXCLUDES.has(e))
       }
 
       if (live) {
-        instance.log(`[Panel] Creando backup (${scope === 'world' ? 'mundo' : 'completo'})...`)
+        instance.log(`[Panel] Creando backup (${scope === 'world' ? 'mundo' : scope === 'addons' ? 'mods y plugins' : 'completo'})...`)
         instance.sendCommand('save-off')
         const saved = instance.waitForLine(/Saved the (game|world)|All dimensions are saved/i, 60_000)
         instance.sendCommand('save-all flush')
@@ -183,7 +193,8 @@ export class BackupService {
       }
 
       try {
-        await runTar(['-czf', outFile, '--warning=no-file-changed', '--', ...entries], serverDir)
+        const excludes = scope === 'addons' ? ADDON_EXCLUDES.map((e) => `--exclude=${e}`) : []
+        await runTar(['-czf', outFile, '--warning=no-file-changed', ...excludes, '--', ...entries], serverDir)
       } finally {
         if (live) instance.sendCommand('save-on')
       }

@@ -238,6 +238,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
         }
 
         instance.sendCommand(command);
+        void fastify.mcStability.recordCommand(id, request.user as { id?: number; username?: string }, command).catch(() => {});
         return { success: true };
       } catch (err) {
         return reply
@@ -496,11 +497,11 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
           return;
         }
         if (ws.readyState !== ws.OPEN) return; // cerró mientras se validaba
-        attach(atLeast(access, "operate"));
+        attach(atLeast(access, "operate"), user!);
       })();
 
       // Conecta la consola una vez verificado el acceso
-      function attach(canCommand: boolean) {
+      function attach(canCommand: boolean, user: { id?: number; username?: string }) {
         let instance: ReturnType<typeof fastify.minecraft.getInstance_mem> | null = null;
 
         try {
@@ -575,7 +576,10 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
             const msg = JSON.parse(raw.toString());
             // Solo quien puede operar el servidor manda comandos
             if (msg.type === "command" && canCommand && msg.command?.trim()) {
-              if (instance!.isRunning) instance!.sendCommand(msg.command.trim());
+              if (instance!.isRunning) {
+                instance!.sendCommand(msg.command.trim());
+                void fastify.mcStability.recordCommand(id, user, msg.command).catch(() => {});
+              }
             }
             if (msg.type === "ping") {
               ws.send(JSON.stringify({ type: "pong" }));
