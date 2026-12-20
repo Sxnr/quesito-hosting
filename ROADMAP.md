@@ -192,7 +192,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 
 | Fase | Contenido |
 |---|---|
-| **H1 — Juegos** | Jugadores, estadísticas, herramientas de mundo, versiones, proxy, tienda de mundos, estabilidad |
+| **H1 — Juegos** ✅ | Jugadores, estadísticas, herramientas de mundo, versiones, proxy, tienda de mundos, estabilidad |
 | **H2 — Bots, web, bases y archivos** | Panel de bots de Discord, runtimes, deploy web, SQL, backups fuera de casa, papelera |
 | **H3 — Uso diario, avisos, estadísticas, servidor y red** | Ctrl+K, widgets, campanita, uptime, salud de discos, mantenimiento |
 | **H4 — Seguridad, comunidad y Quesi-Cat** | Sesiones, avisos de login, accesorios, sonidos, tour |
@@ -200,38 +200,38 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 ## 🎮 Fase H1 — Juegos
 
 ### Jugadores (Minecraft)
-- [ ] Pestaña **Jugadores**: conectados con **skin**, **rango** (OP / grupo de LuckPerms), whitelist, OPs y baneados con botones.
-- [ ] **Acciones completas** sobre cada jugador sin comandos: modo de juego, tp, curar, alimentar, experiencia, efectos, kick, ban, mensaje privado…
-- [ ] **Estadísticas** por jugador: horas jugadas, última conexión, muertes, bloques, distancia (sin ranking).
-- [ ] **Monitor de ping** de cada jugador conectado.
-- [ ] **Recuperar ítems tras una muerte** — *activable por servidor* (apagado por defecto).
+- [x] Pestaña **Jugadores**: conectados con **skin**, **rango** (OP / grupo de LuckPerms), whitelist, OPs y baneados con botones.
+- [x] **Acciones completas** sobre cada jugador sin comandos: modo de juego, tp, curar, alimentar, experiencia, efectos, kick, ban, mensaje privado…
+- [x] **Estadísticas** por jugador: horas jugadas, última conexión, muertes, bloques, distancia (sin ranking).
+- [x] **Monitor de ping** de cada jugador conectado.
+- [x] **Recuperar ítems tras una muerte** — *activable por servidor* (apagado por defecto).
 
 ### Crear y administrar servidores
-- [ ] **Asistente "crear servidor para…"** (vanilla con amigos, técnico, minijuegos, pruebas de plugins…).
-- [ ] **Clonar servidor**.
-- [ ] **Cambiar la versión** de Minecraft con un clic (aviso de plugins/mods incompatibles).
-- [ ] **Pre-generar el mundo** (Chunky) con barra de progreso.
-- [ ] **Mapa del mundo** (BlueMap) dentro del panel.
-- [ ] **Editor de mundo** más intuitivo: hora, clima, dificultad, reglas con interruptores y explicación.
-- [ ] **MOTD, reglas e ícono** completos y didácticos, con vista previa.
-- [ ] **Proxy Velocity / BungeeCord** en un clic (lobby + varios servidores).
-- [ ] **Servidores temporales** para pruebas (por ejemplo, probar un plugin propio) que se borran solos.
-- [ ] **Tienda de mundos** (sección aparte, como los modpacks).
-- [ ] **Mundos por temporada**: archivar el mundo y empezar otro.
-- [ ] **Pack de mods para amigos**: un `.zip` o link con los mods del servidor que necesita el cliente.
-- [ ] **Eventos programados** (encender, avisar, apagar).
+- [x] **Asistente "crear servidor para…"** (vanilla con amigos, técnico, minijuegos, pruebas de plugins…).
+- [x] **Clonar servidor**.
+- [x] **Cambiar la versión** de Minecraft con un clic (aviso de plugins/mods incompatibles).
+- [x] **Pre-generar el mundo** (Chunky) con barra de progreso.
+- [x] **Mapa del mundo** (BlueMap) dentro del panel.
+- [x] **Editor de mundo** más intuitivo: hora, clima, dificultad, reglas con interruptores y explicación.
+- [x] **MOTD, reglas e ícono** completos y didácticos, con vista previa.
+- [x] **Proxy Velocity** en un clic (lobby + varios servidores, con reenvío seguro; BungeeCord no se ofrece porque su reenvío no es seguro).
+- [x] **Servidores temporales** para pruebas (por ejemplo, probar un plugin propio) que se borran solos.
+- [x] **Tienda de mundos** (sección aparte, como los modpacks).
+- [x] **Mundos por temporada**: archivar el mundo y empezar otro.
+- [x] **Pack de mods para amigos**: un `.zip` o link con los mods del servidor que necesita el cliente.
+- [x] **Eventos programados** (encender, avisar, apagar).
 
 ### Estabilidad y rendimiento
-- [ ] **Apagado automático** si no hay jugadores y **encender al entrar**.
-- [ ] **Detector de crasheos** que explica qué falló.
-- [ ] **Arranque seguro** sin los últimos mods/plugins si no enciende.
-- [ ] **Backup antes de cambios riesgosos** — *activable* (apagado por defecto, para no llenar el disco).
-- [ ] **Buscador de lag** (Spark).
-- [ ] **Consola con autocompletado** e historial que se puede buscar.
+- [x] **Apagado automático** si no hay jugadores y **encender al entrar**.
+- [x] **Detector de crasheos** que explica qué falló.
+- [x] **Arranque seguro** sin los últimos mods/plugins si no enciende.
+- [x] **Backup antes de cambios riesgosos** — *activable* (apagado por defecto, para no llenar el disco).
+- [x] **Buscador de lag** (Spark).
+- [x] **Consola con autocompletado** e historial que se puede buscar.
 
 ### Otros juegos
 - [ ] Terraria: **usuarios y grupos de TShock** — *pendiente de confirmar*.
-- [ ] Sección **"Próximamente"** para más juegos (Valheim, Palworld, Satisfactory, Project Zomboid…).
+- [x] Sección **"Próximamente"** para más juegos (Valheim, Palworld, Satisfactory, Project Zomboid…) con votos de **Me interesa** para elegir cuál va primero.
 
 ## 🤖 Fase H2 — Bots, web, bases de datos y archivos
 - [ ] **Panel del bot de Discord**: servidores, usuarios y comandos registrados.
