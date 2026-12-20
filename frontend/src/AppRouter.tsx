@@ -16,6 +16,7 @@ const BotsPage            = lazy(() => import('./pages/BotsPage'))
 const BotsDetailPage      = lazy(() => import('./pages/BotsDetailPage'))
 const TerrariaPage        = lazy(() => import('./pages/TerrariaPage'))
 const TeamSpeakPage       = lazy(() => import('./pages/TeamSpeakPage'))
+const GamesPage           = lazy(() => import('./pages/GamesPage'))
 const MonitoringPage      = lazy(() => import('./pages/MonitoringPage'))
 const PowerPage           = lazy(() => import('./pages/PowerPage'))
 const DatabasesPage       = lazy(() => import('./pages/DatabasesPage'))
@@ -76,6 +77,10 @@ export default function AppRouter() {
       } />
       <Route path="/teamspeak" element={
         <PrivateRoute><TeamSpeakPage /></PrivateRoute>
+      } />
+
+      <Route path="/juegos" element={
+        <PrivateRoute><GamesPage /></PrivateRoute>
       } />
 
       <Route path="/monitoring" element={

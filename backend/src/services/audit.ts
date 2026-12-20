@@ -21,6 +21,7 @@ const SKIP = new Set([
   'POST /api/hooks/github/bots/:id',
   'POST /api/minecraft/:id/stability/seen',
   'POST /api/minecraft/:id/lag/now',
+  'POST /api/games/upcoming/:game/vote',
 ])
 
 const KIND_BY_PREFIX: [string, string][] = [

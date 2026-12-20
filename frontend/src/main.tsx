@@ -36,6 +36,7 @@ import './styles/teamspeak.css'
 import './styles/monitoring.css'
 import './styles/power.css'
 import './styles/databases.css'
+import './styles/games.css'
 
 import App from './App'
 

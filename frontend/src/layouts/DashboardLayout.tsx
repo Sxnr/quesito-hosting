@@ -92,6 +92,18 @@ const NAV_ITEMS: Array<{
     ),
   },
   {
+    id: 'games', label: 'Más juegos', path: '/juegos',
+    catMode: 'neutral', available: true, group: 'games',
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="7" width="20" height="12" rx="5"/>
+        <path d="M7 11v4"/><path d="M5 13h4"/>
+        <circle cx="16" cy="12" r="0.6"/><circle cx="18" cy="14" r="0.6"/>
+      </svg>
+    ),
+  },
+  {
     id: 'bots', label: 'Bots', path: '/bots',
     catMode: 'bots', available: true, group: 'services', hue: 'var(--hue-bots)',
     icon: (
