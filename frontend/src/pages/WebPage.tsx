@@ -12,7 +12,7 @@ import FileManager from '../components/files/FileManager'
 import WebSiteSettings from '../components/web/WebSiteSettings'
 import ServerIdentity, { StatePill } from '../components/ServerIdentity'
 import {
-  IconExternal, IconFolder, IconLock, IconPlay, IconPlus, IconRestart, IconStop, IconTrash,
+  IconExternal, IconFolder, IconLock, IconPlay, IconPlus, IconRestart, IconSettings, IconStop, IconTrash,
 } from '../components/icons'
 import {
   getWebInfo, createSite, deleteSite, startSite, stopSite, enableSsl, disableSsl,
@@ -256,7 +256,7 @@ export default function WebPage() {
                     <IconFolder size={14} /> {isOpen && panel === 'files' ? 'Cerrar archivos' : 'Archivos'}
                   </button>
                   <button className="db-tool" onClick={() => toggle(s.id, 'settings')} aria-expanded={isOpen && panel === 'settings'}>
-                    <IconRestart size={14} /> {s.git ? 'Publicación y PHP' : 'PHP'}
+                    <IconSettings size={14} /> {s.git ? 'Publicación y PHP' : 'Ajustes y PHP'}
                   </button>
                   {s.git && (
                     <button className="db-tool" disabled={busyHere} onClick={() => pull(s)}>
