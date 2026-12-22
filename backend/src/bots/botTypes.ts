@@ -6,6 +6,7 @@ import type { EventEmitter } from 'events'
 import type { ChildProcess } from 'child_process'
 import fs from 'fs'
 import path from 'path'
+import type { BotRuntimeChoice } from './runtimes'
 
 // ── Plantillas (backend/templates/bots/<id>) ─────────────
 export const TEMPLATES_DIR = path.join(__dirname, '../../templates/bots')
@@ -43,6 +44,12 @@ export interface BotMeta {
   env?: Record<string, string>
   // Auto-deploy por webhook de GitHub (secreto cifrado con secretBox)
   webhook?: BotWebhook
+  // Lenguaje y versión (auto = según los archivos del bot)
+  runtime?: BotRuntimeChoice
+  // Reinicia el bot si su memoria pasa de este límite (MB, 0 = sin límite)
+  memoryLimitMb?: number
+  // Nombres de los secretos compartidos que recibe como variables
+  sharedSecrets?: string[]
 }
 
 export interface BotWebhook {
@@ -67,4 +74,8 @@ export interface BotRuntime extends EventEmitter {
   restartCount: number
   restartsAt: number[]
   startedAt: number | null
+  memoryMb: number | null
+  overLimit: number
+  memoryRestarts: number
+  memoryRestartsAt?: number[]
 }

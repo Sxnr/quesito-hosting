@@ -17,6 +17,7 @@ import { can, isAdmin } from '../utils/access'
 import EnvFileDrop from '../components/bots/EnvFileDrop'
 import { mergeEnvRows, parseDotEnv } from '../utils/dotenv'
 import { parseRepoUrl } from '../utils/repoUrl'
+import SharedSecretsModal from '../components/bots/SharedSecretsModal'
 
 type StatusKey = 'offline' | 'starting' | 'online' | 'stopping' | 'crashed' | 'installing'
 
@@ -24,6 +25,10 @@ const SOURCE_LABEL = (bot: Bot) =>
   bot.source === 'git' ? (bot.repo ?? 'git').replace(/^https?:\/\/(www\.)?github\.com\//, '').replace(/\.git$/, '')
   : bot.source === 'template' ? `Plantilla ${bot.template ?? ''}`.trim()
   : 'Archivos subidos'
+
+const RUNTIME_NAME: Record<string, string> = {
+  node: 'Node.js', bun: 'Bun', deno: 'Deno', python: 'Python', java: 'Java', go: 'Go', rust: 'Rust', custom: 'Comando propio',
+}
 
 function BotCard({ bot, onOpen, onAction }: {
   bot: Bot
@@ -44,6 +49,12 @@ function BotCard({ bot, onOpen, onAction }: {
         <span className="bot-card-cmd-label">$</span>
         <code className="bot-card-cmd-value">{bot.runCommand}</code>
       </div>
+      {(bot.runtimeKind || bot.memoryMb != null) && (
+        <div className="bot-card-tags">
+          {bot.runtimeKind && <span>{RUNTIME_NAME[bot.runtimeKind] ?? bot.runtimeKind}</span>}
+          {bot.memoryMb != null && <span>{bot.memoryMb} MB de RAM</span>}
+        </div>
+      )}
 
       <div className="mc-instance-actions" onClick={(e) => e.stopPropagation()}>
         {can(bot.access, 'operate') && (running ? (
@@ -65,6 +76,7 @@ export default function BotsPage() {
   const [bots, setBots] = useState<Bot[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
+  const [showSecrets, setShowSecrets] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const [name, setName] = useState('')
@@ -157,11 +169,16 @@ export default function BotsPage() {
             <p className="page-subtitle">Hosting de bots 24/7 (Discord, automatizaciones y más)</p>
           </div>
           {isAdmin() && (
-            <button className="btn btn-primary" onClick={() => setShowForm(v => !v)}>
-              {showForm ? 'Cancelar' : '+ Nuevo Bot'}
-            </button>
+            <div className="bot-header-actions">
+              <button className="btn btn-ghost" onClick={() => setShowSecrets(true)}>🔑 Secretos compartidos</button>
+              <button className="btn btn-primary" onClick={() => setShowForm(v => !v)}>
+                {showForm ? 'Cancelar' : '+ Nuevo Bot'}
+              </button>
+            </div>
           )}
         </div>
+
+        {showSecrets && <SharedSecretsModal onClose={() => setShowSecrets(false)} />}
 
         <PageHelp id="bots">
             Cada bot corre como un proceso independiente en el servidor y se mantiene <strong>encendido 24/7</strong> (se reinicia solo si falla).

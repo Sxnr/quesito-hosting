@@ -41,3 +41,27 @@ export function killProcTree(pid: number, signal: NodeJS.Signals): void {
   for (const c of children) killProcTree(c, signal)
   try { process.kill(pid, signal) } catch {}
 }
+
+// Memoria (RSS) de un proceso y todos sus hijos, en MB
+export function treeRssMb(pid: number): number {
+  const parent = new Map<number, number>()
+  let pids: number[] = []
+  try { pids = fs.readdirSync('/proc').map((p) => parseInt(p, 10)).filter((n) => Number.isInteger(n)) } catch { return 0 }
+  for (const p of pids) {
+    try {
+      const stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8')
+      parent.set(p, parseInt(stat.slice(stat.indexOf(')') + 2).split(' ')[1], 10))
+    } catch { /* terminó */ }
+  }
+  const tree = new Set([pid])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [p, pp] of parent) if (!tree.has(p) && tree.has(pp)) { tree.add(p); grew = true }
+  }
+  let pages = 0
+  for (const p of tree) {
+    try { pages += parseInt(fs.readFileSync(`/proc/${p}/statm`, 'utf8').split(' ')[1], 10) || 0 } catch { /* terminó */ }
+  }
+  return Math.round((pages * 4096) / 1048576)
+}

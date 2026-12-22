@@ -21,7 +21,8 @@ import {
   type BotMeta, type BotRuntime, type BotStatus, type BotWebhook, type PackageJson, type PublicBotMeta,
 } from './botTypes'
 import { baseEnv, formatEnvValue, parseEnvFile } from './botEnv'
-import { killTree } from './processTree'
+import { killTree, treeRssMb } from './processTree'
+import { RuntimeStore, resolveKind, installSteps, needsInstall as kindNeedsInstall, runtimeInfo, type BotRuntimeChoice } from './runtimes'
 import * as botFiles from './botFiles'
 
 // Lo que otros módulos importaban desde aquí
@@ -36,15 +37,104 @@ export class BotManager {
   private runtimes = new Map<number, BotRuntime>()
   private nextId = 1
   private dataFile: string
+  readonly runtimesStore: RuntimeStore
+  private memTimer: NodeJS.Timeout | null = null
+  // Secretos compartidos (los entrega services/sharedSecrets)
+  sharedEnv: (names: string[]) => Record<string, string> = () => ({})
+  // Aviso cuando un bot se reinicia (o se apaga) por pasar su límite de memoria
+  onMemory: (id: number, info: { name: string; usedMb: number; limitMb: number; stopped: boolean }) => void = () => {}
 
   constructor(private baseDir: string) {
     this.dataFile = path.join(baseDir, 'bots.json')
+    this.runtimesStore = new RuntimeStore(path.join(baseDir, '.runtimes'))
   }
 
   // ── Init ──────────────────────────────────────────────
   async init(): Promise<void> {
     fs.mkdirSync(this.baseDir, { recursive: true })
     this.reload()
+    if (!this.memTimer) {
+      this.memTimer = setInterval(() => this.memoryCheck(), 15_000)
+      this.memTimer.unref()
+    }
+  }
+
+  // ── Memoria: mide cada bot y lo reinicia si pasa su límite ──
+  // Hacen falta 2 mediciones seguidas por encima (30 s) para no
+  // reiniciar por un pico de un instante.
+  private memoryCheck(): void {
+    for (const [id, rt] of this.runtimes) {
+      const pid = rt.proc?.pid
+      if (!pid || rt.status !== 'online') { rt.memoryMb = null; rt.overLimit = 0; continue }
+      rt.memoryMb = treeRssMb(pid)
+      const limit = this.metas.get(id)?.memoryLimitMb ?? 0
+      if (!limit || rt.memoryMb <= limit) { rt.overLimit = 0; continue }
+      rt.overLimit++
+      if (rt.overLimit < 2) continue
+      rt.overLimit = 0
+      rt.memoryRestarts++
+      const now = Date.now()
+      rt.memoryRestartsAt = [...(rt.memoryRestartsAt ?? []).filter((t) => now - t < 10 * 60_000), now]
+      const stopped = rt.memoryRestartsAt.length >= 3
+      try { this.onMemory(id, { name: this.metas.get(id)?.name ?? `#${id}`, usedMb: rt.memoryMb, limitMb: limit, stopped }) } catch { /* aviso opcional */ }
+      // 3 veces en 10 minutos: es una fuga de memoria, no un pico; se apaga
+      if (stopped) {
+        rt.memoryRestartsAt = []
+        this.pushLog(id, `[Panel] El bot pasó su límite de ${limit} MB 3 veces en 10 minutos: se apagó para no reiniciarlo en bucle. Revisa si tiene una fuga de memoria o sube el límite.`)
+        this.stopBot(id)
+        continue
+      }
+      this.pushLog(id, `[Panel] El bot usa ${rt.memoryMb} MB, más que su límite de ${limit} MB: reiniciando.`)
+      this.restartBot(id)
+    }
+  }
+
+  // Entorno del proceso: sistema seguro + lenguaje elegido + secretos
+  // compartidos + .env del bot (el .env manda sobre los compartidos)
+  envFor(id: number): NodeJS.ProcessEnv {
+    const meta = this.metas.get(id)
+    const dir = this.getBotDir(id)
+    const env: NodeJS.ProcessEnv = { ...baseEnv(dir) }
+    const kind = resolveKind(meta?.runtime, dir)
+    if (kind) {
+      const extra = this.runtimesStore.pathFor(kind, meta?.runtime?.version)
+      if (extra.length) env.PATH = `${extra.join(':')}:${env.PATH ?? '/usr/bin:/bin'}`
+      if (kind === 'java' && extra.length) env.JAVA_HOME = path.dirname(extra[0])
+      if (kind === 'go') env.GOPATH = path.join(this.baseDir, '.runtimes', 'gopath')
+    }
+    Object.assign(env, this.sharedEnv(meta?.sharedSecrets ?? []))
+    Object.assign(env, parseEnvFile(path.join(dir, '.env')), meta?.env || {})
+    return env
+  }
+
+  // Ajustes que se pueden cambiar después de crear el bot
+  updateSettings(id: number, patch: {
+    name?: string; runCommand?: string; autostart?: boolean
+    runtime?: BotRuntimeChoice; memoryLimitMb?: number; sharedSecrets?: string[]
+  }): BotMeta {
+    const meta = this.metas.get(id)
+    if (!meta) throw new Error('Bot no encontrado')
+    if (patch.name !== undefined) meta.name = patch.name
+    if (patch.runCommand !== undefined) meta.runCommand = patch.runCommand
+    if (patch.autostart !== undefined) meta.autostart = patch.autostart
+    if (patch.runtime !== undefined) meta.runtime = patch.runtime
+    if (patch.memoryLimitMb !== undefined) meta.memoryLimitMb = patch.memoryLimitMb
+    if (patch.sharedSecrets !== undefined) meta.sharedSecrets = patch.sharedSecrets
+    this.save()
+    return meta
+  }
+
+  // Bots que usan un secreto compartido (para avisar antes de borrarlo)
+  botsUsingSecret(name: string): number[] {
+    return [...this.metas.values()].filter((m) => m.sharedSecrets?.includes(name)).map((m) => m.id)
+  }
+
+  // Renombrar un secreto en todos los bots que lo usan
+  renameSecret(from: string, to: string): void {
+    for (const m of this.metas.values()) {
+      if (m.sharedSecrets?.includes(from)) m.sharedSecrets = m.sharedSecrets.map((n) => (n === from ? to : n))
+    }
+    this.save()
   }
 
   // Recarga los metas desde bots.json (fuente de verdad en disco)
@@ -69,14 +159,18 @@ export class BotManager {
   }
 
   // ── Listado (sin env por seguridad) ───────────────────
-  listBots(): Array<PublicBotMeta & { status: BotStatus; startedAt: number | null }> {
+  listBots(): Array<PublicBotMeta & { status: BotStatus; startedAt: number | null; memoryMb: number | null; runtimeKind: string | null }> {
     this.reload()
     return Array.from(this.metas.values()).map((m) => {
       const rt = this.runtimes.get(m.id)
+      let kind: string | null = null
+      try { kind = resolveKind(m.runtime, this.getBotDir(m.id)) } catch { /* carpeta borrada */ }
       return {
         ...publicMeta(m),
         status: rt?.status ?? 'offline',
         startedAt: rt?.startedAt ?? null,
+        memoryMb: rt?.memoryMb ?? null,
+        runtimeKind: kind,
       }
     })
   }
@@ -224,7 +318,7 @@ export class BotManager {
   private spawnCmd(id: number, cmd: string, args: string[]): Promise<void> {
     return new Promise((resolve, reject) => {
       const dir = this.getBotDir(id)
-      const child = spawn(cmd, args, { cwd: dir, shell: true, env: baseEnv(dir) })
+      const child = spawn(cmd, args, { cwd: dir, shell: true, env: this.envFor(id) })
       const sink = (d: Buffer) => this.pushLog(id, d.toString().replace(/\n+$/, ''))
       child.stdout?.on('data', sink)
       child.stderr?.on('data', sink)
@@ -235,19 +329,42 @@ export class BotManager {
     })
   }
 
-  // Instala dependencias (npm install) mostrando salida en la consola
-  // Node: npm install · Python: entorno virtual .venv + pip install
+  // Descarga la versión del lenguaje si hace falta y la deja lista
+  private async ensureToolchain(id: number): Promise<void> {
+    const meta = this.metas.get(id)
+    const dir = this.getBotDir(id)
+    const kind = resolveKind(meta?.runtime, dir)
+    const version = meta?.runtime?.version
+    if (!kind || !version || version === 'system' || !runtimeInfo(kind).downloadable) return
+    if (this.runtimesStore.isInstalled(kind, version)) return
+    await this.runtimesStore.ensure(kind, version, (l) => this.pushLog(id, l))
+  }
+
+  // Instala dependencias o compila según el lenguaje, con la salida en la consola
+  // Python: entorno virtual .venv (con la versión elegida) + pip install
   private async installDeps(id: number, opts: { dev?: boolean } = {}): Promise<void> {
     const dir = this.getBotDir(id)
-    const rt = detectRuntime(dir)
-    if (rt === 'python') {
+    const meta = this.metas.get(id)
+    const kind = resolveKind(meta?.runtime, dir)
+    await this.ensureToolchain(id)
+    if (kind === 'python') {
+      const want = meta?.runtime?.version && meta.runtime.version !== 'system' ? meta.runtime.version : null
+      const py = want ? `python${want}` : 'python3'
+      const cfg = path.join(dir, '.venv', 'pyvenv.cfg')
+      if (want && fs.existsSync(cfg)) {
+        const have = fs.readFileSync(cfg, 'utf8').match(/^version(?:_info)?\s*=\s*(\d+\.\d+)/m)?.[1]
+        if (have && have !== want) {
+          this.pushLog(id, `[Sistema] El entorno es de Python ${have}; se rehace con Python ${want}...`)
+          fs.rmSync(path.join(dir, '.venv'), { recursive: true, force: true })
+        }
+      }
       if (!fs.existsSync(path.join(dir, '.venv', 'bin', 'python'))) {
-        this.pushLog(id, '[Sistema] Creando entorno de Python (.venv)...')
+        this.pushLog(id, `[Sistema] Creando entorno de Python (.venv con ${py})...`)
         try {
-          await this.spawnCmd(id, 'python3', ['-m', 'venv', '.venv'])
+          await this.spawnCmd(id, py, ['-m', 'venv', '.venv'])
         } catch (err) {
           fs.rmSync(path.join(dir, '.venv'), { recursive: true, force: true })
-          this.pushLog(id, '[Error] No se pudo crear el entorno de Python. En el servidor: sudo apt install python3-venv')
+          this.pushLog(id, `[Error] No se pudo crear el entorno de Python. En el servidor: sudo apt install ${want ? `python${want}-venv` : 'python3-venv'}`)
           throw err
         }
       }
@@ -261,20 +378,21 @@ export class BotManager {
       this.pushLog(id, '[Sistema] Dependencias instaladas.')
       return
     }
-    if (rt === 'node') {
-      this.pushLog(id, `[Sistema] Instalando dependencias (npm install${opts.dev ? '' : ' --omit=dev'})...`)
-      await this.spawnCmd(id, 'npm', ['install', '--no-audit', '--no-fund', ...(opts.dev ? [] : ['--omit=dev'])])
-      this.pushLog(id, '[Sistema] Dependencias instaladas.')
+    const steps = kind ? installSteps(kind, dir, opts) : []
+    if (!steps.length) {
+      this.pushLog(id, '[Sistema] No hay dependencias que instalar ni nada que compilar.')
       return
     }
-    this.pushLog(id, '[Sistema] No hay package.json ni requirements.txt: nada que instalar.')
+    for (const st of steps) {
+      this.pushLog(id, `[Sistema] ${st.label}...`)
+      await this.spawnCmd(id, st.cmd, st.args)
+    }
+    this.pushLog(id, '[Sistema] Listo: dependencias instaladas.')
   }
 
-  private needsInstall(dir: string): boolean {
-    const rt = detectRuntime(dir)
-    if (rt === 'node') return !fs.existsSync(path.join(dir, 'node_modules'))
-    if (rt === 'python') return !fs.existsSync(path.join(dir, '.venv'))
-    return false
+  private needsInstall(id: number): boolean {
+    const dir = this.getBotDir(id)
+    return kindNeedsInstall(resolveKind(this.metas.get(id)?.runtime, dir), dir)
   }
 
   // Registra los slash commands si el package.json tiene script "deploy" (una vez)
@@ -318,7 +436,16 @@ export class BotManager {
       return
     }
 
-    if (this.needsInstall(botDir)) {
+    try {
+      await this.ensureToolchain(id)
+    } catch (err) {
+      rt.status = 'crashed'
+      rt.emit('status', rt.status)
+      this.pushLog(id, `[Error] No se pudo preparar el lenguaje: ${errMsg(err)}`)
+      return
+    }
+
+    if (this.needsInstall(id)) {
       rt.status = 'installing'
       rt.emit('status', rt.status)
       try {
@@ -350,8 +477,8 @@ export class BotManager {
     rt.emit('status', rt.status)
 
     const botDir = this.getBotDir(id)
-    // Entorno limpio + el .env del bot (+ variables antiguas guardadas en bots.json)
-    const env = { ...baseEnv(botDir), ...parseEnvFile(path.join(botDir, '.env')), ...(meta.env || {}) }
+    // Entorno limpio + lenguaje + secretos compartidos + .env del bot
+    const env = this.envFor(id)
 
     let proc: ChildProcess
     try {
@@ -421,6 +548,9 @@ export class BotManager {
       rt.restartCount = 0
       rt.restartsAt = []
       rt.startedAt = null
+      rt.memoryMb = null
+      rt.overLimit = 0
+      rt.memoryRestarts = 0
       this.runtimes.set(id, rt)
     }
     return rt
@@ -715,6 +845,7 @@ export class BotManager {
 
   // Detiene todos los bots (al apagar el backend, evita huérfanos)
   stopAll(): void {
+    if (this.memTimer) { clearInterval(this.memTimer); this.memTimer = null }
     for (const rt of this.runtimes.values()) {
       if (rt.proc?.pid) {
         try { killTree(rt.proc, 'SIGTERM') } catch {}

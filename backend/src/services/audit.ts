@@ -44,6 +44,7 @@ const VERBS: Record<string, string> = {
   pull: 'git pull', redeploy: 'Redeploy', webhook: 'Auto-deploy', ssl: 'HTTPS', adminer: 'Abrir Adminer',
   password: 'Contraseña', network: 'Dominio', subdomain: 'Dominio', router: 'Enrutador', plugins: 'Plugins',
   mods: 'Mods', bedrock: 'Bedrock', action: 'Jugador', list: 'Lista de jugadores', whitelist: 'Whitelist', say: 'Mensaje a todos', graves: 'Tumbas', permissions: 'Permisos', schedules: 'Tarea programada', world: 'Mundo', motd: 'MOTD', icon: 'Ícono del servidor', welcome: 'Bienvenida y reglas', pregen: 'Pre-generar mundo', map: 'Mapa del mundo', session: 'Abrir mapa', clone: 'Clonar servidor', version: 'Cambiar versión', expiry: 'Duración (temporal)', seasons: 'Temporada', control: 'Pre-generar (pausa/continuar)', events: 'Evento programado', link: 'Pack de mods: crear enlace', servers: 'Red de servidores', order: 'Red: orden de entrada', revoke: 'Pack de mods: revocar enlaces', stability: 'Estabilidad (ajustes)', crashes: 'Borrar historial de crasheos', 'safe-mode': 'Arranque seguro: mods/plugins desactivados', 'safe-start': 'Arranque seguro', profile: 'Buscar lag (Spark)', now: 'Ver TPS (Spark)',
+  settings: 'Ajustes', secrets: 'Secreto compartido', runtimes: 'Lenguaje de bots (versión)', guilds: 'Discord: salir de un servidor', commands: 'Discord: borrar comando',
   login: 'Inicio de sesión', '2fa': 'Verificación en dos pasos', logout: 'Cierre de sesión',
 }
 const METHOD: Record<string, string> = { POST: '', PUT: 'Cambiar', PATCH: 'Cambiar', DELETE: 'Borrar' }

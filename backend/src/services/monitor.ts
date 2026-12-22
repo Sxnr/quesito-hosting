@@ -306,6 +306,18 @@ export class MonitorService {
     } catch { /* BotManager no inicializado */ }
   }
 
+  // Un bot pasó su límite de memoria (desde BotManager.onMemory)
+  botMemory(id: number, info: { name: string; usedMb: number; limitMb: number; stopped: boolean }): void {
+    this.feed.event({ kind: 'bot', id, name: info.name, level: info.stopped ? 'alert' : 'info',
+      message: info.stopped
+        ? `Pasó su límite de ${info.limitMb} MB 3 veces seguidas y quedó apagado`
+        : `Usaba ${info.usedMb} MB (límite ${info.limitMb} MB): se reinició` })
+    if (info.stopped && this.settings.botCrash) {
+      void this.alert('bot_crash', 'alert',
+        `El bot **${info.name}** pasó su límite de ${info.limitMb} MB 3 veces en 10 minutos y se dejó apagado. Puede tener una fuga de memoria.`)
+    }
+  }
+
   private async onMcCrash(id: number, code: number | string | null): Promise<void> {
     const row = await this.mc.getInstance(id).catch(() => null)
     this.feed.event({ kind: 'minecraft', id, name: row?.name ?? `#${id}`, level: 'alert',

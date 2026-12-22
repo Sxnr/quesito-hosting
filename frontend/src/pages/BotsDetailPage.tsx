@@ -17,17 +17,21 @@ import LogDownloadButton from '../components/LogDownloadButton'
 import BotAutoDeploy from '../components/bots/BotAutoDeploy'
 import BackupsTab from '../components/minecraft/BackupsTab'
 import SchedulesTab from '../components/minecraft/SchedulesTab'
+import LogSearch from '../components/logs/LogSearch'
+import BotRuntimeTab from '../components/bots/BotRuntimeTab'
+import DiscordPanel from '../components/bots/DiscordPanel'
 
-type Tab = 'console' | 'files' | 'config' | 'backups' | 'schedules'
-const TABS: Tab[] = ['console', 'files', 'config', 'backups', 'schedules']
+type Tab = 'console' | 'logs' | 'discord' | 'files' | 'config' | 'runtime' | 'backups' | 'schedules'
+const TABS: Tab[] = ['console', 'logs', 'discord', 'files', 'config', 'runtime', 'backups', 'schedules']
 const TAB_LABEL: Record<Tab, string> = {
-  console: 'Consola', files: 'Archivos', config: 'Configuración', backups: 'Backups', schedules: 'Tareas',
+  console: 'Consola', logs: 'Registros', discord: 'Discord', files: 'Archivos', config: 'Configuración',
+  runtime: 'Lenguaje y memoria', backups: 'Backups', schedules: 'Tareas',
 }
 
 // Qué pestañas puede abrir cada nivel de acceso
 function tabAllowed(t: Tab, bot: Bot): boolean {
   if (t === 'files') return can(bot.access, 'files')
-  if (t === 'config' || t === 'backups' || t === 'schedules') return can(bot.access, 'manage')
+  if (t === 'config' || t === 'backups' || t === 'schedules' || t === 'runtime' || t === 'discord') return can(bot.access, 'manage')
   return true
 }
 
@@ -678,6 +682,12 @@ export default function BotsDetailPage() {
             )}
           </div>
         )}
+
+        {activeTab === 'logs' && <LogSearch prefix="bots" id={bot.id} />}
+
+        {activeTab === 'discord' && tabAllowed('discord', bot) && <DiscordPanel botId={bot.id} />}
+
+        {activeTab === 'runtime' && tabAllowed('runtime', bot) && <BotRuntimeTab bot={bot} onSaved={loadBot} />}
 
         {activeTab === 'backups' && tabAllowed('backups', bot) && (
           <BackupsTab game="bots" instanceId={bot.id} status={!bot.status || bot.status === 'crashed' ? 'offline' : bot.status} />

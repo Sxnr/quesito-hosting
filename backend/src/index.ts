@@ -46,6 +46,8 @@ import { MinecraftManager } from "./minecraft/MinecraftManager";
 import { DatabaseManager } from "./services/databases";
 import { WebHostingManager } from "./services/webhosting";
 import { BotManager } from "./bots/BotManager";
+import { SharedSecrets } from "./services/sharedSecrets";
+import botsExtraRoutes from "./routes/botsExtra";
 import { DdnsService } from "./services/ddns";
 import { BackupService } from "./minecraft/backups";
 import { ScheduleService } from "./minecraft/scheduler";
@@ -126,6 +128,7 @@ declare module "fastify" {
     databases: DatabaseManager;
     web: WebHostingManager;
     bots: BotManager;
+    sharedSecrets: SharedSecrets;
   }
 }
 
@@ -363,6 +366,15 @@ async function bootstrap() {
   fastify.decorate("web", web);
 
   const bots = new BotManager(BOT_CONFIG.baseDir);
+  // Secretos compartidos entre bots (se cargan antes de arrancarlos)
+  const sharedSecrets = new SharedSecrets(fastify.db);
+  try {
+    await sharedSecrets.load();
+  } catch (err) {
+    fastify.log.error(`⚠️ No se pudieron cargar los secretos compartidos: ${(err as Error).message}`);
+  }
+  bots.sharedEnv = (names) => sharedSecrets.envFor(names);
+  fastify.decorate("sharedSecrets", sharedSecrets);
   try {
     await bots.init();
     bots.autoStartAll();
@@ -485,6 +497,7 @@ async function bootstrap() {
     fastify.log.error(`⚠️ No se pudo iniciar el monitor: ${(err as Error).message}`);
   }
   fastify.decorate("monitor", monitor);
+  bots.onMemory = (id, info) => monitor.botMemory(id, info);
 
   // Avisos de cambios a Discord: actualizaciones del panel + actividad
   const changelog = new ChangelogService(fastify.db, monitor, {
@@ -534,6 +547,7 @@ async function bootstrap() {
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(botsRoutes);
+  await fastify.register(botsExtraRoutes);
   await fastify.register(botWebhookRoutes);
   await fastify.register(logsRoutes);
   await fastify.register(addonsRoutes);

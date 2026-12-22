@@ -37,6 +37,7 @@ import './styles/monitoring.css'
 import './styles/power.css'
 import './styles/databases.css'
 import './styles/games.css'
+import './styles/bots-h2.css'
 
 import App from './App'
 

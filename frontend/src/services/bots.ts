@@ -31,6 +31,9 @@ export interface Bot {
   startedAt?: string | null
   pid?: number | null
   access?: Access
+  memoryMb?: number | null
+  runtimeKind?: string | null
+  memoryLimitMb?: number
 }
 
 function buildQuery(params: Record<string, string | number | boolean>) {
