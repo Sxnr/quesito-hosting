@@ -17,7 +17,8 @@ build/
 *.log
 npm-debug.log*
 pnpm-debug.log*
-logs/
+/logs/
+backend/logs/
 
 # ─── Sistema operativo ──────────────────────────────────
 .DS_Store
