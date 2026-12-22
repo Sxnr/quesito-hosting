@@ -17,7 +17,41 @@ export interface WebSite {
   status: string
   git?: boolean
   created_by: number | null
+  deploy_webhook?: boolean
+  deploy_branch?: string | null
+  build_command?: string | null
+  publish_dir?: string | null
 }
+
+export interface WebDeploy {
+  id: number; started_at: string; finished_at: string | null
+  trigger: 'push' | 'manual'; by_user: string | null
+  commit: string | null; message: string | null; status: 'running' | 'ok' | 'error'
+}
+export interface WebDeployStatus {
+  git: boolean
+  head: { branch: string | null; commit: string | null; message: string | null; remote: string | null }
+  webhook: boolean; path: string
+  branch: string | null; buildCommand: string | null; publishDir: string | null
+  running: boolean; deploys: WebDeploy[]
+}
+
+export const getPhpVersions = () =>
+  api.get<{ versions: string[] }>('/api/web/php-versions').then(r => r.data.versions)
+export const setSitePhp = (id: number, enabled: boolean, version: string | null) =>
+  api.put<{ success: boolean; site: WebSite }>(`/api/web/${id}/php`, { enabled, version }).then(r => r.data.site)
+export const getDeploy = (id: number) =>
+  api.get<WebDeployStatus>(`/api/web/${id}/deploy`).then(r => r.data)
+export const saveDeploy = (id: number, body: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null }) =>
+  api.put(`/api/web/${id}/deploy`, body).then(r => r.data)
+export const deployNow = (id: number) =>
+  api.post<{ success: boolean; state: 'started' | 'queued' }>(`/api/web/${id}/deploy`, {}).then(r => r.data)
+export const getDeployOutput = (id: number, did: number) =>
+  api.get<{ output: string }>(`/api/web/${id}/deploys/${did}`).then(r => r.data.output)
+export const enableDeployHook = (id: number) =>
+  api.post<{ success: boolean; path: string; secret: string }>(`/api/web/${id}/deploy/webhook`, {}).then(r => r.data)
+export const disableDeployHook = (id: number) =>
+  api.delete(`/api/web/${id}/deploy/webhook`).then(r => r.data)
 
 export interface WebTemplate { id: string; name: string; php: boolean; description: string }
 

@@ -8,7 +8,7 @@ import fs from 'fs'
 import { MC_CONFIG } from '../config/minecraft'
 import { cloudflareService } from '../services/cloudflare'
 import { errMsg } from '../utils/errors'
-import { listWebTemplates } from '../services/webhosting'
+import { listWebTemplates, publicSite } from '../services/webhosting'
 
 export default async function webhostingRoutes(fastify: FastifyInstance) {
   // ── Listar ──────────────────────────────────────────────
@@ -46,7 +46,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
           phpVersion, ssl, createdBy: (request.user as { id: number }).id,
           template: template || undefined, repo: repo?.trim() || undefined,
         })
-        return { success: true, site }
+        return { success: true, site: publicSite(site) }
       } catch (err) {
         const e = err as Error & { statusCode?: number }
         return reply.status(e.statusCode || 500).send({ error: 'create_error', message: e.message })
@@ -59,7 +59,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })
     const site = await fastify.web.getSite(id)
     if (!site) return reply.status(404).send({ error: 'not_found' })
-    return site
+    return publicSite(site)
   })
 
   // ── Eliminar (solo admin) ───────────────────────────────

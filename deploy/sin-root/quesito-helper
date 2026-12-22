@@ -8,7 +8,7 @@
 # valida antes de usarlo: el panel nunca le pasa texto libre a root.
 #
 # Órdenes:
-#   reload nginx|php
+#   reload nginx|php [versión-php]
 #   restart nginx|postgresql|ssh|fail2ban
 #   poweroff
 #   nft-list
@@ -17,8 +17,8 @@
 #   ssl status <dominio>           (fecha de vencimiento o "none")
 #   ssl delete <dominio>
 #   nginx-site remove <id> <dominio>
-#   php-pool write <id> <puerto> <carpeta>
-#   php-pool remove <id>
+#   php-pool write <id> <puerto> <carpeta> [versión-php]
+#   php-pool remove <id>           (en todas las versiones)
 # =========================================================
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -35,6 +35,9 @@ ACME_EMAIL=""
 [[ -f "$CONF" && "$(stat -c %u "$CONF")" == 0 ]] && source "$CONF"
 
 die() { echo "quesito-helper: $*" >&2; exit 2; }
+
+# Versión de PHP instalada: 8.2, 8.3… (tiene que existir /etc/php/<v>/fpm/pool.d)
+phpver() { [[ "$1" =~ ^[5-9]\.[0-9]$ && -d "/etc/php/$1/fpm/pool.d" ]] || die "PHP $1 no está instalado"; }
 
 num()    { [[ "$1" =~ ^[0-9]{1,9}$ ]] || die "número inválido"; }
 port()   { num "$1"; (( $1 >= 1024 && $1 <= 65535 )) || die "puerto inválido"; }
@@ -60,7 +63,9 @@ case "$cmd" in
   reload)
     case "${1:-}" in
       nginx) nginx -t -q && { systemctl reload nginx 2>/dev/null || nginx -s reload; } ;;
-      php)   systemctl reload "$PHP_SERVICE" ;;
+      php)
+        if [[ -n "${2:-}" ]]; then phpver "$2"; systemctl reload "php$2-fpm"
+        else systemctl reload "$PHP_SERVICE"; fi ;;
       *) die "reload: usa nginx o php" ;;
     esac ;;
 
@@ -150,9 +155,10 @@ CONF
     file="$PHP_POOLS/completo-web-$id.conf"
     case "$sub" in
       write)
-        p=${3:-}; root=${4:-}
+        p=${3:-}; root=${4:-}; ver=${5:-}
         port "$p"; webroot "$root"
-        [[ -d "$PHP_POOLS" ]] || die "PHP-FPM no está instalado ($PHP_POOLS)"
+        if [[ -n "$ver" ]]; then phpver "$ver"; file="/etc/php/$ver/fpm/pool.d/completo-web-$id.conf"; fi
+        [[ -d "$(dirname "$file")" ]] || die "PHP-FPM no está instalado ($(dirname "$file"))"
         tmp=$(mktemp)
         cat > "$tmp" <<CONF
 [completo-web-$id]
@@ -169,7 +175,8 @@ CONF
         install -o root -g root -m 0644 "$tmp" "$file"
         rm -f "$tmp" ;;
       remove)
-        rm -f -- "$file" ;;
+        rm -f -- "$file"
+        for d in /etc/php/*/fpm/pool.d; do [[ -d "$d" ]] && rm -f -- "$d/completo-web-$id.conf"; done ;;
       *) die "php-pool: usa write o remove" ;;
     esac ;;
 

@@ -26,10 +26,14 @@ export function listWebTemplates(): WebTemplate[] {
   try { return JSON.parse(fs.readFileSync(path.join(WEB_TEMPLATES_DIR, 'index.json'), 'utf8')) } catch { return [] }
 }
 
-interface SiteRow {
+export interface SiteRow {
   id: number
   name: string
   root_dir: string
+  publish_dir?: string | null
+  deploy_branch?: string | null
+  build_command?: string | null
+  deploy_secret_enc?: string | null
   php_enabled: boolean
   php_version: string | null
   fpm_port: number | null
@@ -113,6 +117,34 @@ function cloneRepo(repo: string, dest: string): void {
   }
 }
 
+// ── PHP: versiones instaladas y carpeta publicada ────────
+export const PHP_VERSION = /^[5-9]\.\d$/
+const PHP_ETC = process.env.PHP_ETC_DIR || '/etc/php'
+
+export function listPhpVersions(dir = PHP_ETC): string[] {
+  try {
+    return fs.readdirSync(dir)
+      .filter((v) => PHP_VERSION.test(v) && fs.existsSync(path.join(dir, v, 'fpm', 'pool.d')))
+      .sort((a, b) => Number(b) - Number(a))
+  } catch { return [] }
+}
+
+// Carpeta que publica Nginx: la del sitio, o una subcarpeta (dist, public…)
+// si se eligió y existe (antes del primer build se sirve la raíz).
+export const PUBLISH_DIR = /^(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/
+export function publishedRoot(site: Pick<SiteRow, 'root_dir' | 'publish_dir'>): string {
+  const sub = site.publish_dir?.trim()
+  if (!sub || !PUBLISH_DIR.test(sub)) return site.root_dir
+  const full = path.join(site.root_dir, sub)
+  return fs.existsSync(full) && fs.statSync(full).isDirectory() ? full : site.root_dir
+}
+
+/** El sitio sin el secreto del webhook (para mandarlo al navegador) */
+export function publicSite<T extends Partial<SiteRow>>(site: T): Omit<T, 'deploy_secret_enc'> & { deploy_webhook: boolean } {
+  const { deploy_secret_enc, ...rest } = site
+  return { ...rest, deploy_webhook: !!deploy_secret_enc }
+}
+
 // Página de bienvenida para sitios vacíos
 function welcomePage(name: string): string {
   const safe = name.replace(/[<>&"]/g, '')
@@ -149,13 +181,14 @@ export class WebHostingManager extends EventEmitter {
   }
 
   private writeNginxConfig(site: SiteRow): void {
+    const root = publishedRoot(site)
     // Sin root: el helper genera el archivo con datos validados
     if (!isRoot()) {
-      helper(['nginx-site', 'write', String(site.id), site.name, site.root_dir,
+      helper(['nginx-site', 'write', String(site.id), site.name, root,
         site.php_enabled ? String(site.fpm_port) : '0', site.ssl ? '1' : '0'])
       return
     }
-    fs.writeFileSync(this.nginxConfPath(site.id, site.name), buildNginxConf(site, certPaths(site.name)))
+    fs.writeFileSync(this.nginxConfPath(site.id, site.name), buildNginxConf({ ...site, root_dir: root }, certPaths(site.name)))
     const enabled = this.nginxEnabledPath(site.id, site.name)
     if (fs.existsSync(enabled)) fs.unlinkSync(enabled)
     fs.symlinkSync(this.nginxConfPath(site.id, site.name), enabled)
@@ -180,41 +213,98 @@ export class WebHostingManager extends EventEmitter {
     catch (e) { throw new Error('No se pudo recargar Nginx: ' + errMsg(e)) }
   }
 
-  // ── PHP-FPM (best-effort, nativo) ───────────────────────
+  // ── PHP-FPM (nativo, una versión por sitio) ─────────────
+  // Cada versión instalada tiene su carpeta /etc/php/<versión>/fpm/pool.d
+  private poolsDir(version: string | null | undefined): string {
+    if (version && PHP_VERSION.test(version)) return path.join(PHP_ETC, version, 'fpm', 'pool.d')
+    return WEB_MODULE_CONFIG.phpFpmPoolsDir
+  }
+
   private phpPoolPath(site: SiteRow): string {
-    return path.join(WEB_MODULE_CONFIG.phpFpmPoolsDir, `completo-web-${site.id}.conf`)
+    return path.join(this.poolsDir(site.php_version), `completo-web-${site.id}.conf`)
   }
 
   private writePhpPool(site: SiteRow): void {
     if (!site.php_enabled) return
-    if (!isRoot()) { helper(['php-pool', 'write', String(site.id), String(site.fpm_port), site.root_dir]); return }
+    const root = publishedRoot(site)
+    if (!isRoot()) {
+      helper(['php-pool', 'write', String(site.id), String(site.fpm_port), root,
+        ...(site.php_version && PHP_VERSION.test(site.php_version) ? [site.php_version] : [])])
+      return
+    }
     const pool = [
-      ` [completo-web-${site.id}]`,
-      ` user = www-data`,
-      ` group = www-data`,
-      ` listen = 127.0.0.1:${site.fpm_port}`,
-      ` pm = dynamic`,
-      ` pm.max_children = 5`,
-      ` pm.start_servers = 2`,
-      ` pm.min_spare_servers = 1`,
-      ` pm.max_spare_servers = 3`,
-      ` chdir = ${site.root_dir}`,
+      `[completo-web-${site.id}]`,
+      `user = www-data`,
+      `group = www-data`,
+      `listen = 127.0.0.1:${site.fpm_port}`,
+      `pm = dynamic`,
+      `pm.max_children = 5`,
+      `pm.start_servers = 2`,
+      `pm.min_spare_servers = 1`,
+      `pm.max_spare_servers = 3`,
+      `chdir = ${root}`,
       ``,
     ].join('\n')
-    fs.mkdirSync(WEB_MODULE_CONFIG.phpFpmPoolsDir, { recursive: true })
+    fs.mkdirSync(this.poolsDir(site.php_version), { recursive: true })
     fs.writeFileSync(this.phpPoolPath(site), pool)
   }
 
+  // Borra el pool del sitio en TODAS las versiones (por si se cambió de versión)
   private removePhpPool(site: SiteRow): void {
     if (!isRoot()) { try { helper(['php-pool', 'remove', String(site.id)]) } catch { /* sin php-fpm */ } return }
-    const p = this.phpPoolPath(site)
-    if (fs.existsSync(p)) fs.unlinkSync(p)
+    for (const dir of [WEB_MODULE_CONFIG.phpFpmPoolsDir, ...listPhpVersions().map((v) => this.poolsDir(v))]) {
+      const p = path.join(dir, `completo-web-${site.id}.conf`)
+      if (fs.existsSync(p)) fs.unlinkSync(p)
+    }
   }
 
-  private reloadPhpFpm(): void {
-    if (!isRoot()) { try { helper(['reload', 'php']) } catch { /* php-fpm puede no estar instalado */ } return }
-    try { execSync('systemctl reload php8.2-fpm', { timeout: 10000 }) }
+  private reloadPhpFpm(version?: string | null): void {
+    const v = version && PHP_VERSION.test(version) ? version : null
+    if (!isRoot()) { try { helper(['reload', 'php', ...(v ? [v] : [])]) } catch { /* php-fpm puede no estar instalado */ } return }
+    try { execFileSync('systemctl', ['reload', `php${v ?? '8.2'}-fpm`], { timeout: 10000, stdio: 'pipe' }) }
     catch { /* php-fpm puede no estar instalado */ }
+  }
+
+  /** Versiones de PHP-FPM instaladas en el servidor */
+  phpVersions(): string[] { return listPhpVersions() }
+
+  /** Activa, apaga o cambia la versión de PHP de un sitio */
+  async setPhp(id: number, enabled: boolean, version: string | null): Promise<SiteRow> {
+    const site = await this.getSite(id)
+    if (!site) throw Object.assign(new Error('Sitio no encontrado'), { statusCode: 404 })
+    if (enabled) {
+      const installed = listPhpVersions()
+      if (!version || !PHP_VERSION.test(version)) throw Object.assign(new Error('Versión de PHP no válida'), { statusCode: 400 })
+      if (!installed.includes(version)) {
+        throw Object.assign(new Error(`PHP ${version} no está instalado en el servidor (sudo apt install php${version}-fpm)`), { statusCode: 400 })
+      }
+    }
+    const before = site.php_version
+    const port = enabled ? (site.fpm_port ?? await this._nextFpmPort()) : site.fpm_port
+    const { rows } = await this.db.query<SiteRow>(
+      'UPDATE web_sites SET php_enabled = $1, php_version = $2, fpm_port = $3 WHERE id = $4 RETURNING *',
+      [enabled, enabled ? version : site.php_version, port, id])
+    const next = rows[0]
+    this.sites.set(id, next)
+    this.removePhpPool(site)
+    if (next.status === 'online') {
+      if (next.php_enabled) this.writePhpPool(next)
+      this.writeNginxConfig(next)
+      this.reloadNginx()
+    }
+    if (site.php_enabled) this.reloadPhpFpm(before)
+    if (next.php_enabled && (before !== next.php_version || !site.php_enabled)) this.reloadPhpFpm(next.php_version)
+    return next
+  }
+
+  /** Vuelve a escribir la config del sitio (p. ej. al cambiar la carpeta publicada) */
+  async republish(id: number): Promise<void> {
+    const site = await this.getSite(id)
+    if (!site || site.status !== 'online') return
+    this.writeNginxConfig(site)
+    if (site.php_enabled) this.writePhpPool(site)
+    this.reloadNginx()
+    if (site.php_enabled) this.reloadPhpFpm(site.php_version)
   }
 
   // ── CRUD ────────────────────────────────────────────────
@@ -226,6 +316,11 @@ export class WebHostingManager extends EventEmitter {
     const tpl = opts.template ? listWebTemplates().find(t => t.id === opts.template) : undefined
     if (opts.template && !tpl) throw Object.assign(new Error('Plantilla desconocida'), { statusCode: 400 })
     if (tpl?.php) opts = { ...opts, phpEnabled: true }
+    // Versión de PHP: la pedida si está instalada; si no, la más nueva que haya
+    if (opts.phpEnabled) {
+      const installed = listPhpVersions()
+      if (installed.length && !installed.includes(opts.phpVersion ?? '')) opts = { ...opts, phpVersion: installed[0] }
+    }
     if (opts.repo && !isValidRepoUrl(opts.repo)) {
       throw Object.assign(new Error('URL de repositorio no válida: usa https://... o git@host:usuario/repo.git'), { statusCode: 400 })
     }
@@ -278,14 +373,14 @@ export class WebHostingManager extends EventEmitter {
     this.writeNginxConfig(site)
     if (site.php_enabled) this.writePhpPool(site)
     this.reloadNginx()
-    if (site.php_enabled) this.reloadPhpFpm()
+    if (site.php_enabled) this.reloadPhpFpm(site.php_version)
 
     return site
   }
 
-  async listSites(): Promise<(SiteRow & { status: string; git: boolean })[]> {
+  async listSites() {
     const { rows } = await this.db.query<SiteRow & { status: string }>('SELECT * FROM web_sites ORDER BY created_at DESC')
-    return rows.map(r => ({ ...r, git: fs.existsSync(path.join(r.root_dir, '.git')) }))
+    return rows.map(r => ({ ...publicSite(r), git: fs.existsSync(path.join(r.root_dir, '.git')) }))
   }
 
   /** Trae los últimos cambios del repositorio del sitio (git pull) */
@@ -323,7 +418,7 @@ export class WebHostingManager extends EventEmitter {
     await this.db.query('DELETE FROM web_sites WHERE id=$1', [id])
     this.sites.delete(id)
     this.reloadNginx()
-    this.reloadPhpFpm()
+    if (site?.php_enabled) this.reloadPhpFpm(site.php_version)
   }
 
   async startSite(id: number): Promise<void> {
@@ -332,7 +427,7 @@ export class WebHostingManager extends EventEmitter {
     this.writeNginxConfig(site)
     if (site.php_enabled) this.writePhpPool(site)
     this.reloadNginx()
-    if (site.php_enabled) this.reloadPhpFpm()
+    if (site.php_enabled) this.reloadPhpFpm(site.php_version)
     await this.db.query("UPDATE web_sites SET status='online' WHERE id=$1", [id])
   }
 
@@ -342,7 +437,7 @@ export class WebHostingManager extends EventEmitter {
     this.removeNginxConfig(site)
     this.removePhpPool(site)
     this.reloadNginx()
-    if (site.php_enabled) this.reloadPhpFpm()
+    if (site.php_enabled) this.reloadPhpFpm(site.php_version)
     await this.db.query("UPDATE web_sites SET status='offline' WHERE id=$1", [id])
   }
 

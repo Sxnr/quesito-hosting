@@ -1,0 +1,47 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import { PUBLISH_DIR, publishedRoot, listPhpVersions, publicSite, PHP_VERSION } from '../src/services/webhosting'
+import { safeRemote, BRANCH } from '../src/services/webDeploy'
+
+test('carpeta publicada: solo subcarpetas sin ..', () => {
+  for (const ok of ['dist', 'public', 'build/web', 'site.v2']) assert.ok(PUBLISH_DIR.test(ok), ok)
+  for (const bad of ['../etc', 'a/../b', '/abs', '.', '..', 'a b', 'dist/', '']) assert.ok(!PUBLISH_DIR.test(bad), bad)
+})
+
+test('publishedRoot cae a la raíz si la carpeta no existe', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'))
+  assert.equal(publishedRoot({ root_dir: root, publish_dir: 'dist' }), root)
+  fs.mkdirSync(path.join(root, 'dist'))
+  assert.equal(publishedRoot({ root_dir: root, publish_dir: 'dist' }), path.join(root, 'dist'))
+  assert.equal(publishedRoot({ root_dir: root, publish_dir: '../x' }), root)
+  assert.equal(publishedRoot({ root_dir: root, publish_dir: null }), root)
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('versiones de PHP instaladas (con pool.d), de la más nueva a la más vieja', () => {
+  const etc = fs.mkdtempSync(path.join(os.tmpdir(), 'php-'))
+  for (const v of ['7.4', '8.3', '8.2']) fs.mkdirSync(path.join(etc, v, 'fpm', 'pool.d'), { recursive: true })
+  fs.mkdirSync(path.join(etc, '8.1', 'cli'), { recursive: true }) // sin FPM: no cuenta
+  fs.mkdirSync(path.join(etc, 'mods-available'))
+  assert.deepEqual(listPhpVersions(etc), ['8.3', '8.2', '7.4'])
+  assert.deepEqual(listPhpVersions(path.join(etc, 'no-existe')), [])
+  assert.ok(PHP_VERSION.test('8.2') && !PHP_VERSION.test('8') && !PHP_VERSION.test('8.2; rm'))
+  fs.rmSync(etc, { recursive: true, force: true })
+})
+
+test('al navegador no le llega el secreto del webhook', () => {
+  const out = publicSite({ id: 1, name: 'a.cl', deploy_secret_enc: 'cifrado' })
+  assert.equal('deploy_secret_enc' in out, false)
+  assert.equal(out.deploy_webhook, true)
+  assert.equal(publicSite({ id: 2, deploy_secret_enc: null }).deploy_webhook, false)
+})
+
+test('safeRemote quita usuario y token de la URL; ramas válidas', () => {
+  assert.equal(safeRemote('https://user:ghp_x@github.com/a/b.git'), 'https://github.com/a/b.git')
+  assert.equal(safeRemote('git@github.com:a/b.git'), 'git@github.com:a/b.git')
+  assert.equal(safeRemote(null), null)
+  assert.ok(BRANCH.test('main') && BRANCH.test('feature/x-1') && !BRANCH.test('a b') && !BRANCH.test('$(x)'))
+})

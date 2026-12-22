@@ -9,13 +9,14 @@ import { AnimatePresence, motion } from 'framer-motion'
 import DashboardLayout from '../layouts/DashboardLayout'
 import PageHelp from '../components/PageHelp'
 import FileManager from '../components/files/FileManager'
+import WebSiteSettings from '../components/web/WebSiteSettings'
 import ServerIdentity, { StatePill } from '../components/ServerIdentity'
 import {
   IconExternal, IconFolder, IconLock, IconPlay, IconPlus, IconRestart, IconStop, IconTrash,
 } from '../components/icons'
 import {
   getWebInfo, createSite, deleteSite, startSite, stopSite, enableSsl, disableSsl,
-  listWebTemplates, gitPullSite, type WebSite, type WebTemplate,
+  listWebTemplates, gitPullSite, getPhpVersions, type WebSite, type WebTemplate,
 } from '../services/web'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
@@ -42,10 +43,17 @@ export default function WebPage() {
   const [tpl, setTpl]       = useState('')
   const [repo, setRepo]     = useState('')
   const [php, setPhp]       = useState(false)
+  const [phpVersions, setPhpVersions] = useState<string[]>([])
+  const [phpVer, setPhpVer] = useState('')
   const [busy, setBusy]     = useState(false)
 
   const [working, setWorking] = useState<number | null>(null)
   const [openId, setOpenId]   = useState<number | null>(null)
+  const [panel, setPanel]     = useState<'files' | 'settings'>('files')
+  const toggle = (id: number, p: 'files' | 'settings') => {
+    if (openId === id && panel === p) setOpenId(null)
+    else { setOpenId(id); setPanel(p) }
+  }
 
   const load = async () => {
     try {
@@ -58,6 +66,7 @@ export default function WebPage() {
   useEffect(() => {
     load()
     listWebTemplates().then(t => { setTemplates(t); if (t[0]) setTpl(t[0].id) }).catch(() => {})
+    getPhpVersions().then(v => { setPhpVersions(v); setPhpVer(v[0] ?? '') }).catch(() => {})
   }, [])
 
   const chosenTpl = templates.find(t => t.id === tpl)
@@ -71,13 +80,13 @@ export default function WebPage() {
     try {
       const r = await createSite({
         ...(sub ? { subdomain: name.trim() } : { name: name.trim() }),
-        phpEnabled: phpForced || php, phpVersion: '8.2',
+        phpEnabled: phpForced || php, phpVersion: phpVer || '8.2',
         ...(source === 'template' && tpl ? { template: tpl } : {}),
         ...(source === 'git' ? { repo: repo.trim() } : {}),
       }) as { site?: WebSite }
       toast.success('Sitio creado. Publícalo cuando quieras que se vea.')
       setName(''); setRepo('')
-      if (r.site) setOpenId(r.site.id)
+      if (r.site) { setOpenId(r.site.id); setPanel(source === 'git' ? 'settings' : 'files') }
     }
     catch (e) { toast.error(getApiError(e, 'Error al crear')) }
     finally { setBusy(false); load() }
@@ -192,6 +201,11 @@ export default function WebPage() {
               <input type="checkbox" checked={phpForced || php} disabled={phpForced} onChange={e => setPhp(e.target.checked)} />
               Activar PHP {phpForced && <small>(la plantilla lo necesita)</small>}
             </label>
+            {(phpForced || php) && phpVersions.length > 1 && (
+              <select className="input web-php-ver" aria-label="Versión de PHP" value={phpVer} onChange={e => setPhpVer(e.target.value)}>
+                {phpVersions.map(v => <option key={v} value={v}>PHP {v}</option>)}
+              </select>
+            )}
             <button type="submit" className="btn btn-primary db-create-btn" disabled={busy || !name.trim()}>
               <IconPlus size={15} /> {busy ? (source === 'git' ? 'Clonando…' : 'Creando…') : 'Crear sitio'}
             </button>
@@ -217,7 +231,7 @@ export default function WebPage() {
               <article key={s.id} className={`mc-instance-card web-card${isOpen ? ' mc-instance-card--selected' : ''}`}>
                 <div className="mc-instance-card-header">
                   <ServerIdentity game="web" state={s.status} name={s.name}
-                    meta={[s.php_enabled ? `PHP ${s.php_version ?? ''}`.trim() : 'Estático', s.git ? 'Git' : null].filter(Boolean).join(' · ')} />
+                    meta={[s.php_enabled ? `PHP ${s.php_version ?? ''}`.trim() : 'Estático', s.git ? (s.deploy_webhook ? 'Git · se publica con cada push' : 'Git') : null].filter(Boolean).join(' · ')} />
                   <StatePill state={s.status} />
                 </div>
 
@@ -238,8 +252,11 @@ export default function WebPage() {
                 </div>
 
                 <div className="db-tools">
-                  <button className="db-tool" onClick={() => setOpenId(isOpen ? null : s.id)} aria-expanded={isOpen}>
-                    <IconFolder size={14} /> {isOpen ? 'Cerrar archivos' : 'Archivos'}
+                  <button className="db-tool" onClick={() => toggle(s.id, 'files')} aria-expanded={isOpen && panel === 'files'}>
+                    <IconFolder size={14} /> {isOpen && panel === 'files' ? 'Cerrar archivos' : 'Archivos'}
+                  </button>
+                  <button className="db-tool" onClick={() => toggle(s.id, 'settings')} aria-expanded={isOpen && panel === 'settings'}>
+                    <IconRestart size={14} /> {s.git ? 'Publicación y PHP' : 'PHP'}
                   </button>
                   {s.git && (
                     <button className="db-tool" disabled={busyHere} onClick={() => pull(s)}>
@@ -281,15 +298,23 @@ export default function WebPage() {
         {/* ── Archivos del sitio abierto ── */}
         <AnimatePresence>
           {opened && (
-            <motion.section key={opened.id} className="web-files"
+            <motion.section key={`${opened.id}-${panel}`} className="web-files"
               initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
+              {panel === 'settings' ? (<>
+              <div className="web-files-head">
+                <h2>{opened.git ? 'Publicación y PHP' : 'PHP'} de {opened.name}</h2>
+                <span>Cambia la versión de PHP{opened.git ? ' y publica el sitio desde GitHub con cada push' : ''}.</span>
+              </div>
+              <WebSiteSettings key={opened.id} site={opened} onChanged={load} />
+              </>) : (<>
               <div className="web-files-head">
                 <h2>Archivos de {opened.name}</h2>
                 <span>Lo que está aquí es lo que se ve en la web. La portada es <code>index.html</code>{opened.php_enabled && <> o <code>index.php</code></>}.</span>
               </div>
               <FileManager key={opened.id} apiBase={`/api/web/${opened.id}`} rootLabel={opened.name}
                 hint={<>Sube un <strong>.zip</strong> con tu sitio y usa <strong>Descomprimir</strong>: los archivos tienen que quedar en la raíz, no dentro de otra carpeta.</>} />
+              </>)}
             </motion.section>
           )}
         </AnimatePresence>
