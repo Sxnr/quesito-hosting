@@ -10,7 +10,7 @@ import path from 'path'
 import fs from 'fs'
 import { execSync } from 'child_process'
 import crypto from 'crypto'
-import type { Pool } from 'pg'
+import { Client, type Pool } from 'pg'
 import { DB_MODULE_CONFIG } from '../config/databases'
 import { encrypt, decrypt, isEncrypted } from '../utils/secretBox'
 
@@ -46,6 +46,8 @@ export class DatabaseInstance extends EventEmitter {
 
   private process: ChildProcess | null = null
   private _status: DBStatus = 'offline'
+  /** Últimas líneas del servidor (para explicar por qué no arrancó) */
+  lastLog = ''
 
   constructor(
     id: number, engine: DBEngine, datadir: string, port: number,
@@ -58,6 +60,11 @@ export class DatabaseInstance extends EventEmitter {
     this.port = port
     this.creds = creds
     this.version = version
+    // Sin esto, un 'error' sin escuchar tumba el backend entero
+    this.on('error', (e: Error) => {
+      console.error(`⚠️  Base de datos ${this.id}: ${e.message}`)
+      this.lastLog = (this.lastLog + '\n' + e.message).slice(-4000)
+    })
   }
 
   get status(): DBStatus { return this._status }
@@ -92,8 +99,9 @@ export class DatabaseInstance extends EventEmitter {
       args = [
         '-D', this.datadir,
         '-p', String(this.port),
-        '-c', "listen_addresses='*'",
-        '-c', `unix_socket_directories='${this.datadir}'`,
+        // Sin shell de por medio: las comillas llegarían literales y Postgres no arranca
+        '-c', 'listen_addresses=127.0.0.1',
+        '-c', `unix_socket_directories=${this.datadir}`,
       ]
     } else {
       args = [
@@ -107,16 +115,19 @@ export class DatabaseInstance extends EventEmitter {
     const child = spawn(bins.server, args, { cwd: this.datadir, stdio: ['ignore', 'pipe', 'pipe'] })
     this.process = child
 
-    child.stdout.on('data', (chunk: Buffer) => {
+    // Postgres y MariaDB avisan que están listos por stderr (no por stdout)
+    const onLog = (chunk: Buffer) => {
       const text = chunk.toString()
+      this.lastLog = (this.lastLog + text).slice(-4000)
       if (/ready for connections|database system is ready|ready to accept/i.test(text)) {
         if (this._status !== 'online') {
           this._setStatus('online')
           this._postStartSetup().catch(e => this.emit('error', e))
         }
       }
-    })
-    child.stderr.on('data', () => { /* logs útiles pero ruidosos */ })
+    }
+    child.stdout.on('data', onLog)
+    child.stderr.on('data', onLog)
     child.on('close', (code: number | null) => {
       this.process = null
       this._setStatus('offline')
@@ -132,10 +143,17 @@ export class DatabaseInstance extends EventEmitter {
   private async _postStartSetup(): Promise<void> {
     const bins = DB_MODULE_CONFIG.binaries[this.engine] as Record<string, string>
     if (this.engine === 'postgresql') {
-      await runProcess(bins.client, [
-        '-h', 'localhost', '-p', String(this.port), '-U', this.creds.user,
-        '-c', `ALTER USER "${this.creds.user}" WITH PASSWORD '${this.creds.password}';`,
-      ], { PGPASSWORD: this.creds.password })
+      // initdb crea el usuario pero no una base con su nombre: se crea aquí
+      // (es la base por defecto de la consola, los backups y las apps)
+      const c = new Client({ host: '127.0.0.1', port: this.port, user: this.creds.user,
+        password: this.creds.password, database: 'postgres', connectionTimeoutMillis: 10_000 })
+      await c.connect()
+      try {
+        const ident = '"' + this.creds.user.replace(/"/g, '""') + '"'
+        await c.query(`ALTER USER ${ident} WITH PASSWORD '${this.creds.password.replace(/'/g, "''")}'`)
+        const { rowCount } = await c.query('SELECT 1 FROM pg_database WHERE datname = $1', [this.creds.user])
+        if (!rowCount) await c.query(`CREATE DATABASE ${ident}`)
+      } finally { await c.end().catch(() => {}) }
     } else {
       const socket = path.join(this.datadir, 'mysql.sock')
       const sql =

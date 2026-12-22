@@ -106,6 +106,9 @@ export const IconDownload = (p: IconProps) => (
 export const IconUpload = (p: IconProps) => (
   <Svg {...p}><path d="M12 21V9M7 14l5-5 5 5M4 3h16" /></Svg>
 )
+export const IconTerminal = (p: IconProps) => (
+  <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3M13 15h4" /></Svg>
+)
 export const IconKey = (p: IconProps) => (
   <Svg {...p}><circle cx="7.5" cy="15.5" r="4.5" /><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2 2" /></Svg>
 )

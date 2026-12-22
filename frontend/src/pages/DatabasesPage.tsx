@@ -8,15 +8,16 @@ import DashboardLayout from '../layouts/DashboardLayout'
 import {
   listDatabases, createDatabase, deleteDatabase,
   startDatabase, stopDatabase, restartDatabase,
-  backupDatabase, restoreDatabase, resetDbPassword, openAdminer,
+  resetDbPassword, openAdminer, exportSql,
   type DBInstance,
 } from '../services/databases'
 import { toast } from '../components/Toast'
 import { getApiError } from '../services/api'
 import ServerIdentity, { StatePill } from '../components/ServerIdentity'
 import CopyField from '../components/CopyField'
+import SqlConsole from '../components/databases/SqlConsole'
 import {
-  IconDatabase, IconDownload, IconExternal, IconKey, IconPlay, IconPlus, IconRestart, IconStop, IconTrash, IconUpload,
+  IconDatabase, IconDownload, IconExternal, IconKey, IconPlay, IconPlus, IconRestart, IconStop, IconTrash, IconTerminal,
 } from '../components/icons'
 
 type Engine = DBInstance['engine']
@@ -33,7 +34,7 @@ const ENGINE_LABEL: Record<string, string> = Object.fromEntries(
 function connUrl(db: DBInstance): string {
   const pass = encodeURIComponent(db.db_password)
   return db.engine === 'postgresql'
-    ? `postgresql://${db.db_user}:${pass}@127.0.0.1:${db.port}/postgres`
+    ? `postgresql://${db.db_user}:${pass}@127.0.0.1:${db.port}/${db.db_user}`
     : `mysql://${db.db_user}:${pass}@127.0.0.1:${db.port}`
 }
 
@@ -95,10 +96,12 @@ export default function DatabasesPage() {
     finally { load() }
   }
 
-  const handleRestore = async (id: number, file: File | undefined) => {
-    if (!file) return
-    try { await restoreDatabase(id, file); flash('Restauración iniciada', true) }
-    catch (e) { flash(getApiError(e, 'Error al restaurar'), false) }
+  const [consoleId, setConsoleId] = useState<number | null>(null)
+  const consoleDb = items.find(d => d.id === consoleId) ?? null
+
+  const quickExport = async (db: DBInstance) => {
+    try { await exportSql(db.id, null); flash('Exportación descargada', true) }
+    catch { flash('No se pudo exportar: abre la Consola SQL para ver el detalle', false) }
   }
 
   const askDelete = (db: DBInstance) => {
@@ -187,12 +190,12 @@ export default function DatabasesPage() {
                   <button className="db-tool" disabled={!online}
                     title={online ? 'Ver y editar tablas en el navegador' : 'Inicia la base primero'}
                     onClick={() => adminer(db.id)}><IconExternal size={14} /> Adminer</button>
-                  <button className="db-tool" onClick={() => act(() => backupDatabase(db.id, `backup-${Date.now()}.sql`), 'Respaldo listo')}>
-                    <IconDownload size={14} /> Respaldo</button>
-                  <label className="db-tool">
-                    <IconUpload size={14} /> Restaurar
-                    <input type="file" accept=".sql" hidden onChange={e => handleRestore(db.id, e.target.files?.[0])} />
-                  </label>
+                  <button className="db-tool" aria-expanded={consoleId === db.id}
+                    onClick={() => setConsoleId(consoleId === db.id ? null : db.id)}>
+                    <IconTerminal size={14} /> {consoleId === db.id ? 'Cerrar consola' : 'Consola SQL'}</button>
+                  <button className="db-tool" disabled={!online} title={online ? 'Descargar todo como .sql' : 'Inicia la base primero'}
+                    onClick={() => quickExport(db)}>
+                    <IconDownload size={14} /> Exportar .sql</button>
                   <button className="db-tool" onClick={() => {
                     if (window.confirm('¿Generar una contraseña nueva? Tendrás que actualizarla en tus bots o páginas.')) {
                       act(() => resetDbPassword(db.id), 'Contraseña nueva lista')
@@ -219,6 +222,16 @@ export default function DatabasesPage() {
             )
           })}
         </div>
+
+        {consoleDb && (
+          <section className="web-files sq-panel">
+            <div className="web-files-head">
+              <h2>Consola SQL de {consoleDb.name}</h2>
+              <span>Consultas, tablas, historial, e importar o exportar <code>.sql</code>.</span>
+            </div>
+            <SqlConsole key={consoleDb.id} db={consoleDb} />
+          </section>
+        )}
 
       </div>
     </DashboardLayout>

@@ -64,6 +64,7 @@ import minecraftImportRoutes from "./routes/minecraftImport";
 import modpackRoutes from "./routes/modpacks";
 import minecraftNetworkRoutes from "./routes/minecraftNetwork";
 import databasesRoutes from "./routes/databases";
+import dbConsoleRoutes from "./routes/dbConsole";
 import adminerRoutes from "./routes/adminer";
 import webhostingRoutes from "./routes/webhosting";
 import webDeployRoutes from "./routes/webDeploy";
@@ -545,6 +546,7 @@ async function bootstrap() {
   await fastify.register(teamspeakRoutes);
   await fastify.register(publicRoutes);
   await fastify.register(databasesRoutes);
+  await fastify.register(dbConsoleRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);

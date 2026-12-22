@@ -201,3 +201,73 @@
   .ws-grid, .ws-form { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .ws-dep.is-running .ws-dep-dot { animation: none; } }
+
+/* ── Consola SQL ── */
+.sq { display: flex; flex-direction: column; gap: 14px; }
+.sq-off { display: flex; flex-direction: column; gap: 4px; padding: 18px; color: var(--color-text-muted); }
+.sq-off strong { color: var(--color-text); }
+.sq-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sq-db { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); color: var(--color-text-muted); }
+.sq-db select { min-width: 160px; width: auto; }
+.sq-spacer { flex: 1; }
+.sq-main { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+.sq-side { padding: 12px; max-height: 520px; overflow: auto; }
+.sq-side-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sq-link { background: none; border: 0; color: var(--hue-database); cursor: pointer; font: inherit; font-size: var(--text-xs); padding: 2px 4px; }
+.sq-link:hover { text-decoration: underline; }
+.sq-hint { color: var(--color-text-faint); font-size: var(--text-sm); margin: 4px 0; }
+.sq-tables, .sq-cols, .sq-hist { list-style: none; margin: 0; padding: 0; }
+.sq-tbl { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sq-tbl-name { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--color-text); cursor: pointer;
+  font-family: var(--font-mono); font-size: var(--text-xs); padding: 5px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-tbl-name span { color: var(--color-text-faint); }
+.sq-cols { padding: 0 0 6px 18px; }
+.sq-cols li { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-muted); padding: 1px 0; overflow-wrap: anywhere; }
+.sq-work { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sq-editor { padding: 0; overflow: hidden; }
+.sq-input { width: 100%; min-height: 150px; resize: vertical; border: 0; outline: none; padding: 14px; display: block;
+  background: var(--color-bg); color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.55; tab-size: 2; }
+.sq-input:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hue-database) 55%, transparent); }
+.sq-editor-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--color-divider); }
+.sq-ro { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--color-text-muted); cursor: pointer; white-space: nowrap; }
+.sq-ro input { accent-color: var(--hue-database); }
+.sq-examples { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.sq-examples .br-kind { font-size: var(--text-xs); padding: 4px 10px; }
+.sq-error { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); white-space: pre-wrap; overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--color-red) 12%, transparent); border: 1px solid color-mix(in srgb, var(--color-red) 40%, transparent);
+  color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); }
+.sq-results { display: flex; flex-direction: column; gap: 12px; }
+.sq-meta { margin: 0; font-size: var(--text-xs); color: var(--color-text-faint); }
+.sq-result { border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; background: var(--color-surface); }
+.sq-result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; font-size: var(--text-sm); color: var(--color-text-muted); border-bottom: 1px solid var(--color-divider); }
+.sq-cmd { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 600; color: var(--hue-database);
+  background: color-mix(in srgb, var(--hue-database) 14%, transparent); padding: 2px 8px; border-radius: var(--radius-full); }
+.sq-result-actions { margin-left: auto; display: flex; gap: 6px; }
+.sq-empty { margin: 0; padding: 12px; color: var(--color-text-faint); font-size: var(--text-sm); }
+.sq-table-wrap { overflow: auto; max-height: 420px; }
+.sq-table-wrap:focus-visible { outline: 2px solid var(--hue-database); outline-offset: -2px; }
+.sq-table { border-collapse: collapse; width: max-content; min-width: 100%; font-family: var(--font-mono); font-size: var(--text-xs); }
+.sq-table th, .sq-table td { padding: 6px 12px; text-align: left; border-bottom: 1px solid var(--color-divider); max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-table th { position: sticky; top: 0; background: var(--color-surface-offset); color: var(--color-text); font-weight: 600; z-index: 1; }
+.sq-table td { color: var(--color-text-soft, var(--color-text)); }
+.sq-table td.is-null { color: var(--color-text-faint); font-style: italic; }
+.sq-table .sq-n { color: var(--color-text-faint); text-align: right; width: 1%; }
+.sq-table tbody tr:hover td { background: color-mix(in srgb, var(--hue-database) 6%, transparent); }
+.sq-history { padding: 14px; }
+.sq-history-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sq-history-head .input { flex: 1 1 200px; width: auto; }
+.sq-hist { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; }
+.sq-hist li { display: flex; align-items: flex-start; gap: 4px; }
+.sq-star { background: none; border: 0; cursor: pointer; color: var(--color-text-faint); font-size: 16px; padding: 6px; line-height: 1; }
+.sq-star.on { color: var(--color-gold, var(--color-yellow)); }
+.sq-hist-sql { flex: 1; min-width: 0; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--radius-md);
+  padding: 6px 10px; cursor: pointer; color: inherit; font: inherit; display: flex; flex-direction: column; gap: 2px; }
+.sq-hist-sql:hover { border-color: var(--color-border); background: var(--color-surface-offset); }
+.sq-hist-sql code { font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text); }
+.sq-hist-sql small { font-size: var(--text-xs); color: var(--color-text-faint); }
+.sq-hist li.is-bad small { color: var(--color-red); }
+@media (max-width: 860px) {
+  .sq-main { grid-template-columns: minmax(0, 1fr); }
+  .sq-side { max-height: 220px; }
+  .sq-spacer { display: none; }
+}
