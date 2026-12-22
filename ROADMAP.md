@@ -193,7 +193,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 | Fase | Contenido |
 |---|---|
 | **H1 — Juegos** ✅ | Jugadores, estadísticas, herramientas de mundo, versiones, proxy, tienda de mundos, estabilidad |
-| **H2 — Bots, web, bases y archivos** | Panel de bots de Discord, runtimes, deploy web, SQL, backups fuera de casa, papelera |
+| **H2 — Bots, web, bases y archivos** ✅ | Panel de bots de Discord, runtimes, deploy web, SQL, backups fuera de casa, papelera |
 | **H3 — Uso diario, avisos, estadísticas, servidor y red** | Ctrl+K, widgets, campanita, uptime, salud de discos, mantenimiento |
 | **H4 — Seguridad, comunidad y Quesi-Cat** | Sesiones, avisos de login, accesorios, sonidos, tour |
 
@@ -234,20 +234,20 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] Sección **"Próximamente"** para más juegos (Valheim, Palworld, Satisfactory, Project Zomboid…) con votos de **Me interesa** para elegir cuál va primero.
 
 ## 🤖 Fase H2 — Bots, web, bases de datos y archivos
-- [ ] **Panel del bot de Discord**: servidores, usuarios y comandos registrados.
-- [ ] **Logs de bots** con filtros y descarga.
-- [ ] **Elegir runtime y versión** por bot (Node, Python, Java, Go, Rust… no solo Node y Python).
-- [ ] **Reinicio si un bot pasa de cierta memoria**.
-- [ ] **Variables secretas compartidas** entre bots.
-- [ ] **Desplegar sitios desde GitHub** con cada push.
-- [ ] **Versión de PHP** por sitio.
-- [ ] **Consola SQL** con historial.
-- [ ] **Importar y exportar** bases en `.sql`.
-- [ ] **Backup fuera de casa**: conectar una cuenta (Google Drive, etc.) o descargar un `.zip` y guardarlo donde uno quiera.
-- [ ] **Verificación** de que los backups no están corruptos.
-- [ ] **Papelera de reciclaje** de 7 días.
-- [ ] **Historial de versiones** de archivos de configuración.
-- [ ] **Limpieza de disco** con un clic.
+- [x] **Panel del bot de Discord**: servidores, usuarios y comandos registrados.
+- [x] **Logs de bots** con filtros y descarga.
+- [x] **Elegir runtime y versión** por bot (Node, Bun, Deno, Python, Java, Go, Rust…), descargadas aparte sin tocar el sistema.
+- [x] **Reinicio si un bot pasa de cierta memoria**.
+- [x] **Variables secretas compartidas** entre bots.
+- [x] **Desplegar sitios desde GitHub** con cada push (rama, comando de build, carpeta a publicar e historial con registros).
+- [x] **Versión de PHP** por sitio (las que estén instaladas en el servidor).
+- [x] **Consola SQL** con historial, favoritas y modo solo lectura (PostgreSQL y MySQL/MariaDB).
+- [x] **Importar y exportar** bases en `.sql` (también `.sql.gz`).
+- [x] **Backup fuera de casa**: Google Drive, Dropbox u otro remoto de rclone pegando el token; o descargar el `.zip`.
+- [x] **Verificación** de que los backups no están corruptos (al crearse y cada semana, con aviso por Discord).
+- [x] **Papelera de reciclaje** de 7 días en el gestor de archivos.
+- [x] **Historial de versiones** de archivos de configuración, con diferencias y restaurar.
+- [x] **Limpieza de disco** con un clic.
 
 ## 📊 Fase H3 — Uso diario, avisos, estadísticas, servidor y red
 - [ ] **Paleta de comandos (Ctrl+K)**.
