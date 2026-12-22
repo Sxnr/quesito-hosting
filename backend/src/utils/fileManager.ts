@@ -12,6 +12,7 @@
 // =========================================================
 
 import fs from 'fs'
+import crypto from 'crypto'
 import path from 'path'
 import { spawn, spawnSync } from 'child_process'
 import type { Readable } from 'stream'
@@ -20,6 +21,9 @@ import AdmZip from 'adm-zip'
 import { isInside } from './safePath'
 
 export const TMP_DIR = '.qh-tmp'
+export const TRASH_DIR = '.qh-trash'
+export const VERSIONS_DIR = '.qh-versions'
+const INTERNAL = new Set([TMP_DIR, TRASH_DIR, VERSIONS_DIR])
 const MAX_EDIT_BYTES = 5 * 1024 * 1024
 export const MAX_UPLOAD_BYTES = Math.round(parseFloat(process.env.FILES_MAX_UPLOAD_GB || '20') * 1024 ** 3)
 export const CHUNK_MAX_BYTES = 64 * 1024 * 1024
@@ -43,7 +47,9 @@ function realBase(base: string): string {
 export function resolveIn(base: string, rel = '', opts: { allowTmp?: boolean } = {}): string {
   const clean = String(rel).replace(/\\/g, '/').replace(/^\/+/, '')
   if (clean.includes('\0')) throw new FsError('Ruta no válida')
-  if (!opts.allowTmp && clean.split('/').includes(TMP_DIR)) throw new FsError('Ruta no permitida')
+  const parts = clean.split('/')
+  if (!opts.allowTmp && parts.includes(TMP_DIR)) throw new FsError('Ruta no permitida')
+  if (parts.includes(TRASH_DIR) || parts.includes(VERSIONS_DIR)) throw new FsError('Ruta no permitida')
   const root = realBase(base)
   const target = path.resolve(root, clean)
   if (!isInside(root, target)) throw new FsError('Ruta no permitida', 403)
@@ -66,7 +72,7 @@ export function list(base: string, dir = ''): Entry[] {
   if (!fs.statSync(target).isDirectory()) throw new FsError('No es una carpeta')
   const out: Entry[] = []
   for (const name of fs.readdirSync(target)) {
-    if (name === TMP_DIR && target === realBase(base)) continue
+    if (INTERNAL.has(name) && target === realBase(base)) continue
     try {
       const st = fs.lstatSync(path.join(target, name))
       out.push({
@@ -108,6 +114,8 @@ export function writeText(base: string, rel: string, content: string): void {
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) throw new FsError('Es una carpeta')
   if (Buffer.byteLength(content ?? '', 'utf8') > MAX_EDIT_BYTES) throw new FsError('El contenido pesa más de 5 MB', 413)
   fs.mkdirSync(path.dirname(file), { recursive: true })
+  // Antes de pisar el archivo se guarda la versión anterior (historial)
+  try { snapshot(base, relOf(base, file), file, content ?? '') } catch { /* el historial nunca impide guardar */ }
   // Escritura atómica: si se corta a la mitad no queda el archivo dañado
   const tmp = `${file}.qh-save-${process.pid}`
   fs.writeFileSync(tmp, content ?? '', 'utf8')
@@ -457,4 +465,170 @@ export async function extract(base: string, rel: string, destRel?: string): Prom
     fs.rmSync(tmp, { recursive: true, force: true })
   }
   return relOf(base, dest)
+}
+
+
+// ── Papelera (7 días) ──────────────────────────────────────
+// Lo borrado desde el panel se mueve a <servidor>/.qh-trash/<id>/item con
+// un meta.json; se puede restaurar a su lugar durante TRASH_DAYS días.
+
+export const TRASH_DAYS = 7
+// Lo que pesa más que esto se borra directo (para no llenar el disco)
+export const TRASH_MAX_BYTES = Math.round(parseFloat(process.env.TRASH_MAX_GB || '5') * 1024 ** 3)
+
+export interface TrashItem { id: string; path: string; name: string; isDir: boolean; size: number; deletedAt: string; by: string | null; expiresAt: string }
+
+/** Tamaño de un archivo o carpeta (sin seguir enlaces); corta si pasa `limit` */
+export function sizeOf(p: string, limit = Infinity): number {
+  let total = 0
+  const stack = [p]
+  while (stack.length) {
+    const cur = stack.pop()!
+    let st: fs.Stats
+    try { st = fs.lstatSync(cur) } catch { continue }
+    if (st.isDirectory()) {
+      try { for (const n of fs.readdirSync(cur)) stack.push(path.join(cur, n)) } catch { /* sin permiso */ }
+    } else total += st.size
+    if (total > limit) return total
+  }
+  return total
+}
+
+function trashRoot(base: string): string { return path.join(realBase(base), TRASH_DIR) }
+
+export function trash(base: string, rels: string[], by: string | null = null): { trashed: number; deleted: number } {
+  let trashed = 0; let deleted = 0
+  for (const rel of rels) {
+    const clean = String(rel).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    const name = path.posix.basename(clean)
+    if (!clean || name === '.' || name === '..') throw new FsError('No se puede borrar la carpeta raíz')
+    const target = path.join(resolveIn(base, path.posix.dirname(clean)), name)
+    if (isLink(target)) { fs.unlinkSync(target); deleted++; continue }
+    resolveIn(base, clean)
+    if (!fs.existsSync(target)) continue
+    const size = sizeOf(target, TRASH_MAX_BYTES + 1)
+    if (size > TRASH_MAX_BYTES) { fs.rmSync(target, { recursive: true, force: true }); deleted++; continue }
+    const id = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`
+    const dir = path.join(trashRoot(base), id)
+    fs.mkdirSync(dir, { recursive: true })
+    const isDir = fs.statSync(target).isDirectory()
+    fs.renameSync(target, path.join(dir, 'item'))
+    const meta = { path: relOf(base, target), name, isDir, size, deletedAt: new Date().toISOString(), by }
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta))
+    trashed++
+  }
+  return { trashed, deleted }
+}
+
+export function listTrash(base: string): TrashItem[] {
+  expireTrash(base)
+  const root = trashRoot(base)
+  if (!fs.existsSync(root)) return []
+  const out: TrashItem[] = []
+  for (const id of fs.readdirSync(root)) {
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(root, id, 'meta.json'), 'utf8'))
+      out.push({ id, ...m, expiresAt: new Date(new Date(m.deletedAt).getTime() + TRASH_DAYS * 86400_000).toISOString() })
+    } catch { /* entrada rota: se limpia al expirar */ }
+  }
+  return out.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+}
+
+const TRASH_ID = /^[a-z0-9]{6,12}-[a-f0-9]{8}$/
+
+export function restoreTrash(base: string, id: string): string {
+  if (!TRASH_ID.test(id)) throw new FsError('Elemento no válido')
+  const dir = path.join(trashRoot(base), id)
+  let meta: { path: string; name: string }
+  try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')) } catch { throw new FsError('Ya no está en la papelera', 404) }
+  const parentRel = path.posix.dirname(meta.path) === '.' ? '' : path.posix.dirname(meta.path)
+  const parent = resolveIn(base, parentRel)
+  fs.mkdirSync(parent, { recursive: true })
+  const dest = path.join(parent, freeName(parent, meta.name))
+  resolveIn(base, relOf(base, dest))
+  fs.renameSync(path.join(dir, 'item'), dest)
+  fs.rmSync(dir, { recursive: true, force: true })
+  return relOf(base, dest)
+}
+
+export function purgeTrash(base: string, ids?: string[]): number {
+  const root = trashRoot(base)
+  if (!fs.existsSync(root)) return 0
+  const list = ids ?? fs.readdirSync(root)
+  let n = 0
+  for (const id of list) {
+    if (ids && !TRASH_ID.test(id)) continue
+    const p = path.join(root, id)
+    if (fs.existsSync(p)) { fs.rmSync(p, { recursive: true, force: true }); n++ }
+  }
+  return n
+}
+
+/** Borra lo que lleva más de TRASH_DAYS días en la papelera; devuelve bytes liberados */
+export function expireTrash(base: string, days = TRASH_DAYS): number {
+  const root = path.join(base, TRASH_DIR)
+  if (!fs.existsSync(root)) return 0
+  const limit = Date.now() - days * 86400_000
+  let freed = 0
+  for (const id of fs.readdirSync(root)) {
+    const p = path.join(root, id)
+    let at = 0
+    try { at = new Date(JSON.parse(fs.readFileSync(path.join(p, 'meta.json'), 'utf8')).deletedAt).getTime() }
+    catch { try { at = fs.statSync(p).mtimeMs } catch { continue } }
+    if (at < limit) { freed += sizeOf(p); fs.rmSync(p, { recursive: true, force: true }) }
+  }
+  return freed
+}
+
+// ── Historial de versiones de archivos de texto ────────────
+// Al guardar desde el editor, la versión anterior queda en
+// <servidor>/.qh-versions/<hash de la ruta>/<fecha>.txt (las últimas 25).
+
+export const MAX_VERSIONS = 25
+const VERSION_MAX_BYTES = 1024 * 1024
+const VERSION_ID = /^\d{13}$/
+
+function versionsDir(base: string, rel: string): string {
+  const h = crypto.createHash('sha1').update(rel).digest('hex').slice(0, 20)
+  return path.join(realBase(base), VERSIONS_DIR, h)
+}
+
+function snapshot(base: string, rel: string, file: string, next: string): void {
+  if (!fs.existsSync(file)) return
+  const st = fs.statSync(file)
+  if (!st.isFile() || st.size > VERSION_MAX_BYTES || isBinary(file)) return
+  const prev = fs.readFileSync(file, 'utf8')
+  if (prev === next) return
+  const dir = versionsDir(base, rel)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'path.txt'), rel)
+  // Si se guarda varias veces en el mismo milisegundo, el id avanza
+  let ts = Date.now()
+  while (fs.existsSync(path.join(dir, `${ts}.txt`))) ts++
+  fs.writeFileSync(path.join(dir, `${ts}.txt`), prev)
+  const all = fs.readdirSync(dir).filter(f => /^\d{13}\.txt$/.test(f)).sort()
+  for (const old of all.slice(0, Math.max(0, all.length - MAX_VERSIONS))) fs.rmSync(path.join(dir, old), { force: true })
+}
+
+export function listVersions(base: string, rel: string): { id: string; at: string; size: number }[] {
+  const clean = relOf(base, resolveIn(base, rel))
+  const dir = versionsDir(base, clean)
+  if (!fs.existsSync(dir)) return []
+  return fs.readdirSync(dir).filter(f => /^\d{13}\.txt$/.test(f)).sort().reverse().map(f => {
+    const id = f.slice(0, 13)
+    return { id, at: new Date(Number(id)).toISOString(), size: fs.statSync(path.join(dir, f)).size }
+  })
+}
+
+export function readVersion(base: string, rel: string, id: string): string {
+  if (!VERSION_ID.test(id)) throw new FsError('Versión no válida')
+  const clean = relOf(base, resolveIn(base, rel))
+  const p = path.join(versionsDir(base, clean), `${id}.txt`)
+  if (!fs.existsSync(p)) throw new FsError('Esa versión ya no existe', 404)
+  return fs.readFileSync(p, 'utf8')
+}
+
+/** Vuelve a una versión (la actual queda guardada en el historial) */
+export function restoreVersion(base: string, rel: string, id: string): void {
+  writeText(base, rel, readVersion(base, rel, id))
 }

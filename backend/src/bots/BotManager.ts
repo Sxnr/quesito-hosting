@@ -44,7 +44,7 @@ export class BotManager {
   // Aviso cuando un bot se reinicia (o se apaga) por pasar su límite de memoria
   onMemory: (id: number, info: { name: string; usedMb: number; limitMb: number; stopped: boolean }) => void = () => {}
 
-  constructor(private baseDir: string) {
+  constructor(readonly baseDir: string) {
     this.dataFile = path.join(baseDir, 'bots.json')
     this.runtimesStore = new RuntimeStore(path.join(baseDir, '.runtimes'))
   }

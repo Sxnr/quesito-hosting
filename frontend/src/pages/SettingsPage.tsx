@@ -9,6 +9,7 @@ import UserAccessModal from '../components/settings/UserAccessModal'
 import SecuritySection from '../components/settings/SecuritySection'
 import TwoFactorSection from '../components/settings/TwoFactorSection'
 import AuditSection from '../components/settings/AuditSection'
+import StorageSection from '../components/settings/StorageSection'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
 
@@ -367,6 +368,9 @@ export default function SettingsPage() {
                 onChanged={refetchUsers}
               />
             )}
+
+            {/* Copia fuera de casa, verificación y limpieza — solo admin */}
+            {profile?.role === 'admin' && <StorageSection />}
 
             {/* Registro de actividad — solo admin */}
             {profile?.role === 'admin' && <AuditSection />}

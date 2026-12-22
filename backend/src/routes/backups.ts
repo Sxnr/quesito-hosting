@@ -168,6 +168,16 @@ function register(fastify: FastifyInstance, g: GameBackups) {
     },
   );
 
+  // Verifica que el backup se pueda leer entero y no haya cambiado
+  fastify.post<{ Params: { backupId: string } }>(
+    `${base}/backups/:backupId/verify`,
+    manageBackup,
+    async (request, reply) => {
+      try { return await fastify.backupGuard.verify(game, parseInt(request.params.backupId)); }
+      catch (err) { return fail(reply, err, "verify_error"); }
+    },
+  );
+
   // Enlace de descarga de un solo uso (2 min): el navegador descarga
   // directo, sin cargar el archivo (que puede pesar GB) en memoria.
   fastify.post<{ Params: { backupId: string } }>(

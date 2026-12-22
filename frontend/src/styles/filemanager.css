@@ -197,3 +197,52 @@
   .fm-search { flex: 1 1 100%; }
   .fm-editor { height: 92vh; }
 }
+
+/* ── Papelera e historial de versiones ── */
+.fx-trash { width: min(680px, 100%); max-height: 86vh; }
+.fx-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.fx-head p { margin-top: 4px; }
+.fx-list { list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.fx-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-2); }
+.fx-ico { font-size: 18px; }
+.fx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fx-main strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-main small { font-size: 12px; color: var(--color-text-faint); overflow-wrap: anywhere; }
+.fx-btns { display: flex; gap: 6px; flex: none; }
+.fx-foot { align-items: center; justify-content: space-between; }
+.fx-foot span { font-size: 13px; color: var(--color-text-muted); }
+.fx-editor-body { flex: 1; display: flex; min-height: 0; }
+.fx-editor-body .fm-editor-text { min-width: 0; }
+.fx-versions { width: min(420px, 48%); flex: none; display: flex; flex-direction: column; min-height: 0;
+  border-left: 1px solid var(--color-border); background: var(--color-surface-1); }
+.fx-vhead { padding: 12px 14px; border-bottom: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 2px; }
+.fx-vhead small { font-size: 12px; color: var(--color-text-faint); }
+.fx-vlist { list-style: none; margin: 0; padding: 8px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.fx-vlist button { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 8px;
+  border: 1px solid transparent; background: none; color: var(--color-text); cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
+.fx-vlist button:hover { background: var(--color-surface-2); border-color: var(--color-border); }
+.fx-vlist small { color: var(--color-text-faint); font-size: 12px; }
+.fx-diff-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.fx-diff-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 12px; font-size: 12px; color: var(--color-text-muted); border-bottom: 1px solid var(--color-border); }
+.fx-del { color: var(--color-red); font-weight: 600; }
+.fx-add { color: var(--color-green); font-weight: 600; }
+.fx-diff { flex: 1; margin: 0; overflow: auto; padding: 8px 0; font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.5; background: var(--color-bg); }
+.fx-d { padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fx-d span { display: inline-block; width: 14px; color: var(--color-text-faint); user-select: none; }
+.fx-d--add { background: color-mix(in srgb, var(--color-green) 14%, transparent); }
+.fx-d--add span { color: var(--color-green); }
+.fx-d--del { background: color-mix(in srgb, var(--color-red) 14%, transparent); }
+.fx-d--del span { color: var(--color-red); }
+.fx-d--gap { color: var(--color-text-faint); text-align: center; font-style: italic; padding: 4px 12px; }
+.fx-diff-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--color-border); }
+@media (max-width: 760px) {
+  .fx-editor-body { flex-direction: column; }
+  .fx-versions { width: 100%; height: 55%; border-left: 0; border-top: 1px solid var(--color-border); }
+  .fx-list li { flex-wrap: wrap; }
+}
+
+/* ── Marcas de los backups ── */
+.bk-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.bk-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--color-border); color: var(--color-text-muted); }
+.bk-tag--ok { color: var(--color-green); border-color: color-mix(in srgb, var(--color-green) 40%, transparent); }
+.bk-tag--bad { color: var(--color-red); border-color: color-mix(in srgb, var(--color-red) 45%, transparent); overflow-wrap: anywhere; }

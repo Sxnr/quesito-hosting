@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { TrashModal, VersionsPanel } from "./FileExtras";
 import { api, getApiError } from "../../services/api";
 import { fmtBytes, uploadChunked } from "../../services/upload";
 import { toast } from "../Toast";
@@ -111,6 +112,8 @@ export default function FileManager({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [dragOver, setDragOver] = useState(false);
+  const [showTrash, setShowTrash] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
   const [editor, setEditor] = useState<{ path: string; content: string; original: string; loading: boolean; error?: string; saving?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -300,7 +303,8 @@ export default function FileManager({
   const deleteSelected = (paths = selPaths) =>
     setDialog({
       kind: "confirm", danger: true, title: "Eliminar",
-      text: paths.length === 1 ? `¿Eliminar "${paths[0]}"? No se puede deshacer.` : `¿Eliminar ${paths.length} elementos? No se puede deshacer.`,
+      text: (paths.length === 1 ? `¿Eliminar "${paths[0]}"?` : `¿Eliminar ${paths.length} elementos?`)
+        + " Va a la papelera: lo puedes recuperar durante 7 días.",
       ok: "Eliminar",
       onOk: () => run("eliminar", async () => {
         const r = await api.post<{ message: string }>(`${apiBase}/fs/delete`, { paths });
@@ -415,6 +419,7 @@ export default function FileManager({
       <div className="fm-actions">
         <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => load(parentOf(dir))} disabled={!dir || loading}>↑ Atrás</button>
         <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => load(dir, true)} disabled={loading}>↻ Actualizar</button>
+        <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => setShowTrash(true)}>🗑 Papelera</button>
         <span className="fm-sep" />
         <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={newFolder}>＋ Carpeta</button>
         <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={newFile}>＋ Archivo</button>
@@ -561,7 +566,11 @@ export default function FileManager({
                       Guardar (Ctrl+S)
                     </button>
                   )}
-                  <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => download(editor.path)}>⬇</button>
+                  {!editor.error && !editor.loading && (
+                    <button className={`mc-btn mc-btn--sm ${showVersions ? "mc-btn--primary" : "mc-btn--ghost"}`} aria-pressed={showVersions}
+                      onClick={() => setShowVersions((v) => !v)}>🕘 Versiones</button>
+                  )}
+                  <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => download(editor.path)} aria-label="Descargar">⬇</button>
                   <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={closeEditor}>✕ Cerrar</button>
                 </div>
               </div>
@@ -575,6 +584,7 @@ export default function FileManager({
                 </div>
               )}
               {!editor.loading && !editor.error && (
+                <div className="fx-editor-body">
                 <textarea
                   className="fm-editor-text"
                   value={editor.content}
@@ -592,6 +602,12 @@ export default function FileManager({
                     }
                   }}
                 />
+                {showVersions && (
+                  <VersionsPanel key={editor.path} apiBase={apiBase} path={editor.path} current={editor.content}
+                    onRestored={(c) => setEditor({ ...editor, content: c, original: c })}
+                    onLoadIntoEditor={(c) => setEditor({ ...editor, content: c })} />
+                )}
+                </div>
               )}
               {!editor.loading && !editor.error && (
                 <div className="fm-editor-foot">{editor.content.split("\n").length} líneas · {fmtBytes(new Blob([editor.content]).size)}</div>
@@ -602,6 +618,7 @@ export default function FileManager({
         )}
 
       {dialog && <FmDialog dialog={dialog} onClose={() => setDialog(null)} />}
+      {showTrash && <TrashModal apiBase={apiBase} onClose={() => setShowTrash(false)} onRestored={() => load(dir, true)} />}
     </div>
   );
 }

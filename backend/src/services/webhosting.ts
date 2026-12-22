@@ -63,9 +63,10 @@ export function buildNginxConf(
     `    location / {`,
     `        try_files $uri $uri/ =404;`,
     `    }`,
-    php,
-    // Archivos ocultos (.git, .env, .htpasswd…) nunca se sirven
+    // Archivos ocultos (.git, .env, papelera, versiones…) nunca se sirven.
+    // Va antes que PHP: nginx usa la primera regla que calza.
     `    location ~ /\\.(?!well-known) { return 404; }`,
+    php,
     `    access_log /var/log/nginx/completo-web-${site.id}.log;`,
     `    error_log /var/log/nginx/completo-web-${site.id}.error.log;`,
   ].join('\n')
@@ -169,6 +170,25 @@ export class WebHostingManager extends EventEmitter {
     const { rows } = await this.db.query<SiteRow>('SELECT * FROM web_sites ORDER BY id ASC')
     for (const r of rows) this.sites.set(r.id, r)
     console.log(`✅ WebHostingManager: ${rows.length} sitios cargados`)
+    this.upgradeConfigs(rows)
+  }
+
+  /** Configs viejas tenían la regla de archivos ocultos después de la de PHP: se reescriben una vez */
+  private upgradeConfigs(rows: SiteRow[]): void {
+    let changed = 0
+    for (const site of rows) {
+      if (site.status !== 'online') continue
+      try {
+        const conf = fs.readFileSync(this.nginxConfPath(site.id, site.name), 'utf8')
+        const php = conf.indexOf('location ~ \\.php$')
+        const hidden = conf.indexOf('location ~ /\\.(?!well-known)')
+        if (php >= 0 && hidden > php) { this.writeNginxConfig(site); changed++ }
+      } catch { /* sin config o sin permiso de lectura: se arregla al próximo cambio */ }
+    }
+    if (changed) {
+      try { this.reloadNginx(); console.log(`🔒 Web: ${changed} config(s) de nginx actualizadas`) }
+      catch (e) { console.error('No se pudo recargar nginx:', (e as Error).message) }
+    }
   }
 
   // ── Helpers de Nginx ────────────────────────────────────

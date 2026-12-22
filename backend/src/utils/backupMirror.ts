@@ -27,6 +27,16 @@ export interface MirrorStatus {
 
 let last: MirrorStatus['last'] = null
 
+// Avisos para la verificación y la copia fuera de casa (services/backupGuard)
+export interface BackupHooks {
+  created?: (game: MirrorGame, instanceId: number, file: string) => void
+  removed?: (game: MirrorGame, instanceId: number, fileName: string) => void
+  removedAll?: (game: MirrorGame, instanceId: number) => void
+}
+let hooks: BackupHooks = {}
+export function setBackupHooks(h: BackupHooks): void { hooks = h }
+const safely = (fn: () => void) => { try { fn() } catch (e) { console.error('[backups]', (e as Error).message) } }
+
 export function mirrorDir(): string {
   const d = (process.env.BACKUP_MIRROR_DIR ?? '').trim()
   return d ? path.resolve(d) : ''
@@ -49,6 +59,7 @@ export function mirrorPath(game: MirrorGame, instanceId: number, fileName: strin
 // no está montado o se llena, el backup principal sigue siendo válido y
 // el error queda visible en la pestaña Backups.
 export async function mirrorCopy(game: MirrorGame, instanceId: number, src: string): Promise<boolean> {
+  safely(() => hooks.created?.(game, instanceId, src))
   const dest = mirrorPath(game, instanceId, src)
   if (!dest) return false
   const tmp = `${dest}.part`
@@ -71,11 +82,13 @@ export async function mirrorCopy(game: MirrorGame, instanceId: number, src: stri
 }
 
 export function mirrorRemove(game: MirrorGame, instanceId: number, fileName: string): void {
+  safely(() => hooks.removed?.(game, instanceId, path.basename(fileName)))
   const p = mirrorPath(game, instanceId, fileName)
   if (p) fs.rmSync(p, { force: true })
 }
 
 export function mirrorRemoveAll(game: MirrorGame, instanceId: number): void {
+  safely(() => hooks.removedAll?.(game, instanceId))
   const root = mirrorDir()
   if (!root || !Number.isInteger(instanceId)) return
   fs.rmSync(path.join(root, game, String(instanceId)), { recursive: true, force: true })

@@ -15,6 +15,10 @@ interface Backup {
   kind: "manual" | "scheduled" | "pre-restore" | "pre-change";
   note: string | null;
   created_at: string;
+  verified_at?: string | null;
+  verify_ok?: boolean | null;
+  verify_msg?: string | null;
+  offsite_at?: string | null;
 }
 
 const KIND_LABEL: Record<Backup["kind"], string> = {
@@ -167,6 +171,21 @@ export default function BackupsTab({
     }
   };
 
+  const verify = async (b: Backup) => {
+    setWorking(`verify-${b.id}`);
+    try {
+      const r = await api.post<{ ok: boolean; message: string }>(`/api/${game}/backups/${b.id}/verify`, {}, { timeout: 0 });
+      if (r.data.ok) toast.success(`Backup sano: ${r.data.message}`);
+      else toast.error(`Problema: ${r.data.message}`);
+      setBackups((prev) => prev?.map((x) => x.id === b.id
+        ? { ...x, verify_ok: r.data.ok, verify_msg: r.data.message, verified_at: new Date().toISOString() } : x) ?? null);
+    } catch (err) {
+      toast.error(getApiError(err, "No se pudo verificar"));
+    } finally {
+      setWorking(null);
+    }
+  };
+
   const remove = async (b: Backup) => {
     if (!window.confirm(`¿Borrar el backup del ${fmtDate(b.created_at)}? No se puede deshacer.`)) return;
     try {
@@ -248,8 +267,21 @@ export default function BackupsTab({
                     {fmtBytes(Number(b.size_bytes))}
                     {b.note ? ` · ${b.note}` : ""}
                   </div>
+                  <div className="bk-tags">
+                    {b.verify_ok === true && (
+                      <span className="bk-tag bk-tag--ok" title={`${b.verify_msg ?? ""} · revisado ${b.verified_at ? fmtDate(b.verified_at) : ""}`}>✓ Verificado</span>
+                    )}
+                    {b.verify_ok === false && (
+                      <span className="bk-tag bk-tag--bad" title={b.verify_msg ?? ""}>✗ Dañado: {b.verify_msg}</span>
+                    )}
+                    {b.offsite_at && <span className="bk-tag" title={`Subido ${fmtDate(b.offsite_at)}`}>☁ Fuera de casa</span>}
+                  </div>
                 </div>
-                <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => verify(b)} disabled={!!working}
+                    title="Comprueba que el archivo se pueda leer entero y no haya cambiado">
+                    {working === `verify-${b.id}` ? "Verificando..." : "Verificar"}
+                  </button>
                   <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => download(b)}>
                     Descargar
                   </button>

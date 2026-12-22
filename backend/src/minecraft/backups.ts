@@ -39,6 +39,7 @@ export interface BackupRow {
 
 // Carpetas que no tiene sentido guardar en un backup "completo"
 const FULL_EXCLUDES = new Set([
+  '.qh-tmp', '.qh-trash', '.qh-versions', // carpetas internas del panel (temporales, papelera, versiones)
   'logs', 'crash-reports', 'cache', '.cache', 'debug', '.fabric', 'libraries',
   'versions', 'bundler', '.mixin.out',
 ])

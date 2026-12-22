@@ -75,11 +75,59 @@ function register(fastify: FastifyInstance, game: Game, baseOf: (id: number) => 
     } catch (err) { return fail(reply, err); }
   });
 
-  fastify.post<P & { Body: { paths?: string[] } }>(url("delete"), pre, async (req, reply) => {
+  // Borrar: va a la papelera (7 días) salvo que se pida borrar para siempre
+  fastify.post<P & { Body: { paths?: string[]; permanent?: boolean } }>(url("delete"), pre, async (req, reply) => {
     const b = await base(req.params.id, reply); if (!b) return;
     try {
-      const n = fm.remove(b, asList(req.body?.paths));
-      return { success: true, message: n === 1 ? "Eliminado" : `${n} elementos eliminados` };
+      if (req.body?.permanent) {
+        const n = fm.remove(b, asList(req.body?.paths));
+        return { success: true, message: n === 1 ? "Eliminado para siempre" : `${n} elementos eliminados para siempre` };
+      }
+      const by = (req.user as { username?: string } | undefined)?.username ?? null;
+      const r = fm.trash(b, asList(req.body?.paths), by);
+      const total = r.trashed + r.deleted;
+      const msg = r.deleted && !r.trashed
+        ? (total === 1 ? "Eliminado (era muy grande para la papelera)" : `${total} elementos eliminados`)
+        : `${total === 1 ? "Movido" : `${total} elementos movidos`} a la papelera: se pueden recuperar por ${fm.TRASH_DAYS} días`
+          + (r.deleted ? ` (${r.deleted} muy grande${r.deleted === 1 ? "" : "s"} se borr${r.deleted === 1 ? "ó" : "aron"} directo)` : "");
+      return { success: true, message: msg, trashed: r.trashed };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // ── Papelera ──
+  fastify.get<P>(url("trash"), pre, async (req, reply) => {
+    const b = await base(req.params.id, reply); if (!b) return;
+    try { return { items: fm.listTrash(b), days: fm.TRASH_DAYS }; } catch (err) { return fail(reply, err); }
+  });
+  fastify.post<P & { Body: { id?: string } }>(url("trash/restore"), pre, async (req, reply) => {
+    const b = await base(req.params.id, reply); if (!b) return;
+    try {
+      const to = fm.restoreTrash(b, String(req.body?.id ?? ""));
+      return { success: true, path: to, message: `Restaurado en ${to}` };
+    } catch (err) { return fail(reply, err); }
+  });
+  fastify.post<P & { Body: { ids?: string[]; all?: boolean } }>(url("trash/purge"), pre, async (req, reply) => {
+    const b = await base(req.params.id, reply); if (!b) return;
+    try {
+      const n = fm.purgeTrash(b, req.body?.all ? undefined : asList(req.body?.ids));
+      return { success: true, message: n === 1 ? "Borrado para siempre" : `${n} elementos borrados para siempre` };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // ── Historial de versiones de un archivo de texto ──
+  fastify.get<P & { Querystring: { path?: string } }>(url("versions"), pre, async (req, reply) => {
+    const b = await base(req.params.id, reply); if (!b) return;
+    try { return { versions: fm.listVersions(b, req.query.path ?? "") }; } catch (err) { return fail(reply, err); }
+  });
+  fastify.get<P & { Querystring: { path?: string; v?: string } }>(url("version"), pre, async (req, reply) => {
+    const b = await base(req.params.id, reply); if (!b) return;
+    try { return { content: fm.readVersion(b, req.query.path ?? "", String(req.query.v ?? "")) }; } catch (err) { return fail(reply, err); }
+  });
+  fastify.post<P & { Body: { path?: string; v?: string } }>(url("versions/restore"), pre, async (req, reply) => {
+    const b = await base(req.params.id, reply); if (!b) return;
+    try {
+      fm.restoreVersion(b, String(req.body?.path ?? ""), String(req.body?.v ?? ""));
+      return { success: true, message: "Versión restaurada (la que había quedó en el historial)" };
     } catch (err) { return fail(reply, err); }
   });
 

@@ -55,6 +55,9 @@ import { TerrariaBackupService } from "./terraria/backups";
 import { TeamSpeakBackupService } from "./teamspeak/backups";
 import { BotBackupService } from "./bots/backups";
 import { mirrorCatchUp, mirrorDir } from "./utils/backupMirror";
+import { BackupGuard } from "./services/backupGuard";
+import backupGuardRoutes from "./routes/backupGuard";
+import storageRoutes from "./routes/storage";
 import { MonitorService } from "./services/monitor";
 import { RouterService } from "./minecraft/routerService";
 import { TerrariaManager } from "./terraria/TerrariaManager";
@@ -114,6 +117,7 @@ declare module "fastify" {
     mcRouter: RouterService;
     ddns: DdnsService;
     mcBackups: BackupService;
+    backupGuard: BackupGuard;
     mcSchedules: ScheduleService;
     mcEvents: EventService;
     mcStability: StabilityService;
@@ -501,6 +505,14 @@ async function bootstrap() {
   fastify.decorate("monitor", monitor);
   bots.onMemory = (id, info) => monitor.botMemory(id, info);
 
+  // Backups: verificación semanal y copia fuera de casa (rclone)
+  const backupGuard = new BackupGuard(fastify.db, {
+    minecraft: MC_CONFIG.backupsDir, terraria: TR_CONFIG.backupsDir, teamspeak: TS_CONFIG.backupsDir, bots: BOT_CONFIG.backupsDir,
+  });
+  backupGuard.notify = (_level, message) => monitor.backupProblem(message);
+  backupGuard.start();
+  fastify.decorate("backupGuard", backupGuard);
+
   // Avisos de cambios a Discord: actualizaciones del panel + actividad
   const changelog = new ChangelogService(fastify.db, monitor, {
     info: (m) => fastify.log.info(m),
@@ -547,6 +559,8 @@ async function bootstrap() {
   await fastify.register(publicRoutes);
   await fastify.register(databasesRoutes);
   await fastify.register(dbConsoleRoutes);
+  await fastify.register(backupGuardRoutes);
+  await fastify.register(storageRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
@@ -597,6 +611,7 @@ async function bootstrap() {
     tsSchedules.stopAll();
     botSchedules.stopAll();
     monitor.stop();
+    backupGuard.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga
     minecraft.stopAutoRestarts();

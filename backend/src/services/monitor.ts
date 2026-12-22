@@ -307,6 +307,12 @@ export class MonitorService {
   }
 
   // Un bot pasó su límite de memoria (desde BotManager.onMemory)
+  /** Problemas con los backups (verificación o copia fuera de casa) */
+  backupProblem(message: string): void {
+    this.feed.event({ kind: 'system', id: null, name: 'Backups', level: 'alert', message: message.replace(/\*\*/g, '') })
+    void this.alert('backup', 'alert', message)
+  }
+
   botMemory(id: number, info: { name: string; usedMb: number; limitMb: number; stopped: boolean }): void {
     this.feed.event({ kind: 'bot', id, name: info.name, level: info.stopped ? 'alert' : 'info',
       message: info.stopped
