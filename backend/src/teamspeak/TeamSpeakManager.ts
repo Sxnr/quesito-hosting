@@ -129,6 +129,9 @@ export class TeamSpeakManager {
     return i
   }
 
+  /** PID del proceso (para medir CPU y RAM) */
+  pidOf(id: number): number | null { return this.instances.get(id)?.pid ?? null }
+
   memStats() {
     return [...this.instances.entries()].map(([id, i]) => ({ id, status: i.status, players: i.playerCount }))
   }

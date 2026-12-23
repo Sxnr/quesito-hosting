@@ -60,6 +60,9 @@ import backupGuardRoutes from "./routes/backupGuard";
 import storageRoutes from "./routes/storage";
 import fleetRoutes from "./routes/fleet";
 import notificationRoutes from "./routes/notifications";
+import statsRoutes from "./routes/stats";
+import { ServerStats } from "./services/serverStats";
+import { Fleet } from "./services/fleet";
 import { NotificationService } from "./services/notifications";
 import { WeeklySummary } from "./services/weekly";
 import { MonitorService } from "./services/monitor";
@@ -135,6 +138,7 @@ declare module "fastify" {
     changelog: ChangelogService;
     notifications: NotificationService;
     weekly: WeeklySummary;
+    serverStats: ServerStats;
     terraria: TerrariaManager;
     teamspeak: TeamSpeakManager;
     databases: DatabaseManager;
@@ -541,6 +545,16 @@ async function bootstrap() {
   weekly.start();
   fastify.decorate("weekly", weekly);
 
+  // Estadísticas por servidor: calendario, ranking, disco y electricidad
+  const serverStats = new ServerStats(fastify.db, new Fleet(fastify), (kind, id) =>
+    kind === "minecraft" ? minecraft.pidOf(id)
+      : kind === "terraria" ? terraria.pidOf(id)
+        : kind === "teamspeak" ? teamspeak.pidOf(id)
+          : bots.getRuntime(id)?.proc?.pid ?? null);
+  serverStats.alert = (kind, level, message, meta) => monitor.alert(kind, level, message, meta);
+  serverStats.start();
+  fastify.decorate("serverStats", serverStats);
+
   // Eventos programados de Minecraft (usan Discord para anunciar)
   const mcEvents = new EventService(fastify.db, {
     inst: (id) => minecraft.getInstance_mem(id),
@@ -584,6 +598,7 @@ async function bootstrap() {
   await fastify.register(storageRoutes);
   await fastify.register(fleetRoutes);
   await fastify.register(notificationRoutes);
+  await fastify.register(statsRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
@@ -635,6 +650,7 @@ async function bootstrap() {
     botSchedules.stopAll();
     monitor.stop();
     weekly.stop();
+    serverStats.stop();
     backupGuard.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga

@@ -29,7 +29,7 @@ function isTyping(e: KeyboardEvent): boolean {
 const EXTRA_KEYWORDS: Record<string, string> = {
   '/panel': 'inicio dashboard resumen', '/monitoring': 'alertas graficas metricas',
   '/processes': 'pm2 servicios', '/power': 'apagar encender wake', '/settings': 'ajustes usuarios seguridad copias espacio',
-  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras',
+  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad',
 }
 
 // ── Definición de los módulos de navegación ──────────────
@@ -68,6 +68,16 @@ const NAV_ITEMS: Array<{
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'stats', label: 'Estadísticas', path: '/estadisticas',
+    catMode: 'neutral', available: true, group: 'main',
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18"/><path d="M8 2v4M16 2v4"/><path d="M8 14h2M14 14h2M8 17h2"/>
       </svg>
     ),
   },

@@ -33,7 +33,7 @@ export const isFleetKind = (k: unknown): k is FleetKind =>
 export class Fleet {
   constructor(private app: FastifyInstance) {}
 
-  private async raw(): Promise<Omit<FleetItem, 'access'>[]> {
+  async raw(): Promise<Omit<FleetItem, 'access'>[]> {
     const a = this.app
     const out: Omit<FleetItem, 'access'>[] = []
     try {

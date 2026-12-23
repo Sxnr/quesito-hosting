@@ -30,6 +30,7 @@ export class TerrariaInstance extends EventEmitter {
   }
 
   get status() { return this._status }
+  get pid(): number | null { return this.process?.pid ?? null }
   get players() { return [...this._players] }
   get playerCount() { return this._players.size }
   get consoleLog() { return [...this._console] }

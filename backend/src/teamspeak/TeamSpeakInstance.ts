@@ -37,6 +37,7 @@ export class TeamSpeakInstance extends EventEmitter {
   }
 
   get status() { return this._status }
+  get pid(): number | null { return this.process?.pid ?? null }
   get clients() { return [...this._clients] }
   get playerCount() { return this._clients.length }
   get players() { return this._clients.map((c) => c.nickname) }
