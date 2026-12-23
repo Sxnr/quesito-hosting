@@ -89,7 +89,7 @@ export interface AlertMeta {
 const KIND_TITLE: Record<string, string> = {
   cpu: 'CPU alta', ram: 'RAM alta', disk: 'Disco casi lleno', temp: 'Temperatura alta',
   mc_crash: 'Minecraft se cayó', terraria_crash: 'Terraria se cayó', teamspeak_crash: 'TeamSpeak se cayó',
-  bot_crash: 'Un bot se cayó', backup: 'Problema con los backups', usage_spike: 'Gasta más que lo normal', disk_health: 'Un disco está fallando', night_saver: 'Ahorro nocturno', power_schedule: 'Apagado programado', ram_limit: 'Se pasó de RAM',
+  bot_crash: 'Un bot se cayó', backup: 'Problema con los backups', usage_spike: 'Gasta más que lo normal', disk_health: 'Un disco está fallando', night_saver: 'Ahorro nocturno', power_schedule: 'Apagado programado', ram_limit: 'Se pasó de RAM', login_new: 'Inicio de sesión desde un lugar nuevo',
 }
 
 export class MonitorService {

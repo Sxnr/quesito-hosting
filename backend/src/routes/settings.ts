@@ -65,6 +65,8 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
       'UPDATE users SET password_hash = $1 WHERE id = $2',
       [hash, user.id]
     )
+    // Las demás sesiones quedan cerradas: si alguien sabía la contraseña vieja, queda afuera
+    await fastify.sessions.revokeAll(user.id, (request.user as { sid?: string }).sid)
 
     return { success: true, message: 'Contraseña actualizada correctamente' }
   })
@@ -78,7 +80,9 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
 
     const rows = await fastify.db.query(
       `SELECT u.id, u.username, u.role, u.created_at, u.last_login, u.totp_enabled,
-              (SELECT COUNT(*)::int FROM server_permissions p WHERE p.user_id = u.id) AS permission_count
+              (SELECT COUNT(*)::int FROM server_permissions p WHERE p.user_id = u.id) AS permission_count,
+              (SELECT MAX(s.last_seen) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
+              (SELECT COUNT(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > NOW()) AS open_sessions
          FROM users u ORDER BY u.created_at ASC`
     )
     return { users: rows.rows }
@@ -176,6 +180,7 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
       if (typeof password !== 'string' || password.length < 8)
         return reply.status(400).send({ error: 'weak_password', message: 'Contraseña mínima: 8 caracteres' })
       await fastify.db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(password, 12), targetId])
+      if (targetId !== reqUser.id) await fastify.sessions.revokeAll(targetId)
     }
     // Un admin puede quitarle el 2FA a otro usuario (p. ej. perdió el celular)
     if (reset2fa === true) {
@@ -184,6 +189,19 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
     }
     fastify.perms.invalidate(targetId)
     return { success: true }
+  })
+
+  // ── Sesiones de un usuario (admin) ────────────────────
+  fastify.get<{ Params: { id: string } }>('/api/settings/users/:id/sessions', {
+    preHandler: [fastify.requireAdmin],
+  }, async (request) => ({ sessions: await fastify.sessions.list(parseInt(request.params.id), (request.user as { sid?: string }).sid) }))
+
+  fastify.post<{ Params: { id: string } }>('/api/settings/users/:id/logout-all', {
+    preHandler: [fastify.requireAdmin],
+  }, async (request) => {
+    const targetId = parseInt(request.params.id)
+    const me = request.user as { id: number; sid?: string }
+    return { closed: await fastify.sessions.revokeAll(targetId, targetId === me.id ? me.sid : undefined) }
   })
 
   // ── Verificación en dos pasos (cada usuario la suya) ──────

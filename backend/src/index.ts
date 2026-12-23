@@ -34,6 +34,7 @@ import type { FastifyRequest, FastifyReply } from "fastify";
 
 import dbPlugin from "./plugins/db";
 import authRoutes from "./routes/auth";
+import { SessionService } from "./services/sessions";
 import metricsRoutes from "./routes/metrics";
 import processesRoutes from "./routes/processes";
 import settingsRoutes from "./routes/settings";
@@ -130,6 +131,7 @@ declare module "fastify" {
     ) => (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
     userFromToken: (token: string | undefined) => Promise<DbUser | null>;
     perms: PermissionService;
+    sessions: SessionService;
     minecraft: MinecraftManager;
     mcRouter: RouterService;
     ddns: DdnsService;
@@ -241,6 +243,11 @@ async function bootstrap() {
   const perms = new PermissionService(fastify.db);
   fastify.decorate("perms", perms);
 
+  // Sesiones abiertas (cerrar a distancia, aviso de red nueva)
+  const sessions = new SessionService(fastify.db, process.env.JWT_EXPIRES_IN || "8h");
+  fastify.decorate("sessions", sessions);
+  setInterval(() => { void sessions.prune(); }, 24 * 3600_000).unref();
+
   const unauthorized = (reply: FastifyReply) =>
     reply.status(401).send({ error: "unauthorized", message: "Token inválido o expirado" });
 
@@ -252,12 +259,17 @@ async function bootstrap() {
     } catch {
       return null;
     }
-    const payload = request.user as unknown as { id?: number; dl?: string };
+    const payload = request.user as unknown as { id?: number; dl?: string; sid?: string };
     // Los enlaces de descarga firmados no sirven como sesión
     if (payload.dl || typeof payload.id !== "number") return null;
+    // Sesión cerrada a distancia (o vencida) = fuera
+    if (payload.sid) {
+      if (!(await sessions.valid(payload.sid, payload.id))) return null;
+      sessions.touch(payload.sid, ((request.headers["cf-connecting-ip"] as string | undefined) || request.ip || "").slice(0, 64) || null);
+    }
     const user = await perms.user(payload.id);
     if (!user) return null;
-    request.user = { id: user.id, username: user.username, role: user.role };
+    request.user = { id: user.id, username: user.username, role: user.role, ...(payload.sid ? { sid: payload.sid } : {}) } as never;
     return user;
   };
 
@@ -531,6 +543,20 @@ async function bootstrap() {
 
   // Campanita de avisos (cada alerta del monitor deja una copia)
   const notifications = new NotificationService(fastify.db, (u, g) => perms.visible(u, g));
+  sessions.onNewPlace = (u, s) => {
+    void (async () => {
+      const dbu = await perms.user(u.id);
+      // Admins y Discord: sin la IP (no hace falta para saber que pasó algo raro)
+      await monitor.alert("login_new", "info", `**${u.username}** entró desde una red que no había usado antes (${s.device}).`, { title: "Inicio de sesión desde un lugar nuevo", link: "/settings" });
+      if (dbu && dbu.role !== "admin") {
+        await notifications.push({
+          kind: "login_new", level: "info", userId: u.id, link: "/settings",
+          title: "Entraron a tu cuenta desde un lugar nuevo",
+          body: `${s.device}${s.ip ? `, IP ${s.ip}` : ""}. Si no fuiste tú, cierra esa sesión en Configuración y cambia tu contraseña.`,
+        });
+      }
+    })().catch(() => {});
+  };
   monitor.notify = (n) => notifications.push(n);
   setInterval(() => { void notifications.prune(); }, 6 * 60 * 60_000).unref();
   fastify.decorate("notifications", notifications);

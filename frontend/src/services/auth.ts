@@ -40,6 +40,8 @@ export const verify2fa = async (challenge: string, code: string): Promise<LoginR
 
 // Elimina la sesión localmente
 export const logout = () => {
+  // Cierra la sesión también en el servidor (si falla, igual se sale)
+  if (sessionStorage.getItem('token')) void api.post('/api/auth/logout').catch(() => {})
   sessionStorage.removeItem('token')
   sessionStorage.removeItem('user')
 }

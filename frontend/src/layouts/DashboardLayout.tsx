@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import ConnectionStatus from '../components/ConnectionStatus'
-import { getStoredUser } from '../services/auth'
+import { getStoredUser, logout } from '../services/auth'
 import QuesiCat from '../components/QuesiCat'
 import { useQuesiCatStore, type QuesiCatRouteMode } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
@@ -327,8 +327,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // ── Cerrar sesión ───────────────────────────────────────
   const handleLogout = () => {
-    sessionStorage.removeItem('token')
-    sessionStorage.removeItem('user')
+    logout()
     navigate('/login')
   }
 
