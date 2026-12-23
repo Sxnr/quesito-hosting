@@ -348,7 +348,7 @@ export default function CreateWizard({ onClose, onCreated }: { onClose: () => vo
               </dl>
               <p className="cw-help">
                 Al crear se empieza a descargar {SOFTWARE_LABEL[f.software] ?? f.software} {f.version} de una vez, para que puedas encenderlo enseguida.
-                {proxy ? " Después ve a su pestaña Red para conectar los servidores." : ' Los jugadores de celular o consola (Bedrock) pueden entrar activando Geyser en "Red y Dominio".'}
+                {proxy ? " Después ve a su pestaña Red para conectar los servidores." : ' Los jugadores de celular o consola (Bedrock) pueden entrar activando Bedrock en la pestaña Plugins (o Mods).'}
               </p>
             </>
           )}
