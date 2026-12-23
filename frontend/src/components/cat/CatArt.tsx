@@ -20,6 +20,8 @@ import pickaxe from '../../assets/quesicat/minecraft.webp'
 import sword from '../../assets/quesicat/terraria.webp'
 import headset from '../../assets/quesicat/headset.webp'
 import antenna from '../../assets/quesicat/bot.webp'
+import CatWear from './CatWear'
+import type { Wear } from '../../utils/catMood'
 
 export type CatAccessory = 'none' | 'pickaxe' | 'sword' | 'headset' | 'antenna'
 export type CatMood = 'calm' | 'happy' | 'alert' | 'sleepy'
@@ -56,6 +58,8 @@ export default function CatArt({
   accessory = 'none',
   eyesClosed = false,
   look = { x: 0, y: 0 },
+  wear = 'none',
+  party = false,
 }: {
   size?: number
   mood?: CatMood
@@ -63,6 +67,10 @@ export default function CatArt({
   eyesClosed?: boolean
   /** Hacia dónde se inclina (−1…1) */
   look?: { x: number; y: number }
+  /** Ropa encima (solo en la pose sentada) */
+  wear?: Wear
+  /** Fiesta (código Konami) */
+  party?: boolean
 }) {
   const reduce = !!useReducedMotion()
   const [hover, setHover] = useState(false)
@@ -87,7 +95,7 @@ export default function CatArt({
 
   return (
     <span
-      className={`cat-art cat-art--${mood}${reduce ? ' is-still' : ''}`}
+      className={`cat-art cat-art--${mood}${reduce ? ' is-still' : ''}${party && !reduce ? ' is-party' : ''}`}
       style={{ width: size, height: size }}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
@@ -109,6 +117,7 @@ export default function CatArt({
             transition={{ type: 'spring', stiffness: 420, damping: 26, opacity: { duration: 0.15 } }}
           />
         </AnimatePresence>
+        {(base === idle1 || base === happy) && <CatWear wear={wear} />}
       </span>
       {/* Precarga los cuadros que se cambian al vuelo */}
       <span className="cat-art-preload">

@@ -13,6 +13,7 @@ import ChangesSection from '../components/settings/ChangesSection'
 import SessionsSection, { SessionList, type SessionRow } from '../components/settings/SessionsSection'
 import { timeAgo } from '../utils/timeAgo'
 import StorageSection from '../components/settings/StorageSection'
+import QuesiCatSection from '../components/settings/QuesiCatSection'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
 
@@ -400,6 +401,8 @@ export default function SettingsPage() {
 
             {/* Seguridad del servidor — solo admin */}
             <SessionsSection />
+
+            <QuesiCatSection />
 
             {profile?.role === 'admin' && <SecuritySection />}
 

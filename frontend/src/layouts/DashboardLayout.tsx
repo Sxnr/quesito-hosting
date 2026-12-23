@@ -19,6 +19,9 @@ import { GO_KEYS } from '../utils/shortcuts'
 import NotificationBell from '../components/NotificationBell'
 import MaintenanceBanner from '../components/MaintenanceBanner'
 import { useChatStore } from '../stores/chatStore'
+import { useCatPrefs } from '../stores/catPrefsStore'
+import WelcomeTour from '../components/cat/WelcomeTour'
+import CatEasterEgg from '../components/cat/CatEasterEgg'
 
 /** ¿El foco está en un campo donde se escribe? Ahí los atajos no se activan */
 function isTyping(e: KeyboardEvent): boolean {
@@ -275,6 +278,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // Monitoreo global del Quesi-Cat (conecta alertas PM2/bots)
   useQuesiCatAlerts()
+  const loadCat = useCatPrefs((s) => s.load)
+  useEffect(() => { void loadCat() }, [loadCat])
 
   // ── Paleta (Ctrl+K) y atajos de teclado ─────────────────
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -544,6 +549,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       >
         <MaintenanceBanner />
+        <WelcomeTour />
+        <CatEasterEgg />
         {children}
       </motion.main>
 
