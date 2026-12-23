@@ -3,6 +3,7 @@
 // =========================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { commonRoot, isJunk, venvRoots } from '../utils/uploadFilter'
 import { useNavigate, useParams } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
 import EnvFileDrop from '../components/bots/EnvFileDrop'
@@ -93,6 +94,11 @@ export default function BotsDetailPage() {
   const [fileDeleting, setFileDeleting] = useState(false)
   const uploadRef = useRef<HTMLInputElement>(null)
   const uploadDirRef = useRef<boolean>(false)
+  const uploadAbort = useRef<AbortController | null>(null)
+  const mounted = useRef(true)
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null)
+  // Al salir de la página se corta la subida
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; uploadAbort.current?.abort() } }, [])
 
   // ── Env editor state ──
   const [envContent, setEnvContent] = useState('')
@@ -216,27 +222,65 @@ export default function BotsDetailPage() {
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const filesList = e.target.files
     if (!filesList || filesList.length === 0) return
+    const input = e.target
     const targetDir = path
-    for (const f of Array.from(filesList)) {
-      const webkitFile = f as File & { webkitRelativePath?: string }
-      const rel = uploadDirRef.current && webkitFile.webkitRelativePath
-        ? webkitFile.webkitRelativePath
-        : f.name
-      const finalRel = targetDir ? `${targetDir}/${rel}` : rel
-      const form = new FormData()
-      form.append('file', f)
-      form.append('path', finalRel)
-      try {
-        await api.post(botsService.uploadUrl(botId), form, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-      } catch (err) {
-        toast.error(`Error subiendo ${f.name}: ${getApiError(err)}`)
+    const asDir = uploadDirRef.current
+    let items = Array.from(filesList).map((f) => {
+      const w = f as File & { webkitRelativePath?: string }
+      return { f, rel: asDir && w.webkitRelativePath ? w.webkitRelativePath : f.name }
+    })
+    input.value = ''
+
+    // Fuera lo que se regenera solo (node_modules, .venv, __pycache__…)
+    const venvs = venvRoots(items.map((i) => i.rel))
+    const before = items.length
+    items = items.filter((i) => !isJunk(i.rel) && !venvs.some((v) => i.rel.startsWith(v)))
+    const skipped = before - items.length
+
+    // Carpeta subida en la raíz: se sube su contenido (si no, quedaría "MiBot/index.js" y el bot no arranca)
+    const root = asDir && !targetDir ? commonRoot(items.map((i) => i.rel)) : null
+    if (root) items = items.map((i) => ({ ...i, rel: i.rel.slice(root.length + 1) }))
+    if (!items.length) { toast.info(skipped ? `No había nada que subir: ${skipped} archivos eran dependencias o caché` : 'No había archivos'); return }
+
+    const ctrl = new AbortController()
+    uploadAbort.current = ctrl
+    const failed: string[] = []
+    let done = 0
+    let fatal: string | null = null
+    setUploading({ done: 0, total: items.length })
+
+    const queue = [...items]
+    const worker = async () => {
+      while (queue.length && !ctrl.signal.aborted) {
+        const it = queue.shift()!
+        const form = new FormData()
+        form.append('path', targetDir ? `${targetDir}/${it.rel}` : it.rel)
+        form.append('file', it.f)
+        try {
+          await api.post(botsService.uploadUrl(botId), form, { headers: { 'Content-Type': 'multipart/form-data' }, signal: ctrl.signal, timeout: 0 })
+        } catch (err) {
+          if (ctrl.signal.aborted) return
+          const status = (err as { response?: { status?: number } }).response?.status
+          const msg = getApiError(err)
+          // El bot ya no existe o no tienes permiso: no tiene sentido seguir
+          if (status === 404 || status === 401 || status === 403 || /no encontrado/i.test(msg)) { fatal = msg; ctrl.abort(); return }
+          failed.push(`${it.rel}: ${msg}`)
+        }
+        done++
+        setUploading({ done, total: items.length })
       }
     }
-    toast.success('Archivos subidos')
-    loadDir(path)
-    e.target.value = ''
+    await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker))
+
+    if (uploadAbort.current === ctrl) uploadAbort.current = null
+    if (!mounted.current) return
+    setUploading(null)
+    const extra = [root && `contenido de «${root}»`, skipped && `${skipped} omitidos (dependencias/caché)`].filter(Boolean).join(' · ')
+    if (fatal) toast.error(`Subida detenida: ${fatal}`)
+    else if (ctrl.signal.aborted) toast.info(`Subida cancelada (${done} de ${items.length} subidos)`)
+    else if (failed.length) toast.error(`${failed.length} de ${items.length} no se pudieron subir. Primero: ${failed[0]}`)
+    else toast.success(`${items.length} archivo${items.length === 1 ? '' : 's'} subido${items.length === 1 ? '' : 's'}${extra ? ` (${extra})` : ''}`)
+    if (!fatal) loadDir(path)
   }
 
   // ── Acciones ──
@@ -493,8 +537,16 @@ export default function BotsDetailPage() {
               <div className="mcd-files-toolbar">
                 <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={goUp} disabled={!path || loadingFiles}>↑ Subir</button>
                 <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => loadDir(path)} disabled={loadingFiles}>↺ Actualizar</button>
-                <button className="mc-btn mc-btn--primary mc-btn--sm" onClick={() => triggerUpload(false)}>⬆ Subir archivo</button>
-                <button className="mc-btn mc-btn--primary mc-btn--sm" onClick={() => triggerUpload(true)}>📂 Subir carpeta</button>
+                <button className="mc-btn mc-btn--primary mc-btn--sm" onClick={() => triggerUpload(false)} disabled={!!uploading}>⬆ Subir archivo</button>
+                <button className="mc-btn mc-btn--primary mc-btn--sm" onClick={() => triggerUpload(true)} disabled={!!uploading}
+                  title="Sube el contenido de la carpeta. Se omiten node_modules, .venv y __pycache__ (se instalan solos)">📂 Subir carpeta</button>
+                {uploading && (
+                  <span className="bot-upload-progress" role="status">
+                    <progress max={uploading.total} value={uploading.done} />
+                    Subiendo {uploading.done}/{uploading.total}
+                    <button className="mc-btn mc-btn--ghost mc-btn--sm" onClick={() => uploadAbort.current?.abort()}>Cancelar</button>
+                  </span>
+                )}
                 <span className="mcd-files-count">{files.length} elementos</span>
                 <input ref={uploadRef} type="file" hidden multiple onChange={handleUpload} />
               </div>

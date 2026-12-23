@@ -481,3 +481,7 @@ kbd.tour-kbd { font-family: var(--font-mono, monospace); font-size: 11px; paddin
 .qc-toggle { display: flex; gap: 10px; align-items: flex-start; font-size: var(--text-sm); cursor: pointer; }
 .qc-toggle small { display: block; color: var(--color-text-muted); font-size: var(--text-xs); }
 .qc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Progreso de subida de archivos de bots */
+.bot-upload-progress { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.bot-upload-progress progress { width: 110px; height: 6px; accent-color: var(--color-primary); }
