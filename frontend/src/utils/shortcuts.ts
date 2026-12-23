@@ -2,6 +2,7 @@
 export const GO_KEYS: { key: string; label: string; path: string; adminOnly?: boolean }[] = [
   { key: 'o', label: 'Overview', path: '/panel' },
   { key: 'n', label: 'Monitoreo', path: '/monitoring' },
+  { key: 'u', label: 'Novedades', path: '/novedades' },
   { key: 'm', label: 'Minecraft', path: '/minecraft' },
   { key: 't', label: 'Terraria', path: '/terraria' },
   { key: 'v', label: 'TeamSpeak', path: '/teamspeak' },

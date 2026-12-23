@@ -29,7 +29,7 @@ function isTyping(e: KeyboardEvent): boolean {
 const EXTRA_KEYWORDS: Record<string, string> = {
   '/panel': 'inicio dashboard resumen', '/monitoring': 'alertas graficas metricas',
   '/processes': 'pm2 servicios', '/power': 'apagar encender wake', '/settings': 'ajustes usuarios seguridad copias espacio',
-  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente',
+  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras',
 }
 
 // ── Definición de los módulos de navegación ──────────────
@@ -68,6 +68,16 @@ const NAV_ITEMS: Array<{
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'news', label: 'Novedades', path: '/novedades',
+    catMode: 'neutral', available: true, group: 'main',
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>
       </svg>
     ),
   },

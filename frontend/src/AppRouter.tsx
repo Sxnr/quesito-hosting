@@ -18,6 +18,7 @@ const TerrariaPage        = lazy(() => import('./pages/TerrariaPage'))
 const TeamSpeakPage       = lazy(() => import('./pages/TeamSpeakPage'))
 const GamesPage           = lazy(() => import('./pages/GamesPage'))
 const MonitoringPage      = lazy(() => import('./pages/MonitoringPage'))
+const NewsPage            = lazy(() => import('./pages/NewsPage'))
 const PowerPage           = lazy(() => import('./pages/PowerPage'))
 const DatabasesPage       = lazy(() => import('./pages/DatabasesPage'))
 const WebPage             = lazy(() => import('./pages/WebPage'))
@@ -85,6 +86,10 @@ export default function AppRouter() {
 
       <Route path="/monitoring" element={
         <PrivateRoute><MonitoringPage /></PrivateRoute>
+      } />
+
+      <Route path="/novedades" element={
+        <PrivateRoute><NewsPage /></PrivateRoute>
       } />
 
       <Route path="/power" element={
