@@ -59,6 +59,9 @@ import { BackupGuard } from "./services/backupGuard";
 import backupGuardRoutes from "./routes/backupGuard";
 import storageRoutes from "./routes/storage";
 import fleetRoutes from "./routes/fleet";
+import notificationRoutes from "./routes/notifications";
+import { NotificationService } from "./services/notifications";
+import { WeeklySummary } from "./services/weekly";
 import { MonitorService } from "./services/monitor";
 import { RouterService } from "./minecraft/routerService";
 import { TerrariaManager } from "./terraria/TerrariaManager";
@@ -130,6 +133,8 @@ declare module "fastify" {
     botSchedules: ScheduleService;
     monitor: MonitorService;
     changelog: ChangelogService;
+    notifications: NotificationService;
+    weekly: WeeklySummary;
     terraria: TerrariaManager;
     teamspeak: TeamSpeakManager;
     databases: DatabaseManager;
@@ -504,6 +509,12 @@ async function bootstrap() {
     fastify.log.error(`⚠️ No se pudo iniciar el monitor: ${(err as Error).message}`);
   }
   fastify.decorate("monitor", monitor);
+
+  // Campanita de avisos (cada alerta del monitor deja una copia)
+  const notifications = new NotificationService(fastify.db, (u, g) => perms.visible(u, g));
+  monitor.notify = (n) => notifications.push(n);
+  setInterval(() => { void notifications.prune(); }, 6 * 60 * 60_000).unref();
+  fastify.decorate("notifications", notifications);
   bots.onMemory = (id, info) => monitor.botMemory(id, info);
 
   // Backups: verificación semanal y copia fuera de casa (rclone)
@@ -520,6 +531,15 @@ async function bootstrap() {
     error: (m) => fastify.log.error(m),
   });
   fastify.decorate("changelog", changelog);
+
+  // Resumen semanal (lunes 9:00) a Discord y a la campanita
+  const weekly = new WeeklySummary(fastify.db, monitor, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  weekly.notify = (n) => notifications.push(n);
+  weekly.start();
+  fastify.decorate("weekly", weekly);
 
   // Eventos programados de Minecraft (usan Discord para anunciar)
   const mcEvents = new EventService(fastify.db, {
@@ -563,6 +583,7 @@ async function bootstrap() {
   await fastify.register(backupGuardRoutes);
   await fastify.register(storageRoutes);
   await fastify.register(fleetRoutes);
+  await fastify.register(notificationRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
@@ -613,6 +634,7 @@ async function bootstrap() {
     tsSchedules.stopAll();
     botSchedules.stopAll();
     monitor.stop();
+    weekly.stop();
     backupGuard.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga
@@ -653,6 +675,7 @@ async function bootstrap() {
     // Avisa en Discord los commits nuevos desde la última actualización
     setTimeout(() => {
       changelog.announceUpdate().catch((err) => fastify.log.error(`Changelog: ${(err as Error).message}`));
+      changelog.notifyUpdate((n) => notifications.push(n)).catch(() => {});
     }, 10_000);
   } catch (err) {
     fastify.log.error(err);

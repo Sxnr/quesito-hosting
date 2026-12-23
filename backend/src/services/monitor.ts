@@ -34,6 +34,7 @@ export interface MonitorSettings {
   changelogEnabled: boolean  // commits nuevos al actualizar el panel
   activityEnabled: boolean   // cambios hechos desde el panel
   changelogWebhook: string   // vacío = usa el webhook de las alertas
+  weeklySummary: boolean     // resumen de la semana los lunes en Discord
 }
 
 export const DEFAULT_SETTINGS: MonitorSettings = {
@@ -51,6 +52,7 @@ export const DEFAULT_SETTINGS: MonitorSettings = {
   changelogEnabled: true,
   activityEnabled: true,
   changelogWebhook: '',
+  weeklySummary: true,
 }
 
 const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/
@@ -76,7 +78,23 @@ export const RANGES: Record<string, { interval: string; bucketSec: number }> = {
   '30d': { interval: '30 days',  bucketSec: 4 * 60 * 60 },
 }
 
+export interface AlertMeta {
+  title?: string
+  link?: string
+  game?: 'minecraft' | 'terraria' | 'teamspeak' | 'bot'
+  serverId?: number
+}
+
+const KIND_TITLE: Record<string, string> = {
+  cpu: 'CPU alta', ram: 'RAM alta', disk: 'Disco casi lleno', temp: 'Temperatura alta',
+  mc_crash: 'Minecraft se cayó', terraria_crash: 'Terraria se cayó', teamspeak_crash: 'TeamSpeak se cayó',
+  bot_crash: 'Un bot se cayó', backup: 'Problema con los backups',
+}
+
 export class MonitorService {
+  /** Copia de cada aviso para la campanita (lo conecta index.ts) */
+  notify: ((n: { kind: string; level: 'alert' | 'resolved' | 'info'; title: string; body: string; link: string | null; game: AlertMeta['game'] | null; serverId: number | null }) => unknown) | null = null
+
   private settings: MonitorSettings = { ...DEFAULT_SETTINGS }
   private samples: Sample[] = []
   private net: NetState = null
@@ -151,7 +169,7 @@ export class MonitorService {
     }
     num('cpuPct', 10, 100); num('ramPct', 10, 100); num('diskPct', 10, 100)
     num('tempC', 40, 110); num('sustainMin', 1, 60); num('retentionDays', 1, 365)
-    for (const k of ['enabled', 'mcCrash', 'botCrash', 'changelogEnabled', 'activityEnabled'] as const) {
+    for (const k of ['enabled', 'mcCrash', 'botCrash', 'changelogEnabled', 'activityEnabled', 'weeklySummary'] as const) {
       if (patch[k] !== undefined) next[k] = !!patch[k]
     }
     if (patch.discordWebhook !== undefined) {
@@ -260,14 +278,15 @@ export class MonitorService {
         st.alerted = true
         const extra = metric === 'disk' ? '' : ` durante ${st.count} min`
         await this.alert(metric, 'alert',
-          `${METRIC_LABEL[metric]} en ${value.toFixed(0)}${unit}${extra} (umbral ${limit}${unit})`)
+          `${METRIC_LABEL[metric]} en ${value.toFixed(0)}${unit}${extra} (umbral ${limit}${unit})`, { link: '/monitoring' })
       }
     } else if (value < limit - (metric === 'temp' ? 5 : 5)) {
       // Histeresis de 5 puntos para no alertar en bucle en el límite
       this.feed.clear(`system:${metric}`)
       if (st.alerted) {
         await this.alert(metric, 'resolved',
-          `${METRIC_LABEL[metric]} volvió a la normalidad: ${value.toFixed(0)}${unit} (pico ${st.peak.toFixed(0)}${unit})`)
+          `${METRIC_LABEL[metric]} volvió a la normalidad: ${value.toFixed(0)}${unit} (pico ${st.peak.toFixed(0)}${unit})`,
+          { link: '/monitoring', title: `${METRIC_LABEL[metric]} normal otra vez` })
       }
       st.count = 0; st.alerted = false; st.peak = 0
     }
@@ -300,7 +319,7 @@ export class MonitorService {
         const prev = this.botStatus.get(b.id)
         this.botStatus.set(b.id, b.status)
         if (prev && prev !== 'crashed' && b.status === 'crashed' && this.settings.botCrash) {
-          void this.alert('bot_crash', 'alert', `El bot **${b.name}** se cayó y no pudo reiniciarse solo`)
+          void this.alert('bot_crash', 'alert', `El bot **${b.name}** se cayó y no pudo reiniciarse solo`, { link: `/bots/${b.id}`, game: 'bot', serverId: b.id })
         }
       }
     } catch { /* BotManager no inicializado */ }
@@ -310,7 +329,7 @@ export class MonitorService {
   /** Problemas con los backups (verificación o copia fuera de casa) */
   backupProblem(message: string): void {
     this.feed.event({ kind: 'system', id: null, name: 'Backups', level: 'alert', message: message.replace(/\*\*/g, '') })
-    void this.alert('backup', 'alert', message)
+    void this.alert('backup', 'alert', message, { link: '/settings' })
   }
 
   botMemory(id: number, info: { name: string; usedMb: number; limitMb: number; stopped: boolean }): void {
@@ -320,7 +339,8 @@ export class MonitorService {
         : `Usaba ${info.usedMb} MB (límite ${info.limitMb} MB): se reinició` })
     if (info.stopped && this.settings.botCrash) {
       void this.alert('bot_crash', 'alert',
-        `El bot **${info.name}** pasó su límite de ${info.limitMb} MB 3 veces en 10 minutos y se dejó apagado. Puede tener una fuga de memoria.`)
+        `El bot **${info.name}** pasó su límite de ${info.limitMb} MB 3 veces en 10 minutos y se dejó apagado. Puede tener una fuga de memoria.`,
+        { link: `/bots/${id}`, game: 'bot', serverId: id })
     }
   }
 
@@ -331,7 +351,8 @@ export class MonitorService {
     if (!this.settings.mcCrash) return
     await this.alert('mc_crash', 'alert',
       `El servidor de Minecraft **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}). ` +
-      (row?.auto_restart ? 'Se intentará encender solo.' : 'Revisa la consola.'))
+      (row?.auto_restart ? 'Se intentará encender solo.' : 'Revisa la consola.'),
+      { link: `/minecraft/${id}`, game: 'minecraft', serverId: id })
   }
 
   private async onGaveUp(game: 'minecraft' | 'terraria' | 'teamspeak', id: number, crashes: number, windowMin: number): Promise<void> {
@@ -345,7 +366,8 @@ export class MonitorService {
       detail: `Se cayó ${crashes} veces en ${windowMin} min y quedó apagado` })
     await this.alert(`${game === 'minecraft' ? 'mc' : game}_crash`, 'alert',
       `El servidor de ${label} **${row?.name ?? `#${id}`}** se cayó ${crashes} veces en ${windowMin} min. ` +
-      'Se dejó apagado: revisa la consola antes de encenderlo de nuevo.')
+      'Se dejó apagado: revisa la consola antes de encenderlo de nuevo.',
+      { link: game === 'minecraft' ? `/minecraft/${id}` : `/${game}?id=${id}`, game, serverId: id })
   }
 
   private async onTerrariaCrash(id: number, code: number | string | null): Promise<void> {
@@ -355,7 +377,8 @@ export class MonitorService {
     if (!this.settings.mcCrash) return
     await this.alert('terraria_crash', 'alert',
       `El servidor de Terraria **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).` +
-      (row?.auto_restart ? ' Se intentará encender solo.' : ''))
+      (row?.auto_restart ? ' Se intentará encender solo.' : ''),
+      { link: `/terraria?id=${id}`, game: 'terraria', serverId: id })
   }
 
   private async onTeamSpeakCrash(id: number, code: number | string | null): Promise<void> {
@@ -365,12 +388,20 @@ export class MonitorService {
     if (!this.settings.mcCrash) return
     await this.alert('teamspeak_crash', 'alert',
       `El servidor de TeamSpeak **${row?.name ?? `#${id}`}** se cayó (${typeof code === 'string' ? `señal ${code}` : `código ${code ?? '?'}`}).` +
-      (row?.auto_restart ? ' Se intentará encender solo.' : ''))
+      (row?.auto_restart ? ' Se intentará encender solo.' : ''),
+      { link: `/teamspeak?id=${id}`, game: 'teamspeak', serverId: id })
   }
 
   // ── Envío ─────────────────────────────────────────────
 
-  async alert(kind: string, level: 'alert' | 'resolved' | 'info', message: string): Promise<boolean> {
+  async alert(kind: string, level: 'alert' | 'resolved' | 'info', message: string, meta: AlertMeta = {}): Promise<boolean> {
+    // La campanita del panel recibe el aviso aunque Discord esté apagado
+    if (kind !== 'test' && this.notify) {
+      void this.notify({
+        kind, level, title: meta.title ?? KIND_TITLE[kind] ?? (level === 'resolved' ? 'Resuelto' : 'Aviso'),
+        body: message, link: meta.link ?? null, game: meta.game ?? null, serverId: meta.serverId ?? null,
+      })
+    }
     if (!this.settings.enabled && kind !== 'test') return false
     let delivered = false
     const url = this.settings.discordWebhook

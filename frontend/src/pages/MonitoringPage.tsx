@@ -43,6 +43,7 @@ interface Settings {
   webhookHint: string;
   changelogEnabled: boolean;
   activityEnabled: boolean;
+  weeklySummary: boolean;
   changelogWebhookSet: boolean;
   changelogWebhookHint: string;
 }
@@ -235,6 +236,15 @@ function AlertSettings() {
     }
   };
 
+  const testWeekly = async () => {
+    try {
+      const r = await api.post("/api/monitor/weekly/test");
+      toast.success(r.data.discord ? "Resumen de la semana enviado a Discord y a la campanita" : "Resumen dejado en la campanita (Discord no está configurado)");
+    } catch (err) {
+      toast.error(getApiError(err, "No se pudo armar el resumen"));
+    }
+  };
+
   const test = async () => {
     try {
       await api.post("/api/monitor/test");
@@ -317,6 +327,10 @@ function AlertSettings() {
             <input type="checkbox" checked={s.activityEnabled} onChange={(e) => set("activityEnabled", e.target.checked)} />
             Avisar los cambios hechos desde el panel y quién los hizo
           </label>
+          <label className="mon-check">
+            <input type="checkbox" checked={s.weeklySummary ?? true} onChange={(e) => set("weeklySummary", e.target.checked)} />
+            Mandar un resumen de la semana los lunes a las 9:00 (encendido, uso, caídas, backups)
+          </label>
         </div>
         <label className="mon-field mon-field--full">
           <span>
@@ -339,6 +353,7 @@ function AlertSettings() {
           {(s.webhookSet || s.changelogWebhookSet) && (
             <button className="mon-btn mon-btn--ghost" onClick={testChangelog}>Enviar ejemplo</button>
           )}
+          <button className="mon-btn mon-btn--ghost" onClick={testWeekly}>Mandar resumen de la semana ahora</button>
         </div>
       </div>
 

@@ -26,6 +26,7 @@ export interface ActivityEvent {
 interface Commit { hash: string; subject: string; body: string; date: string }
 
 const STATE_KEY = 'last_announced_commit'
+const NOTIFY_KEY = 'last_notified_commit'
 const MAX_EMBEDS = 10           // límite de Discord por mensaje
 const MAX_TOTAL_CHARS = 5500    // Discord corta en 6000 por mensaje
 const FLUSH_MS = 5000
@@ -105,6 +106,49 @@ export class ChangelogService {
         const [hash, subject, body, date] = c.split('\x1f')
         return { hash, subject, body: cleanBody(body ?? ''), date }
       })
+  }
+
+  // ── Muro de novedades ─────────────────────────────────
+
+  /** Últimos cambios del panel, para la página de novedades */
+  recent(limit = 60): { hash: string; subject: string; body: string; date: string }[] {
+    if (!this.hasRepo()) return []
+    try {
+      return this.commits(['HEAD'], Math.min(200, Math.max(1, limit)))
+        .map((c) => ({ ...c, hash: c.hash.slice(0, 7) }))
+    } catch { return [] }
+  }
+
+  /**
+   * Al arrancar: si el panel se actualizó, deja un aviso en la campanita
+   * (aparte del aviso a Discord, que puede estar apagado).
+   */
+  async notifyUpdate(push: (n: { kind: string; level: 'info'; title: string; body: string; link: string }) => unknown): Promise<number> {
+    if (!this.hasRepo()) return 0
+    let head: string
+    try { head = this.git(['rev-parse', 'HEAD']) } catch { return 0 }
+    const { rows } = await this.db.query('SELECT value FROM panel_state WHERE key = $1', [NOTIFY_KEY])
+    const last: string | null = rows[0]?.value ?? null
+    const save = () => this.db.query(
+      `INSERT INTO panel_state (key, value) VALUES ($1, $2)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [NOTIFY_KEY, head])
+    if (last === head) return 0
+    if (!last) { await save(); return 0 }   // primera vez: no avisa todo el historial
+    let commits: Commit[] = []
+    try {
+      this.git(['cat-file', '-e', `${last}^{commit}`])
+      commits = this.commits([`${last}..HEAD`], 100)
+    } catch { commits = this.commits(['HEAD'], 1) }
+    await save()
+    if (!commits.length) return 0
+    const n = commits.length
+    await push({
+      kind: 'update', level: 'info',
+      title: `Panel actualizado: ${n} novedad${n === 1 ? '' : 'es'}`,
+      body: commits.slice(0, 5).map((c) => `• ${c.subject}`).join('\n') + (n > 5 ? `\n…y ${n - 5} más` : ''),
+      link: '/novedades',
+    })
+    return n
   }
 
   private async lastAnnounced(): Promise<string | null> {

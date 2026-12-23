@@ -16,6 +16,7 @@ import useQuesiCatAlerts from '../hooks/useQuesiCatAlerts'
 import CommandPalette, { type PaletteNav } from '../components/CommandPalette'
 import ShortcutsHelp from '../components/ShortcutsHelp'
 import { GO_KEYS } from '../utils/shortcuts'
+import NotificationBell from '../components/NotificationBell'
 
 /** ¿El foco está en un campo donde se escribe? Ahí los atajos no se activan */
 function isTyping(e: KeyboardEvent): boolean {
@@ -314,6 +315,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             ?? BOTTOM_ITEMS.find(i => location.pathname === i.path)?.label
             ?? 'Quesito Hosting'}
         </span>
+        {isMobile && <NotificationBell compact />}
         <button className="mobile-search-btn" onClick={() => setPaletteOpen(true)} aria-label="Buscar y hacer">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -424,6 +426,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             )}
             {collapsed && <ConnectionStatus dot />}
             <div className="sidebar-user-actions">
+              {!isMobile && <NotificationBell />}
               {BOTTOM_ITEMS.map(item => (
                 <button
                   key={item.id}
