@@ -3,6 +3,7 @@
 // instancias. Punto de entrada para el resto del backend.
 // =========================================================
 
+import { inMaintenance } from '../utils/maintenance'
 import { StatsService } from './stats'
 import { removeLogs } from '../utils/diskLog'
 import { CrashGuard } from '../utils/crashGuard'
@@ -724,6 +725,7 @@ export class MinecraftManager {
   private async _autoRestart(id: number, instance: MinecraftInstance): Promise<void> {
     const row = await this.getInstance(id).catch(() => null)
     if (!row?.auto_restart) return
+    if (inMaintenance()) return
     const d = this.crashGuard.crashed(id)
     if (d.action === 'give_up') {
       instance.log(`[Panel] Se cayó ${d.crashes} veces en ${d.windowMin} min: se deja apagado. Revisa la consola.`, 'ERROR')
@@ -1134,6 +1136,9 @@ export class MinecraftManager {
   // ── Acceso en memoria ─────────────────────────────────
 
   // Estado en memoria de todas las instancias (para el monitor)
+  /** PID del proceso (para medir CPU y RAM) */
+  pidOf(id: number): number | null { return this.instances.get(id)?.pid ?? null }
+
   memStats(): { id: number; status: InstanceStatus; players: number }[] {
     return [...this.instances.entries()].map(([id, i]) => ({ id, status: i.status, players: i.playerCount }))
   }

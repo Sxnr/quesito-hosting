@@ -86,7 +86,7 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
   fastify.put<Id & { Body: Record<string, unknown> }>("/api/minecraft/:id/stability", need("manage"), async (request, reply) => {
     try {
       const { row } = await load(request.params.id);
-      const settings = await fastify.mcStability.update(row.id, request.body ?? {});
+      const settings = await fastify.changes.track(request.user as { id: number; username?: string }, "mc_stability", String(row.id), () => fastify.mcStability.update(row.id, request.body ?? {}));
       return { success: true, message: "Ajustes guardados", settings };
     } catch (err) { return fail(reply, err); }
   });

@@ -61,7 +61,7 @@ export DEBIAN_FRONTEND=noninteractive
 paso "1. Paquetes del sistema"
 apt-get update -qq || warn "apt-get update tuvo errores (revisa /etc/apt/sources.list.d). Sigo igual."
 apt-get install -y -qq ca-certificates curl gnupg git sudo openssl nginx postgresql \
-  python3 python3-venv python3-pip unzip tar build-essential >/dev/null
+  python3 python3-venv python3-pip unzip tar build-essential smartmontools >/dev/null
 ok "Nginx, PostgreSQL, Python, Git y herramientas"
 
 # Java 21 (Minecraft 1.20.5+). Debian 12 solo trae 17: se usa el repositorio de Adoptium.

@@ -13,6 +13,25 @@ import QuesiCat from '../components/QuesiCat'
 import { useQuesiCatStore, type QuesiCatRouteMode } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
 import useQuesiCatAlerts from '../hooks/useQuesiCatAlerts'
+import CommandPalette, { type PaletteNav } from '../components/CommandPalette'
+import ShortcutsHelp from '../components/ShortcutsHelp'
+import { GO_KEYS } from '../utils/shortcuts'
+import NotificationBell from '../components/NotificationBell'
+import MaintenanceBanner from '../components/MaintenanceBanner'
+
+/** ¿El foco está en un campo donde se escribe? Ahí los atajos no se activan */
+function isTyping(e: KeyboardEvent): boolean {
+  const t = e.target as HTMLElement | null
+  if (!t) return false
+  const tag = t.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable
+}
+
+const EXTRA_KEYWORDS: Record<string, string> = {
+  '/panel': 'inicio dashboard resumen', '/monitoring': 'alertas graficas metricas',
+  '/processes': 'pm2 servicios', '/power': 'apagar encender wake', '/settings': 'ajustes usuarios seguridad copias espacio',
+  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad', '/modos': 'mantenimiento ahorro noche nocturno horario apagar encender temperatura', '/equipo': 'velocidad internet speedtest discos smart actualizaciones apt puertos router',
+}
 
 // ── Definición de los módulos de navegación ──────────────
 const MOBILE_QUERY = '(max-width: 860px)'
@@ -50,6 +69,26 @@ const NAV_ITEMS: Array<{
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'stats', label: 'Estadísticas', path: '/estadisticas',
+    catMode: 'neutral', available: true, group: 'main',
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18"/><path d="M8 2v4M16 2v4"/><path d="M8 14h2M14 14h2M8 17h2"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'news', label: 'Novedades', path: '/novedades',
+    catMode: 'neutral', available: true, group: 'main',
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>
       </svg>
     ),
   },
@@ -152,6 +191,26 @@ const NAV_ITEMS: Array<{
     ),
   },
   {
+    id: 'modes', label: 'Modos y horarios', path: '/modos',
+    catMode: 'neutral', available: true, group: 'system', adminOnly: true,
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'host', label: 'Equipo y red', path: '/equipo',
+    catMode: 'neutral', available: true, group: 'system', adminOnly: true,
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 10l2 2 3-4 2 3 3-2"/>
+      </svg>
+    ),
+  },
+  {
     id: 'power', label: 'Energía', path: '/power',
     catMode: 'neutral', available: true, group: 'system', adminOnly: true,
     icon: (
@@ -205,6 +264,35 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // Monitoreo global del Quesi-Cat (conecta alertas PM2/bots)
   useQuesiCatAlerts()
+
+  // ── Paleta (Ctrl+K) y atajos de teclado ─────────────────
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const paletteNav: PaletteNav[] = [...NAV_ITEMS, ...BOTTOM_ITEMS.map(b => ({ ...b, adminOnly: false }))]
+    .filter(i => !('available' in i) || i.available)
+    .map(i => ({ label: i.label, path: i.path, adminOnly: 'adminOnly' in i ? !!i.adminOnly : false, keywords: EXTRA_KEYWORDS[i.path] }))
+
+  useEffect(() => {
+    let gAt = 0
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault(); setHelpOpen(false); setPaletteOpen(o => !o); return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e)) return
+      if (document.querySelector('[aria-modal="true"]')) return
+      if (e.key === '/') { e.preventDefault(); setPaletteOpen(true); return }
+      if (e.key === '?') { e.preventDefault(); setHelpOpen(true); return }
+      const k = e.key.toLowerCase()
+      if (k === 'g') { gAt = Date.now(); return }
+      if (gAt && Date.now() - gAt < 1200) {
+        gAt = 0
+        const hit = GO_KEYS.find(g => g.key === k && (!g.adminOnly || isAdminUser))
+        if (hit) { e.preventDefault(); navigate(hit.path) }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navigate, isAdminUser])
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_QUERY)
@@ -268,6 +356,12 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             ?? BOTTOM_ITEMS.find(i => location.pathname === i.path)?.label
             ?? 'Quesito Hosting'}
         </span>
+        {isMobile && <NotificationBell compact />}
+        <button className="mobile-search-btn" onClick={() => setPaletteOpen(true)} aria-label="Buscar y hacer">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+          </svg>
+        </button>
       </header>
       {drawerOpen && <div className="sidebar-backdrop" onClick={() => setDrawerOpen(false)} />}
 
@@ -311,6 +405,19 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             <QuesiCat />
           </motion.div>
         )}
+
+        <button
+          className={`sidebar-search ${collapsed ? 'sidebar-search--collapsed' : ''}`}
+          onClick={() => setPaletteOpen(true)}
+          title="Buscar y hacer (Ctrl+K)"
+          aria-label="Buscar y hacer (Ctrl+K)"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+          </svg>
+          {!collapsed && <span>Buscar…</span>}
+          {!collapsed && <kbd>Ctrl K</kbd>}
+        </button>
 
         <nav className="sidebar-nav" aria-label="Secciones">
           {NAV_GROUPS.map(group => {
@@ -360,6 +467,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             )}
             {collapsed && <ConnectionStatus dot />}
             <div className="sidebar-user-actions">
+              {!isMobile && <NotificationBell />}
               {BOTTOM_ITEMS.map(item => (
                 <button
                   key={item.id}
@@ -413,8 +521,18 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       >
+        <MaintenanceBanner />
         {children}
       </motion.main>
+
+      {paletteOpen && <CommandPalette
+        onClose={() => setPaletteOpen(false)}
+        nav={paletteNav}
+        isAdmin={isAdminUser}
+        onLogout={handleLogout}
+        onShortcuts={() => setHelpOpen(true)}
+      />}
+      {helpOpen && <ShortcutsHelp onClose={() => setHelpOpen(false)} isAdmin={isAdminUser} />}
 
     </div>
   )

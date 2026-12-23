@@ -18,6 +18,10 @@ const TerrariaPage        = lazy(() => import('./pages/TerrariaPage'))
 const TeamSpeakPage       = lazy(() => import('./pages/TeamSpeakPage'))
 const GamesPage           = lazy(() => import('./pages/GamesPage'))
 const MonitoringPage      = lazy(() => import('./pages/MonitoringPage'))
+const NewsPage            = lazy(() => import('./pages/NewsPage'))
+const StatsPage           = lazy(() => import('./pages/StatsPage'))
+const HostPage            = lazy(() => import('./pages/HostPage'))
+const ModesPage           = lazy(() => import('./pages/ModesPage'))
 const PowerPage           = lazy(() => import('./pages/PowerPage'))
 const DatabasesPage       = lazy(() => import('./pages/DatabasesPage'))
 const WebPage             = lazy(() => import('./pages/WebPage'))
@@ -85,6 +89,22 @@ export default function AppRouter() {
 
       <Route path="/monitoring" element={
         <PrivateRoute><MonitoringPage /></PrivateRoute>
+      } />
+
+      <Route path="/estadisticas" element={
+        <PrivateRoute><StatsPage /></PrivateRoute>
+      } />
+
+      <Route path="/novedades" element={
+        <PrivateRoute><NewsPage /></PrivateRoute>
+      } />
+
+      <Route path="/modos" element={
+        <AdminRoute><ModesPage /></AdminRoute>
+      } />
+
+      <Route path="/equipo" element={
+        <AdminRoute><HostPage /></AdminRoute>
       } />
 
       <Route path="/power" element={

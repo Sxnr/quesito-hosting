@@ -65,3 +65,32 @@ export function treeRssMb(pid: number): number {
   }
   return Math.round((pages * 4096) / 1048576)
 }
+
+/** Memoria (MB) y tiempo de CPU acumulado (ticks) de un proceso y sus hijos */
+export function treeUsage(pid: number): { rssMb: number; ticks: number } | null {
+  const parent = new Map<number, number>()
+  const ticks = new Map<number, number>()
+  let pids: number[] = []
+  try { pids = fs.readdirSync('/proc').map((p) => parseInt(p, 10)).filter((n) => Number.isInteger(n)) } catch { return null }
+  for (const p of pids) {
+    try {
+      const stat = fs.readFileSync(`/proc/${p}/stat`, 'utf8')
+      const f = stat.slice(stat.indexOf(')') + 2).split(' ')
+      parent.set(p, parseInt(f[1], 10))
+      ticks.set(p, (Number(f[11]) || 0) + (Number(f[12]) || 0))
+    } catch { /* terminó */ }
+  }
+  if (!parent.has(pid)) return null
+  const tree = new Set([pid])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [p, pp] of parent) if (!tree.has(p) && tree.has(pp)) { tree.add(p); grew = true }
+  }
+  let pages = 0; let t = 0
+  for (const p of tree) {
+    t += ticks.get(p) ?? 0
+    try { pages += parseInt(fs.readFileSync(`/proc/${p}/statm`, 'utf8').split(' ')[1], 10) || 0 } catch { /* terminó */ }
+  }
+  return { rssMb: Math.round((pages * 4096) / 1048576), ticks: t }
+}

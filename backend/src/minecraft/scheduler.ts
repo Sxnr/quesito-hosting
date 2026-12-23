@@ -10,6 +10,7 @@
 //   command  → envía un comando a la consola
 // =========================================================
 
+import { inMaintenance } from '../utils/maintenance'
 import { Cron } from 'croner'
 import type { Pool } from 'pg'
 import { MC_CONFIG } from '../config/minecraft'
@@ -200,6 +201,7 @@ export class ScheduleService {
 
   private async execute(row: ScheduleRow): Promise<void> {
     if (this.running.has(row.id)) return
+    if (inMaintenance()) return await this.finish(row.id, 'skipped', 'Modo mantenimiento: tarea en pausa')
     this.running.add(row.id)
     try {
       const inst = this.target.inst(row.instance_id)

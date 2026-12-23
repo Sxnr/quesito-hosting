@@ -57,6 +57,14 @@ if [ -f "$HELPER" ] && ! cmp -s "$APP_DIR/deploy/sin-root/quesito-helper" "$HELP
   install -o root -g root -m 0755 "$APP_DIR/deploy/sin-root/quesito-helper" "$HELPER"
   ok "quesito-helper actualizado"
 fi
+# Salud de los discos (Equipo y red): smartctl
+if ! command -v smartctl >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+  if DEBIAN_FRONTEND=noninteractive apt-get install -y -qq smartmontools >/dev/null 2>&1; then
+    ok "smartmontools instalado (salud de los discos)"
+  else
+    warn "No se pudo instalar smartmontools; la salud de los discos quedará sin datos"
+  fi
+fi
 # Comando "quesito" (estado, logs, reiniciar…)
 if ! cmp -s "$APP_DIR/deploy/quesito" /usr/local/bin/quesito 2>/dev/null; then
   install -o root -g root -m 0755 "$APP_DIR/deploy/quesito" /usr/local/bin/quesito

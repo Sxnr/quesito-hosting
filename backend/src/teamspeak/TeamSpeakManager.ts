@@ -8,6 +8,7 @@
 // guardar con el servidor encendido.
 // =========================================================
 
+import { inMaintenance } from '../utils/maintenance'
 import { removeLogs } from '../utils/diskLog'
 import fs from 'fs'
 import path from 'path'
@@ -128,6 +129,9 @@ export class TeamSpeakManager {
     if (!i) throw bad('Servidor no encontrado', 404)
     return i
   }
+
+  /** PID del proceso (para medir CPU y RAM) */
+  pidOf(id: number): number | null { return this.instances.get(id)?.pid ?? null }
 
   memStats() {
     return [...this.instances.entries()].map(([id, i]) => ({ id, status: i.status, players: i.playerCount }))
@@ -342,6 +346,7 @@ export class TeamSpeakManager {
   private async autoRestart(id: number, inst: TeamSpeakInstance): Promise<void> {
     const row = await this.get(id).catch(() => null)
     if (!row?.auto_restart) return
+    if (inMaintenance()) return
     const d = this.crashGuard.crashed(id)
     if (d.action === 'give_up') {
       inst.log(`[Panel] Se cayó ${d.crashes} veces en ${d.windowMin} min: se deja apagado. Revisa el registro.`, 'ERROR')

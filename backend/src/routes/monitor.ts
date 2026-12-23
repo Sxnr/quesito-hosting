@@ -39,7 +39,7 @@ export default async function monitorRoutes(fastify: FastifyInstance) {
 
   fastify.put<{ Body: Partial<MonitorSettings> }>("/api/monitor/settings", admin, async (request, reply) => {
     try {
-      return publicSettings(await fastify.monitor.saveSettings(request.body ?? {}));
+      return publicSettings(await fastify.changes.track(request.user as { id: number; username?: string }, "monitor", "", () => fastify.monitor.saveSettings(request.body ?? {})));
     } catch (err) {
       const e = err as Error & { statusCode?: number };
       return reply.status(e.statusCode || 500).send({ error: "settings_error", message: e.message });

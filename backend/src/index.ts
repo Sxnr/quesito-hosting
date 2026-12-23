@@ -58,6 +58,23 @@ import { mirrorCatchUp, mirrorDir } from "./utils/backupMirror";
 import { BackupGuard } from "./services/backupGuard";
 import backupGuardRoutes from "./routes/backupGuard";
 import storageRoutes from "./routes/storage";
+import fleetRoutes from "./routes/fleet";
+import notificationRoutes from "./routes/notifications";
+import statsRoutes from "./routes/stats";
+import hostRoutes from "./routes/host";
+import modesRoutes from "./routes/modes";
+import changesRoutes from "./routes/changes";
+import { ChangeLog } from "./services/changes";
+import { LimitsService } from "./services/limits";
+import { treeUsage } from "./bots/processTree";
+import { ModesService } from "./services/modes";
+import { priv } from "./services/hostHealth";
+import { powerOff } from "./services/power";
+import { HostHealth } from "./services/hostHealth";
+import { ServerStats } from "./services/serverStats";
+import { Fleet, type FleetKind } from "./services/fleet";
+import { NotificationService } from "./services/notifications";
+import { WeeklySummary } from "./services/weekly";
 import { MonitorService } from "./services/monitor";
 import { RouterService } from "./minecraft/routerService";
 import { TerrariaManager } from "./terraria/TerrariaManager";
@@ -129,6 +146,14 @@ declare module "fastify" {
     botSchedules: ScheduleService;
     monitor: MonitorService;
     changelog: ChangelogService;
+    notifications: NotificationService;
+    weekly: WeeklySummary;
+    serverStats: ServerStats;
+    hostHealth: HostHealth;
+    modes: ModesService;
+    changes: ChangeLog;
+    limits: LimitsService;
+    fleet: Fleet;
     terraria: TerrariaManager;
     teamspeak: TeamSpeakManager;
     databases: DatabaseManager;
@@ -503,6 +528,12 @@ async function bootstrap() {
     fastify.log.error(`⚠️ No se pudo iniciar el monitor: ${(err as Error).message}`);
   }
   fastify.decorate("monitor", monitor);
+
+  // Campanita de avisos (cada alerta del monitor deja una copia)
+  const notifications = new NotificationService(fastify.db, (u, g) => perms.visible(u, g));
+  monitor.notify = (n) => notifications.push(n);
+  setInterval(() => { void notifications.prune(); }, 6 * 60 * 60_000).unref();
+  fastify.decorate("notifications", notifications);
   bots.onMemory = (id, info) => monitor.botMemory(id, info);
 
   // Backups: verificación semanal y copia fuera de casa (rclone)
@@ -519,6 +550,85 @@ async function bootstrap() {
     error: (m) => fastify.log.error(m),
   });
   fastify.decorate("changelog", changelog);
+
+  // Resumen semanal (lunes 9:00) a Discord y a la campanita
+  const weekly = new WeeklySummary(fastify.db, monitor, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  weekly.notify = (n) => notifications.push(n);
+  weekly.start();
+  fastify.decorate("weekly", weekly);
+
+  // Estadísticas por servidor: calendario, ranking, disco y electricidad
+  const fleet = new Fleet(fastify);
+  fastify.decorate("fleet", fleet);
+  const serverStats = new ServerStats(fastify.db, fleet, (kind, id) =>
+    kind === "minecraft" ? minecraft.pidOf(id)
+      : kind === "terraria" ? terraria.pidOf(id)
+        : kind === "teamspeak" ? teamspeak.pidOf(id)
+          : bots.getRuntime(id)?.proc?.pid ?? null);
+  serverStats.alert = (kind, level, message, meta) => monitor.alert(kind, level, message, meta);
+  serverStats.start();
+  fastify.decorate("serverStats", serverStats);
+
+  // Equipo y red: velocidad de internet, salud de discos y actualizaciones
+  const hostHealth = new HostHealth(fastify.db, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  hostHealth.alert = (kind, level, message, meta) => monitor.alert(kind, level, message, meta);
+  hostHealth.start();
+  fastify.decorate("hostHealth", hostHealth);
+
+  // Modos y horarios: mantenimiento, ahorro nocturno, apagado/encendido por horario
+  const modesFleet = fleet;
+  const modes = new ModesService(fastify.db, {
+    fleet: () => modesFleet.raw(),
+    stop: (kind, id) => modesFleet.act(kind as FleetKind, id, "stop"),
+    start: (kind, id) => modesFleet.act(kind as FleetKind, id, "start"),
+    helper: (args) => priv(args, 30_000),
+    powerOff: () => powerOff(),
+    alert: (kind, level, message, meta) => monitor.alert(kind, level, message, meta),
+    log: (m) => fastify.log.info(m),
+  });
+  await modes.init();
+  modes.start();
+  monitor.tempLimit = () => modes.tempLimit();
+  fastify.decorate("modes", modes);
+
+  // Límites de CPU/RAM por servidor
+  const limits = new LimitsService(fastify.db, {
+    pidOf: (kind, id) => kind === "minecraft" ? minecraft.pidOf(id) : kind === "terraria" ? terraria.pidOf(id) : kind === "teamspeak" ? teamspeak.pidOf(id) : null,
+    usage: async (pid) => treeUsage(pid),
+    restart: (kind, id) => fleet.act(kind as FleetKind, id, "restart"),
+    name: async (kind, id) => (await fleet.raw()).find((s) => s.kind === kind && s.id === id)?.name ?? `${kind} #${id}`,
+    alert: (kind, level, message, meta) => monitor.alert(kind, level, message, meta as Parameters<typeof monitor.alert>[3]),
+    log: (m) => fastify.log.info(m),
+  });
+  await limits.init();
+  limits.start();
+  fastify.decorate("limits", limits);
+
+  // Bitácora de cambios: cómo deshacer cada tipo de ajuste
+  const changes = new ChangeLog(fastify.db);
+  changes.register("monitor", { label: "Monitoreo", read: async () => monitor.getSettings(), write: (_t, v) => monitor.saveSettings(v as never) });
+  changes.register("modes", { label: "Modos y horarios", read: async () => structuredClone(modes.settings), write: (_t, v) => modes.saveSettings(v as never) });
+  changes.register("energy", { label: "Consumo eléctrico", read: () => serverStats.energySettings(), write: (_t, v) => serverStats.saveEnergy(v as never) });
+  changes.register("host", { label: "Equipo y red", read: () => hostHealth.settings(), write: (_t, v) => hostHealth.saveSettings(v as never) });
+  changes.register("limits", {
+    label: "Límites",
+    read: async (t) => { const [k, id] = t.split(":"); return limits.get(k, Number(id)); },
+    write: (t, v) => { const [k, id] = t.split(":"); return limits.set(k, Number(id), v as never); },
+    targetName: async (t) => { const [k, id] = t.split(":"); return (await fleet.raw()).find((s) => s.kind === k && s.id === Number(id))?.name ?? null; },
+  });
+  changes.register("mc_stability", {
+    label: "Estabilidad",
+    read: (t) => fastify.mcStability.settings(Number(t)),
+    write: (t, v) => fastify.mcStability.update(Number(t), v as never),
+    targetName: async (t) => (await minecraft.getInstance(Number(t)).catch(() => null))?.name ?? null,
+  });
+  fastify.decorate("changes", changes);
 
   // Eventos programados de Minecraft (usan Discord para anunciar)
   const mcEvents = new EventService(fastify.db, {
@@ -561,6 +671,12 @@ async function bootstrap() {
   await fastify.register(dbConsoleRoutes);
   await fastify.register(backupGuardRoutes);
   await fastify.register(storageRoutes);
+  await fastify.register(fleetRoutes);
+  await fastify.register(notificationRoutes);
+  await fastify.register(statsRoutes);
+  await fastify.register(hostRoutes);
+  await fastify.register(modesRoutes);
+  await fastify.register(changesRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
@@ -611,6 +727,11 @@ async function bootstrap() {
     tsSchedules.stopAll();
     botSchedules.stopAll();
     monitor.stop();
+    weekly.stop();
+    serverStats.stop();
+    hostHealth.stop();
+    modes.stop();
+    limits.stop();
     backupGuard.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga
@@ -651,6 +772,7 @@ async function bootstrap() {
     // Avisa en Discord los commits nuevos desde la última actualización
     setTimeout(() => {
       changelog.announceUpdate().catch((err) => fastify.log.error(`Changelog: ${(err as Error).message}`));
+      changelog.notifyUpdate((n) => notifications.push(n)).catch(() => {});
     }, 10_000);
   } catch (err) {
     fastify.log.error(err);
