@@ -55,14 +55,14 @@ export async function importMinecraftWorld(serverDir: string, archive: string, w
     const found = findWorlds(tmp)
     if (!found.length) {
       const anyBedrock = fs.readdirSync(tmp).some((f) => /\.mcworld$/i.test(f)) || isBedrock(tmp)
-      if (anyBedrock) throw new FsError('Es un mundo de Bedrock (celular/consola/Windows 10): no funciona en un servidor Java')
+      if (anyBedrock) throw new FsError('Es un mundo de Bedrock (celular/consola/Windows). Conviértelo primero a Java gratis en chunker.app (elige "Java Edition" y la versión de tu servidor) y sube el .zip que te da')
       throw new FsError('No encontré un mundo dentro del archivo (falta el level.dat). Comprime la carpeta del mundo, no su contenido suelto ni la carpeta "saves".')
     }
     // Preferir el mundo principal: el menos profundo que tenga region/ (Overworld)
     const shallow = found.filter((f) => f.depth === found[0].depth)
     const main = shallow.find((f) => fs.existsSync(path.join(f.dir, 'region')) && !/_(nether|the_end)$/i.test(f.dir)) ??
       shallow.find((f) => !/_(nether|the_end)$/i.test(f.dir)) ?? shallow[0]
-    if (isBedrock(main.dir)) throw new FsError('Es un mundo de Bedrock (celular/consola/Windows 10): no funciona en un servidor Java')
+    if (isBedrock(main.dir)) throw new FsError('Es un mundo de Bedrock (celular/consola/Windows). Conviértelo primero a Java gratis en chunker.app (elige "Java Edition" y la versión de tu servidor) y sube el .zip que te da')
 
     const parts: [string, string][] = [[main.dir, worldName]]
     // Formato Paper/Spigot: dimensiones en carpetas hermanas
