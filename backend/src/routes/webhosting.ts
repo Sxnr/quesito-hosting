@@ -29,11 +29,11 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
     return { templates: listWebTemplates() }
   })
 
-  fastify.post<{ Body: { name?: string; subdomain?: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; template?: string; repo?: string } }>(
+  fastify.post<{ Body: { name?: string; subdomain?: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; template?: string; repo?: string; repoToken?: string } }>(
     '/api/web', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
       const user = request.user as { role: string }
       if (user.role !== 'admin') return reply.status(403).send({ error: 'forbidden' })
-      const { phpEnabled, phpVersion, ssl, subdomain, template, repo } = request.body
+      const { phpEnabled, phpVersion, ssl, subdomain, template, repo, repoToken } = request.body
       const name = request.body.name ?? ''
       if (!name && !subdomain) return reply.status(400).send({ error: 'missing_name', message: 'Escribe un dominio o un subdominio' })
       // Solo un dominio válido: el nombre se escribe en la config de Nginx
@@ -44,7 +44,7 @@ export default async function webhostingRoutes(fastify: FastifyInstance) {
         const site = await fastify.web.createSite({
           name, subdomain, phpEnabled: phpEnabled ?? false,
           phpVersion, ssl, createdBy: (request.user as { id: number }).id,
-          template: template || undefined, repo: repo?.trim() || undefined,
+          template: template || undefined, repo: repo?.trim() || undefined, repoToken: repoToken?.trim() || undefined,
         })
         return { success: true, site: publicSite(site) }
       } catch (err) {

@@ -56,6 +56,7 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
   const [branch, setBranch] = useState('')
   const [build, setBuild] = useState('')
   const [dir, setDir] = useState('')
+  const [token, setToken] = useState('')
   const [secret, setSecret] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [openLog, setOpenLog] = useState<{ id: number; text: string } | null>(null)
@@ -99,8 +100,9 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
   const saveCfg = async () => {
     setBusy(true)
     try {
-      await saveDeploy(site.id, { branch: branch.trim() || null, buildCommand: build.trim() || null, publishDir: dir.trim() || null })
-      toast.success('Ajustes de publicación guardados'); await load()
+      await saveDeploy(site.id, { branch: branch.trim() || null, buildCommand: build.trim() || null, publishDir: dir.trim() || null,
+        ...(token.trim() ? { token: token.trim() } : {}) })
+      toast.success(token.trim() ? 'Token actualizado y ajustes guardados' : 'Ajustes de publicación guardados'); setToken(''); await load()
     } catch (e) { toast.error(getApiError(e, 'No se pudo guardar')) }
     finally { setBusy(false) }
   }
@@ -200,6 +202,10 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
               <label className="form-group">
                 <span className="form-label">Carpeta que se publica</span>
                 <input className="input mono" value={dir} placeholder="La raíz del repositorio" onChange={e => setDir(e.target.value)} />
+              </label>
+              <label className="form-group">
+                <span className="form-label">Token nuevo <small>(solo repos privados, si venció)</small></span>
+                <input className="input mono" type="password" autoComplete="off" value={token} placeholder="github_pat_…" onChange={e => setToken(e.target.value)} />
               </label>
             </div>
             <div className="ws-presets">

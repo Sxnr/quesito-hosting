@@ -42,7 +42,7 @@ export const setSitePhp = (id: number, enabled: boolean, version: string | null)
   api.put<{ success: boolean; site: WebSite }>(`/api/web/${id}/php`, { enabled, version }).then(r => r.data.site)
 export const getDeploy = (id: number) =>
   api.get<WebDeployStatus>(`/api/web/${id}/deploy`).then(r => r.data)
-export const saveDeploy = (id: number, body: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null }) =>
+export const saveDeploy = (id: number, body: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null }) =>
   api.put(`/api/web/${id}/deploy`, body).then(r => r.data)
 export const deployNow = (id: number) =>
   api.post<{ success: boolean; state: 'started' | 'queued' }>(`/api/web/${id}/deploy`, {}).then(r => r.data)
@@ -61,7 +61,7 @@ export const listSites = () =>
 export const getWebInfo = () =>
   api.get<{ sites: WebSite[]; domain: string; subdomains: boolean }>('/api/web').then(r => r.data)
 
-export const createSite = (body: { name?: string; subdomain?: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; template?: string; repo?: string }) =>
+export const createSite = (body: { name?: string; subdomain?: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; template?: string; repo?: string; repoToken?: string }) =>
   api.post('/api/web', body, { timeout: 150_000 }).then(r => r.data)
 
 export const deleteSite = (id: number) =>

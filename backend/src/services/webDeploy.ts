@@ -12,7 +12,7 @@ import crypto from 'crypto'
 import { spawn, execFileSync } from 'child_process'
 import type { Pool } from 'pg'
 import { encrypt } from '../utils/secretBox'
-import { PUBLISH_DIR, type WebHostingManager, type SiteRow } from './webhosting'
+import { PUBLISH_DIR, GIT_ENV, repoWithToken, gitErrorText, hideCredentials, type WebHostingManager, type SiteRow } from './webhosting'
 
 export const BRANCH = /^[\w./-]{1,100}$/
 const MAX_OUTPUT = 64 * 1024
@@ -44,7 +44,7 @@ export class WebDeployService {
   constructor(private db: Pool, private web: WebHostingManager) {}
 
   private git(dir: string, args: string[], timeout = 120_000): string {
-    return execFileSync('git', ['-C', dir, ...args], { stdio: 'pipe', timeout }).toString().trim()
+    return execFileSync('git', ['-C', dir, ...args], { stdio: 'pipe', timeout, env: GIT_ENV }).toString().trim()
   }
 
   isGit(site: SiteRow) { return fs.existsSync(path.join(site.root_dir, '.git')) }
@@ -84,9 +84,14 @@ export class WebDeployService {
     return rows[0]?.output ?? null
   }
 
-  async configure(id: number, patch: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null }) {
+  async configure(id: number, patch: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null }) {
     const site = await this.web.getSite(id)
     if (!site) throw Object.assign(new Error('Sitio no encontrado'), { statusCode: 404 })
+    // Token nuevo (o vencido): se reescribe la URL del remoto
+    if (patch.token?.trim() && this.isGit(site)) {
+      const plain = safeRemote(this.git(site.root_dir, ['remote', 'get-url', 'origin'], 10_000))
+      if (plain) this.git(site.root_dir, ['remote', 'set-url', 'origin', repoWithToken(plain, patch.token)], 10_000)
+    }
     const sets: string[] = []
     const vals: unknown[] = []
     if (patch.branch !== undefined) {
@@ -182,7 +187,8 @@ export class WebDeployService {
         [deployId, out, head.commit, head.message])
     } catch (err) {
       const e = err as Error & { stderr?: Buffer }
-      log(`\n✗ ${(e.stderr?.toString() || e.message).trim()}`)
+      const raw = (e.stderr?.toString() || e.message).trim()
+      log(`\n✗ ${/could not read username|authentication failed|terminal prompts disabled|repository not found/i.test(raw) ? gitErrorText(raw, true) : hideCredentials(raw)}`)
       await this.db.query(`UPDATE web_deploys SET status='error', finished_at=NOW(), output=$2 WHERE id=$1`, [deployId, out])
     }
     // Se guardan las últimas KEEP_DEPLOYS publicaciones por sitio

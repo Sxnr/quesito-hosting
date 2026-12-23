@@ -45,3 +45,17 @@ test('safeRemote quita usuario y token de la URL; ramas válidas', () => {
   assert.equal(safeRemote(null), null)
   assert.ok(BRANCH.test('main') && BRANCH.test('feature/x-1') && !BRANCH.test('a b') && !BRANCH.test('$(x)'))
 })
+
+test('repos privados: token en la URL y errores en simple', async () => {
+  const { repoWithToken, hideCredentials, gitErrorText } = await import('../src/services/webhosting')
+  const fake = 'tokenparapruebas_no_es_real_0123456789'
+  assert.equal(repoWithToken('https://github.com/a/b', ''), 'https://github.com/a/b')
+  assert.equal(repoWithToken('https://github.com/a/b.git', fake), `https://x-access-token:${fake}@github.com/a/b.git`)
+  assert.throws(() => repoWithToken('git@github.com:a/b.git', fake))
+  assert.throws(() => repoWithToken('https://github.com/a/b', 'con espacios no'))
+  assert.equal(hideCredentials(`fatal: https://x:${fake}@github.com/a/b`), 'fatal: https://github.com/a/b')
+  const raw = "fatal: could not read Username for 'https://github.com': No such device or address"
+  assert.match(gitErrorText(raw, false), /privado/)
+  assert.match(gitErrorText(raw, true), /token/)
+  assert.ok(!gitErrorText(`fatal: algo raro en https://u:${fake}@github.com/x`, true).includes(fake))
+})

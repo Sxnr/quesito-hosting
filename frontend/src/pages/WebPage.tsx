@@ -42,6 +42,8 @@ export default function WebPage() {
   const [source, setSource] = useState<Source>('template')
   const [tpl, setTpl]       = useState('')
   const [repo, setRepo]     = useState('')
+  const [repoToken, setRepoToken] = useState('')
+  const [showToken, setShowToken] = useState(false)
   const [php, setPhp]       = useState(false)
   const [phpVersions, setPhpVersions] = useState<string[]>([])
   const [phpVer, setPhpVer] = useState('')
@@ -82,10 +84,10 @@ export default function WebPage() {
         ...(sub ? { subdomain: name.trim() } : { name: name.trim() }),
         phpEnabled: phpForced || php, phpVersion: phpVer || '8.2',
         ...(source === 'template' && tpl ? { template: tpl } : {}),
-        ...(source === 'git' ? { repo: repo.trim() } : {}),
+        ...(source === 'git' ? { repo: repo.trim(), ...(repoToken.trim() ? { repoToken: repoToken.trim() } : {}) } : {}),
       }) as { site?: WebSite }
       toast.success('Sitio creado. Publícalo cuando quieras que se vea.')
-      setName(''); setRepo('')
+      setName(''); setRepo(''); setRepoToken(''); setShowToken(false)
       if (r.site) { setOpenId(r.site.id); setPanel(source === 'git' ? 'settings' : 'files') }
     }
     catch (e) { toast.error(getApiError(e, 'Error al crear')) }
@@ -189,9 +191,26 @@ export default function WebPage() {
                     <span>URL del repositorio</span>
                     <input className="input" placeholder="https://github.com/usuario/mi-sitio.git" value={repo}
                       onChange={e => setRepo(e.target.value)} spellCheck={false} />
-                    <small>Se publica la raíz del repositorio (con su <code>index.html</code> o <code>index.php</code>). Para un repo privado usa https://usuario:token@github.com/…</small>
+                    <small>Se publica la raíz del repositorio (con su <code>index.html</code> o <code>index.php</code>). Si usa build (React, Vite…), lo configuras después en <b>Publicación y PHP</b>.</small>
                   </label>
                 )}
+                {source === 'git' && (!showToken ? (
+                  <button type="button" className="web-token-toggle" onClick={() => setShowToken(true)}>🔒 ¿El repositorio es privado?</button>
+                ) : (
+                  <div className="web-token">
+                    <label className="db-field web-repo">
+                      <span>Token de acceso (repo privado)</span>
+                      <input className="input" type="password" autoComplete="off" placeholder="github_pat_…" value={repoToken}
+                        onChange={e => setRepoToken(e.target.value)} spellCheck={false} />
+                    </label>
+                    <ol className="web-token-steps">
+                      <li>En GitHub: tu foto → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+                      <li>En <b>Repository access</b> elige <b>Only select repositories</b> y marca solo este repo.</li>
+                      <li>En <b>Permissions</b> → <b>Contents</b> elige <b>Read-only</b>. Nada más.</li>
+                      <li>Genera, copia el token y pégalo aquí. Queda guardado solo en tu servidor.</li>
+                    </ol>
+                  </div>
+                ))}
               </motion.div>
             </AnimatePresence>
           </div>

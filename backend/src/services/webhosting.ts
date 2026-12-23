@@ -106,14 +106,53 @@ export function sslHint(raw: string): string {
   return 'No se pudo emitir el certificado: ' + (last || 'error desconocido')
 }
 
+// ── Git: repos privados con token y errores en simple ─────
+/** git nunca se queda esperando usuario/contraseña: falla y se explica */
+export const GIT_ENV: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo', SSH_ASKPASS: 'echo' }
+
+const TOKEN = /^[A-Za-z0-9_-]{20,255}$/
+
+/** Mete el token en la URL https (así lo aceptan GitHub, GitLab y Gitea) */
+export function repoWithToken(repo: string, token?: string | null): string {
+  const t = token?.trim()
+  if (!t) return repo
+  if (!TOKEN.test(t)) throw Object.assign(new Error('El token no tiene un formato válido: cópialo entero, sin espacios'), { statusCode: 400 })
+  let u: URL
+  try { u = new URL(repo) } catch { throw Object.assign(new Error('La URL del repositorio no es válida'), { statusCode: 400 }) }
+  if (u.protocol !== 'https:') throw Object.assign(new Error('Con token, la URL tiene que empezar con https://'), { statusCode: 400 })
+  u.username = 'x-access-token'
+  u.password = t
+  return u.toString()
+}
+
+/** Quita usuario/token de cualquier texto antes de mostrarlo */
+export function hideCredentials(text: string): string {
+  return text.replace(/(https?:\/\/)[^@\s/]+@/gi, '$1')
+}
+
+/** Traduce los errores típicos de git a algo entendible */
+export function gitErrorText(raw: string, hadToken: boolean): string {
+  const m = raw.toLowerCase()
+  if (m.includes('could not read username') || m.includes('terminal prompts disabled') || m.includes('authentication failed')
+      || m.includes('invalid username or password') || m.includes('repository not found') || m.includes('not found')) {
+    return hadToken
+      ? 'GitHub rechazó el token: revisa que no haya vencido y que tenga permiso de lectura ("Contents: Read") sobre ese repositorio, o que la URL esté bien escrita.'
+      : 'El repositorio es privado o la URL está mal escrita. Si es privado, toca «¿El repositorio es privado?» y pega un token de acceso.'
+  }
+  if (m.includes('could not resolve host')) return 'No se pudo llegar a GitHub: revisa la conexión a internet del servidor.'
+  if (m.includes('timed out') || m.includes('etimedout')) return 'GitHub tardó demasiado en responder. Vuelve a intentarlo en un rato.'
+  return hideCredentials(raw.trim().split('\n').filter(Boolean).slice(-2).join(' ')) || 'error desconocido'
+}
+
 // Clona un repositorio (git crea la carpeta). Si falla, no deja restos.
-function cloneRepo(repo: string, dest: string): void {
+function cloneRepo(repo: string, dest: string, token?: string | null): void {
+  const url = repoWithToken(repo, token)
   try {
-    execFileSync('git', ['clone', '--depth', '1', '--', repo, dest], { stdio: 'pipe', timeout: 120_000 })
+    execFileSync('git', ['clone', '--depth', '1', '--', url, dest], { stdio: 'pipe', timeout: 120_000, env: GIT_ENV })
   } catch (err) {
     fs.rmSync(dest, { recursive: true, force: true })
     const e = asError(err)
-    const detail = (e.stderr?.toString() || e.message || '').trim().split('\n').slice(-2).join(' ')
+    const detail = gitErrorText(e.stderr?.toString() || e.message || '', !!token?.trim())
     throw Object.assign(new Error(`No se pudo clonar el repositorio: ${detail}`), { statusCode: 400 })
   }
 }
@@ -330,7 +369,7 @@ export class WebHostingManager extends EventEmitter {
   // ── CRUD ────────────────────────────────────────────────
   async createSite(opts: {
     name: string; phpEnabled?: boolean; phpVersion?: string; ssl?: boolean; createdBy?: number; subdomain?: string;
-    template?: string; repo?: string;
+    template?: string; repo?: string; repoToken?: string;
   }): Promise<SiteRow> {
     // Contenido inicial: plantilla, repositorio Git o la página de bienvenida
     const tpl = opts.template ? listWebTemplates().find(t => t.id === opts.template) : undefined
@@ -360,7 +399,7 @@ export class WebHostingManager extends EventEmitter {
     const rootDir = path.join(WEB_MODULE_CONFIG.baseDir, folder)
     fs.mkdirSync(WEB_MODULE_CONFIG.baseDir, { recursive: true })
     if (opts.repo) {
-      cloneRepo(opts.repo, rootDir)
+      cloneRepo(opts.repo, rootDir, opts.repoToken)
     } else if (tpl) {
       fs.cpSync(path.join(WEB_TEMPLATES_DIR, tpl.id), rootDir, { recursive: true })
     } else {
@@ -411,11 +450,11 @@ export class WebHostingManager extends EventEmitter {
       throw Object.assign(new Error('Este sitio no viene de un repositorio Git'), { statusCode: 400 })
     }
     try {
-      const out = execFileSync('git', ['-C', site.root_dir, 'pull', '--ff-only'], { stdio: 'pipe', timeout: 120_000 })
+      const out = execFileSync('git', ['-C', site.root_dir, 'pull', '--ff-only'], { stdio: 'pipe', timeout: 120_000, env: GIT_ENV })
       return out.toString().trim() || 'Sin cambios'
     } catch (err) {
       const e = asError(err)
-      throw Object.assign(new Error(`git pull falló: ${(e.stderr?.toString() || e.message).trim()}`), { statusCode: 400 })
+      throw Object.assign(new Error(`git pull falló: ${gitErrorText(e.stderr?.toString() || e.message, true)}`), { statusCode: 400 })
     }
   }
 
