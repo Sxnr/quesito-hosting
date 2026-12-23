@@ -2,7 +2,7 @@
 // SETTINGS PAGE — Configuración y gestión de usuarios
 // =========================================================
 
-import { useState, type FormEvent } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import DashboardLayout from '../layouts/DashboardLayout'
 import { useSettings, type UserProfile }  from '../hooks/useSettings'
 import UserAccessModal from '../components/settings/UserAccessModal'
@@ -10,7 +10,10 @@ import SecuritySection from '../components/settings/SecuritySection'
 import TwoFactorSection from '../components/settings/TwoFactorSection'
 import AuditSection from '../components/settings/AuditSection'
 import ChangesSection from '../components/settings/ChangesSection'
+import SessionsSection, { SessionList, type SessionRow } from '../components/settings/SessionsSection'
+import { timeAgo } from '../utils/timeAgo'
 import StorageSection from '../components/settings/StorageSection'
+import QuesiCatSection from '../components/settings/QuesiCatSection'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
 
@@ -111,14 +114,35 @@ function UsersSection({
   onCreate,
   onDelete,
   onChanged,
+  onActivity,
 }: {
   users:         ReturnType<typeof useSettings>['users']
   currentUserId: number
   onCreate:      (u: string, p: string, r: 'admin' | 'viewer') => Promise<{ user?: UserProfile }>
   onDelete:      (id: number) => Promise<void>
   onChanged:     () => void
+  onActivity:    (u: UserProfile) => void
 }) {
   const [editing, setEditing] = useState<UserProfile | null>(null)
+  const [sessionsOf, setSessionsOf] = useState<{ user: UserProfile; list: SessionRow[] } | null>(null)
+
+  const showSessions = async (u: UserProfile) => {
+    if (sessionsOf?.user.id === u.id) { setSessionsOf(null); return }
+    try {
+      const { data } = await api.get<{ sessions: SessionRow[] }>(`/api/settings/users/${u.id}/sessions`)
+      setSessionsOf({ user: u, list: data.sessions })
+    } catch (err) { toast.error(getApiError(err, 'No se pudieron cargar las sesiones')) }
+  }
+
+  const logoutAll = async (u: UserProfile) => {
+    if (!confirm(`¿Cerrar todas las sesiones de "${u.username}"? Tendrá que volver a entrar con su contraseña.`)) return
+    try {
+      const { data } = await api.post<{ closed: number }>(`/api/settings/users/${u.id}/logout-all`)
+      toast.success(`${data.closed} sesión(es) cerrada(s)`)
+      setSessionsOf(null)
+      onChanged()
+    } catch (err) { toast.error(getApiError(err, 'No se pudieron cerrar')) }
+  }
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [role,     setRole]     = useState<'admin' | 'viewer'>('viewer')
@@ -182,7 +206,8 @@ function UsersSection({
       {/* Lista de usuarios actuales */}
       <div className="users-list">
         {users.map(u => (
-          <div key={u.id} className="user-row">
+          <Fragment key={u.id}>
+          <div className="user-row">
             <div className="user-row-info">
               {/* Avatar con inicial */}
               <div className="user-avatar">
@@ -193,6 +218,10 @@ function UsersSection({
                 {u.id === currentUserId && (
                   <span className="user-you"> (tú)</span>
                 )}
+                <span className="user-seen">
+                  {u.last_seen ? `Activo ${timeAgo(u.last_seen)}` : 'Sin entrar todavía'}
+                  {u.open_sessions ? ` · ${u.open_sessions} sesión${u.open_sessions === 1 ? '' : 'es'}` : ''}
+                </span>
               </div>
             </div>
             <div className="user-row-actions">
@@ -208,6 +237,12 @@ function UsersSection({
               <button className="btn btn-ghost btn-sm" onClick={() => setEditing(u)}>
                 {u.role === 'viewer' ? 'Permisos' : 'Editar'}
               </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => onActivity(u)}>Actividad</button>
+              {!!u.open_sessions && u.id !== currentUserId && (
+                <button className="btn btn-ghost btn-sm" onClick={() => showSessions(u)}>
+                  {sessionsOf?.user.id === u.id ? 'Ocultar' : 'Sesiones'}
+                </button>
+              )}
               {u.totp_enabled && u.id !== currentUserId && (
                 <button className="btn btn-ghost btn-sm" onClick={() => handleReset2fa(u.id, u.username)}>
                   Quitar 2FA
@@ -233,6 +268,13 @@ function UsersSection({
               )}
             </div>
           </div>
+          {sessionsOf?.user.id === u.id && (
+            <div className="user-sessions">
+              <SessionList sessions={sessionsOf.list} />
+              <button className="btn btn-ghost btn-sm" onClick={() => logoutAll(u)}>Cerrar todas sus sesiones</button>
+            </div>
+          )}
+          </Fragment>
         ))}
       </div>
 
@@ -313,6 +355,7 @@ function UsersSection({
 // ── Página principal ─────────────────────────────────────
 export default function SettingsPage() {
   const { profile, users, loading, changePassword, createUser, deleteUser, refetchUsers } = useSettings()
+  const [auditUser, setAuditUser] = useState<{ id: number; username: string } | null>(null)
 
   return (
     <DashboardLayout>
@@ -357,6 +400,10 @@ export default function SettingsPage() {
             <TwoFactorSection />
 
             {/* Seguridad del servidor — solo admin */}
+            <SessionsSection />
+
+            <QuesiCatSection />
+
             {profile?.role === 'admin' && <SecuritySection />}
 
             {/* Gestión de usuarios — solo admin */}
@@ -367,6 +414,7 @@ export default function SettingsPage() {
                 onCreate={createUser}
                 onDelete={deleteUser}
                 onChanged={refetchUsers}
+                onActivity={(u) => { setAuditUser({ id: u.id, username: u.username }); setTimeout(() => document.getElementById('audit')?.scrollIntoView({ behavior: 'smooth' }), 50) }}
               />
             )}
 
@@ -375,7 +423,7 @@ export default function SettingsPage() {
 
             {/* Registro de actividad — solo admin */}
             {profile?.role === 'admin' && <ChangesSection />}
-            {profile?.role === 'admin' && <AuditSection />}
+            {profile?.role === 'admin' && <AuditSection user={auditUser} onClearUser={() => setAuditUser(null)} />}
           </div>
         )}
 

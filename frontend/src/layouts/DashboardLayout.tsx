@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import ConnectionStatus from '../components/ConnectionStatus'
-import { getStoredUser } from '../services/auth'
+import { getStoredUser, logout } from '../services/auth'
 import QuesiCat from '../components/QuesiCat'
 import { useQuesiCatStore, type QuesiCatRouteMode } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
@@ -18,6 +18,10 @@ import ShortcutsHelp from '../components/ShortcutsHelp'
 import { GO_KEYS } from '../utils/shortcuts'
 import NotificationBell from '../components/NotificationBell'
 import MaintenanceBanner from '../components/MaintenanceBanner'
+import { useChatStore } from '../stores/chatStore'
+import { useCatPrefs } from '../stores/catPrefsStore'
+import WelcomeTour from '../components/cat/WelcomeTour'
+import CatEasterEgg from '../components/cat/CatEasterEgg'
 
 /** ¿El foco está en un campo donde se escribe? Ahí los atajos no se activan */
 function isTyping(e: KeyboardEvent): boolean {
@@ -30,7 +34,7 @@ function isTyping(e: KeyboardEvent): boolean {
 const EXTRA_KEYWORDS: Record<string, string> = {
   '/panel': 'inicio dashboard resumen', '/monitoring': 'alertas graficas metricas',
   '/processes': 'pm2 servicios', '/power': 'apagar encender wake', '/settings': 'ajustes usuarios seguridad copias espacio',
-  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad', '/modos': 'mantenimiento ahorro noche nocturno horario apagar encender temperatura', '/equipo': 'velocidad internet speedtest discos smart actualizaciones apt puertos router',
+  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad', '/comunidad': 'chat mensajes amigos pedir mods plugins solicitudes', '/modos': 'mantenimiento ahorro noche nocturno horario apagar encender temperatura', '/equipo': 'velocidad internet speedtest discos smart actualizaciones apt puertos router',
 }
 
 // ── Definición de los módulos de navegación ──────────────
@@ -79,6 +83,16 @@ const NAV_ITEMS: Array<{
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18"/><path d="M8 2v4M16 2v4"/><path d="M8 14h2M14 14h2M8 17h2"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'community', label: 'Comunidad', path: '/comunidad',
+    catMode: 'neutral', available: true, group: 'main',
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/>
       </svg>
     ),
   },
@@ -264,6 +278,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // Monitoreo global del Quesi-Cat (conecta alertas PM2/bots)
   useQuesiCatAlerts()
+  const loadCat = useCatPrefs((s) => s.load)
+  useEffect(() => { void loadCat() }, [loadCat])
 
   // ── Paleta (Ctrl+K) y atajos de teclado ─────────────────
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -326,9 +342,17 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   }, [location.pathname, setRouteMode])
 
   // ── Cerrar sesión ───────────────────────────────────────
+  // Contador de mensajes nuevos del chat
+  const chatUnread = useChatStore((s) => s.unread)
+  const refreshChat = useChatStore((s) => s.refresh)
+  useEffect(() => {
+    if (Date.now() - useChatStore.getState().loadedAt > 30_000) void refreshChat()
+    const t = setInterval(() => { if (!document.hidden) void refreshChat() }, 60_000)
+    return () => clearInterval(t)
+  }, [refreshChat])
+
   const handleLogout = () => {
-    sessionStorage.removeItem('token')
-    sessionStorage.removeItem('user')
+    logout()
     navigate('/login')
   }
 
@@ -443,6 +467,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                       <span className="sidebar-item-icon">{item.icon}</span>
                       {!collapsed && <span className="sidebar-item-label">{item.label}</span>}
                       {!collapsed && !item.available && <span className="sidebar-item-soon">Pronto</span>}
+                      {item.id === 'community' && chatUnread > 0 && !active && (
+                        <span className={collapsed ? 'sidebar-dot' : 'sidebar-badge'} aria-label={`${chatUnread} mensajes nuevos`}>{collapsed ? '' : chatUnread > 99 ? '99+' : chatUnread}</span>
+                      )}
                     </button>
                   )
                 })}
@@ -522,6 +549,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       >
         <MaintenanceBanner />
+        <WelcomeTour />
+        <CatEasterEgg />
         {children}
       </motion.main>
 

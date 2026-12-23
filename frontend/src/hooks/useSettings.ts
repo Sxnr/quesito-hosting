@@ -14,6 +14,8 @@ export interface UserProfile {
   last_login?: string | null
   permission_count?: number
   totp_enabled?: boolean
+  last_seen?: string | null
+  open_sessions?: number
 }
 
 export function useSettings() {

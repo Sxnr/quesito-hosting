@@ -18,6 +18,8 @@ export interface NotifyInput {
   link?: string | null
   game?: Game | null
   serverId?: number | null
+  /** Solo para esta persona */
+  userId?: number | null
 }
 
 export interface NotificationRow {
@@ -42,10 +44,10 @@ export class NotificationService {
   async push(n: NotifyInput): Promise<string | null> {
     try {
       const { rows } = await this.db.query<{ id: string }>(
-        `INSERT INTO notifications (kind, level, title, body, link, game, server_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        `INSERT INTO notifications (kind, level, title, body, link, game, server_id, user_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [n.kind, n.level ?? 'info', plain(n.title).slice(0, 200), plain(n.body ?? '').slice(0, 2000),
-          n.link ?? null, n.game ?? null, n.serverId ?? null],
+          n.link ?? null, n.game ?? null, n.serverId ?? null, n.userId ?? null],
       )
       const id = rows[0].id
       this.onNew?.({ ...n, id })
@@ -55,6 +57,13 @@ export class NotificationService {
 
   /** Condición SQL de lo que este usuario puede ver */
   private async scope(user: { id: number; role?: string }): Promise<{ where: string; params: unknown[] }> {
+    const base = await this.baseScope(user)
+    // Los avisos personales solo los ve su dueño (ni siquiera los admins ven los de otros)
+    const p = [...base.params, user.id]
+    return { where: `((n.user_id IS NULL AND ${base.where}) OR n.user_id = $${p.length})`, params: p }
+  }
+
+  private async baseScope(user: { id: number; role?: string }): Promise<{ where: string; params: unknown[] }> {
     if (user.role === 'admin') return { where: 'TRUE', params: [] }
     const parts: string[] = []
     const params: unknown[] = []

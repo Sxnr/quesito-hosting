@@ -27,7 +27,7 @@ const KINDS: [string, string][] = [
 
 const KIND_LABEL: Record<string, string> = Object.fromEntries(KINDS.filter(([k]) => k))
 
-export default function AuditSection() {
+export default function AuditSection({ user, onClearUser }: { user?: { id: number; username: string } | null; onClearUser?: () => void } = {}) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [more, setMore] = useState(false)
   const [kind, setKind] = useState('')
@@ -37,11 +37,12 @@ export default function AuditSection() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const userId = user?.id
   const load = useCallback(async (before?: number) => {
     setLoading(true)
     try {
       const { data } = await api.get<{ entries: Entry[]; more: boolean }>('/api/audit', {
-        params: { limit: 40, kind: kind || undefined, failed: failed ? 1 : undefined, q: search || undefined, before },
+        params: { limit: 40, kind: kind || undefined, failed: failed ? 1 : undefined, q: search || undefined, user: userId, before },
       })
       setEntries((prev) => (before ? [...prev, ...data.entries] : data.entries))
       setMore(data.more)
@@ -51,7 +52,7 @@ export default function AuditSection() {
     } finally {
       setLoading(false)
     }
-  }, [kind, failed, search])
+  }, [kind, failed, search, userId])
 
   useEffect(() => { void load() }, [load])
 
@@ -62,7 +63,7 @@ export default function AuditSection() {
   }, [q])
 
   return (
-    <div className="settings-card card">
+    <div className="settings-card card" id="audit">
       <div className="settings-card-header">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <path d="M9 5h11M9 12h11M9 19h11M4 5h.01M4 12h.01M4 19h.01" />
@@ -74,6 +75,13 @@ export default function AuditSection() {
       </div>
 
       <p className="audit-help">Todo lo que se cambió desde el panel: quién, desde qué IP, sobre qué servidor y si funcionó.</p>
+
+      {user && (
+        <div className="audit-user">
+          Mostrando solo lo que hizo <b>{user.username}</b>
+          <button className="btn btn-ghost btn-sm" onClick={onClearUser}>Ver todo</button>
+        </div>
+      )}
 
       <div className="audit-filters">
         <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filtrar por sección">

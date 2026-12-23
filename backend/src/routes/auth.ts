@@ -4,7 +4,7 @@
 // GET  /api/auth/me      → Verifica token y devuelve usuario
 // =========================================================
 
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import bcrypt from 'bcrypt'
 import { decrypt } from '../utils/secretBox'
 import { verify as verifyTotp, hashRecovery } from '../utils/totp'
@@ -62,7 +62,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
         return { need2fa: true, challenge }
       }
 
-      return await session(user)
+      return await session(user, request)
 
     } catch (err) {
       fastify.log.error(err)
@@ -73,8 +73,12 @@ export default async function authRoutes(fastify: FastifyInstance) {
     }
   })
 
-  async function session(user: UserRow) {
-    const token = fastify.jwt.sign({ id: user.id, username: user.username, role: user.role })
+  const clientIp = (r: FastifyRequest) =>
+    ((r.headers['cf-connecting-ip'] as string | undefined) || (r.headers['x-real-ip'] as string | undefined) || r.ip || '').slice(0, 64) || null
+
+  async function session(user: UserRow, request: FastifyRequest) {
+    const sid = await fastify.sessions.create(user, clientIp(request), String(request.headers['user-agent'] ?? ''))
+    const token = fastify.jwt.sign({ id: user.id, username: user.username, role: user.role, sid })
     await fastify.db.query('UPDATE users SET last_login = NOW() WHERE id = $1', [user.id])
     return { token, user: { id: user.id, username: user.username, role: user.role } }
   }
@@ -106,7 +110,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       const upd = await fastify.db.query(
         'UPDATE users SET totp_last_step = $1 WHERE id = $2 AND totp_last_step < $1', [step, u.id])
       if (!upd.rowCount) return bad()
-      return session(u)
+      return session(u, request)
     }
 
     // Código de recuperación (un solo uso)
@@ -115,7 +119,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
       'UPDATE users SET totp_recovery = array_remove(totp_recovery, $1) WHERE id = $2 AND $1 = ANY(totp_recovery)', [h, u.id])
     if (!upd.rowCount) return bad()
     request.log.warn(`Usuario ${u.username} entró con un código de recuperación`)
-    return session(u)
+    return session(u, request)
   })
 
   // ── GET /api/auth/me — verifica token activo ───────────
@@ -125,5 +129,32 @@ export default async function authRoutes(fastify: FastifyInstance) {
   }, async (request) => {
     // request.user viene del JWT decodificado
     return { user: request.user }
+  })
+
+  // ── Sesiones abiertas de mi cuenta ─────────────────────
+  const sidOf = (request: FastifyRequest) => (request.user as { sid?: string }).sid
+
+  fastify.get('/api/auth/sessions', { preHandler: [fastify.authenticate] }, async (request) => {
+    const u = request.user as { id: number }
+    return { sessions: await fastify.sessions.list(u.id, sidOf(request)) }
+  })
+
+  fastify.delete<{ Params: { sid: string } }>('/api/auth/sessions/:sid', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    const u = request.user as { id: number }
+    const ok = await fastify.sessions.revoke(u.id, request.params.sid)
+    if (!ok) return reply.status(404).send({ error: 'not_found', message: 'Esa sesión ya no está abierta' })
+    return { success: true }
+  })
+
+  fastify.post('/api/auth/sessions/others', { preHandler: [fastify.authenticate] }, async (request) => {
+    const u = request.user as { id: number }
+    return { closed: await fastify.sessions.revokeAll(u.id, sidOf(request)) }
+  })
+
+  fastify.post('/api/auth/logout', { preHandler: [fastify.authenticate] }, async (request) => {
+    const u = request.user as { id: number }
+    const sid = sidOf(request)
+    if (sid) await fastify.sessions.revoke(u.id, sid)
+    return { success: true }
   })
 }
