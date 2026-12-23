@@ -22,6 +22,7 @@ const NewsPage            = lazy(() => import('./pages/NewsPage'))
 const StatsPage           = lazy(() => import('./pages/StatsPage'))
 const HostPage            = lazy(() => import('./pages/HostPage'))
 const ModesPage           = lazy(() => import('./pages/ModesPage'))
+const CommunityPage       = lazy(() => import('./pages/CommunityPage'))
 const PowerPage           = lazy(() => import('./pages/PowerPage'))
 const DatabasesPage       = lazy(() => import('./pages/DatabasesPage'))
 const WebPage             = lazy(() => import('./pages/WebPage'))
@@ -97,6 +98,10 @@ export default function AppRouter() {
 
       <Route path="/novedades" element={
         <PrivateRoute><NewsPage /></PrivateRoute>
+      } />
+
+      <Route path="/comunidad" element={
+        <PrivateRoute><CommunityPage /></PrivateRoute>
       } />
 
       <Route path="/modos" element={

@@ -65,6 +65,9 @@ import statsRoutes from "./routes/stats";
 import hostRoutes from "./routes/host";
 import modesRoutes from "./routes/modes";
 import changesRoutes from "./routes/changes";
+import communityRoutes from "./routes/community";
+import { ChatService } from "./services/chat";
+import { ModRequestService } from "./services/modRequests";
 import { ChangeLog } from "./services/changes";
 import { LimitsService } from "./services/limits";
 import { treeUsage } from "./bots/processTree";
@@ -132,6 +135,8 @@ declare module "fastify" {
     userFromToken: (token: string | undefined) => Promise<DbUser | null>;
     perms: PermissionService;
     sessions: SessionService;
+    chat: ChatService;
+    modRequests: ModRequestService;
     minecraft: MinecraftManager;
     mcRouter: RouterService;
     ddns: DdnsService;
@@ -656,6 +661,13 @@ async function bootstrap() {
   });
   fastify.decorate("changes", changes);
 
+  // Comunidad: chat del panel y solicitudes de mods
+  const chat = new ChatService(fastify.db);
+  chat.notify = (userId, title, body) => { void notifications.push({ kind: "chat_mention", level: "info", userId, title, body, link: "/comunidad" }); };
+  setInterval(() => { void chat.prune(); }, 24 * 3600_000).unref();
+  fastify.decorate("chat", chat);
+  fastify.decorate("modRequests", new ModRequestService(fastify.db));
+
   // Eventos programados de Minecraft (usan Discord para anunciar)
   const mcEvents = new EventService(fastify.db, {
     inst: (id) => minecraft.getInstance_mem(id),
@@ -703,6 +715,7 @@ async function bootstrap() {
   await fastify.register(hostRoutes);
   await fastify.register(modesRoutes);
   await fastify.register(changesRoutes);
+  await fastify.register(communityRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
