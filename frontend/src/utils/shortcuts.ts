@@ -11,6 +11,7 @@ export const GO_KEYS: { key: string; label: string; path: string; adminOnly?: bo
   { key: 'w', label: 'Web Hosting', path: '/web', adminOnly: true },
   { key: 'd', label: 'Bases de datos', path: '/databases', adminOnly: true },
   { key: 'p', label: 'Procesos', path: '/processes', adminOnly: true },
+  { key: 'q', label: 'Equipo y red', path: '/equipo', adminOnly: true },
   { key: 'e', label: 'Energía', path: '/power', adminOnly: true },
   { key: 's', label: 'Configuración', path: '/settings' },
 ]

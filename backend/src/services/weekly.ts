@@ -30,7 +30,7 @@ export interface WeeklyStats {
 const KIND_LABEL: Record<string, string> = {
   cpu: 'CPU alta', ram: 'RAM alta', disk: 'disco casi lleno', temp: 'temperatura alta',
   mc_crash: 'caídas de Minecraft', terraria_crash: 'caídas de Terraria', teamspeak_crash: 'caídas de TeamSpeak',
-  bot_crash: 'caídas de bots', backup: 'problemas con backups', usage_spike: 'consumos raros',
+  bot_crash: 'caídas de bots', backup: 'problemas con backups', usage_spike: 'consumos raros', disk_health: 'problemas de disco',
 }
 
 /** Fecha local YYYY-MM-DD (para saber si ya se mandó esta semana) */

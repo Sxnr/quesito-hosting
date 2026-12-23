@@ -19,6 +19,10 @@
 #   nginx-site remove <id> <dominio>
 #   php-pool write <id> <puerto> <carpeta> [versión-php]
 #   php-pool remove <id>           (en todas las versiones)
+#   smart scan                     (discos que ve smartctl, en JSON)
+#   smart info <dispositivo>       (salud de un disco, en JSON)
+#   updates list                   (refresca y lista lo que se puede actualizar)
+#   updates apply                  (instala las actualizaciones, sin cambiar configs)
 # =========================================================
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -57,6 +61,12 @@ webroot() {
 site_file() { echo "completo-web-$1-$2"; }
 email()  { [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "correo inválido"; }
 cert_dir() { echo "/etc/letsencrypt/live/$1"; }
+# Solo discos de verdad: /dev/sda, /dev/nvme0n1, /dev/vda, /dev/mmcblk0…
+disk()   {
+  [[ "$1" =~ ^/dev/(sd[a-z]{1,2}|hd[a-z]|vd[a-z]{1,2}|xvd[a-z]{1,2}|nvme[0-9]{1,2}(n[0-9]{1,2})?|mmcblk[0-9]{1,2})$ ]] || die "disco inválido"
+  [[ -b "$1" || -c "$1" ]] || die "el disco no existe"
+}
+pkgmgr() { if command -v apt-get >/dev/null; then echo apt; elif command -v pacman >/dev/null; then echo pacman; elif command -v dnf >/dev/null; then echo dnf; else echo none; fi; }
 
 cmd=${1:-}; shift || true
 case "$cmd" in
@@ -205,6 +215,45 @@ CONF
       delete)
         command -v certbot >/dev/null && certbot delete --cert-name "$name" --non-interactive >/dev/null 2>&1 || true ;;
       *) die "ssl: usa issue, status o delete" ;;
+    esac ;;
+
+  smart)
+    command -v smartctl >/dev/null || die "smartctl no está instalado (apt install smartmontools)"
+    case "${1:-}" in
+      scan) smartctl --scan -j || true ;;
+      info) disk "${2:-}"; smartctl -a -j "$2" || true ;;   # el código de salida es una máscara de avisos
+      *) die "smart: usa scan o info" ;;
+    esac ;;
+
+  updates)
+    m=$(pkgmgr)
+    case "${1:-}" in
+      list)
+        case "$m" in
+          apt)
+            DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+            apt list --upgradable 2>/dev/null | awk -F'[/ ]' 'NR>1 && $1!="" { gsub(/\]/,"",$NF); print $1"|"$NF"|"$3 }' ;;
+          pacman)
+            if command -v checkupdates >/dev/null; then checkupdates 2>/dev/null | awk '{ print $1"|"$2"|"$4 }' || true
+            else pacman -Sy >/dev/null 2>&1 || true; pacman -Qu 2>/dev/null | awk '{ print $1"|"$2"|"$4 }' || true; fi ;;
+          dnf)
+            dnf -q check-update 2>/dev/null | awk 'NF==3 && $1 !~ /^(Last|Obsoleting)/ { print $1"||"$2 }' || true ;;
+          *) die "no se reconoce el gestor de paquetes" ;;
+        esac ;;
+      apply)
+        case "$m" in
+          apt)
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q
+            # --force-confold: nunca reemplaza archivos de configuración que cambiaste
+            apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+            apt-get -y -q autoremove ;;
+          pacman) pacman -Syu --noconfirm ;;
+          dnf) dnf -y upgrade ;;
+          *) die "no se reconoce el gestor de paquetes" ;;
+        esac
+        [[ -f /var/run/reboot-required ]] && echo "QUESITO_REBOOT_REQUIRED" || true ;;
+      *) die "updates: usa list o apply" ;;
     esac ;;
 
   *)

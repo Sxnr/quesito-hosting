@@ -61,6 +61,8 @@ import storageRoutes from "./routes/storage";
 import fleetRoutes from "./routes/fleet";
 import notificationRoutes from "./routes/notifications";
 import statsRoutes from "./routes/stats";
+import hostRoutes from "./routes/host";
+import { HostHealth } from "./services/hostHealth";
 import { ServerStats } from "./services/serverStats";
 import { Fleet } from "./services/fleet";
 import { NotificationService } from "./services/notifications";
@@ -139,6 +141,7 @@ declare module "fastify" {
     notifications: NotificationService;
     weekly: WeeklySummary;
     serverStats: ServerStats;
+    hostHealth: HostHealth;
     terraria: TerrariaManager;
     teamspeak: TeamSpeakManager;
     databases: DatabaseManager;
@@ -555,6 +558,15 @@ async function bootstrap() {
   serverStats.start();
   fastify.decorate("serverStats", serverStats);
 
+  // Equipo y red: velocidad de internet, salud de discos y actualizaciones
+  const hostHealth = new HostHealth(fastify.db, {
+    info: (m) => fastify.log.info(m),
+    error: (m) => fastify.log.error(m),
+  });
+  hostHealth.alert = (kind, level, message, meta) => monitor.alert(kind, level, message, meta);
+  hostHealth.start();
+  fastify.decorate("hostHealth", hostHealth);
+
   // Eventos programados de Minecraft (usan Discord para anunciar)
   const mcEvents = new EventService(fastify.db, {
     inst: (id) => minecraft.getInstance_mem(id),
@@ -599,6 +611,7 @@ async function bootstrap() {
   await fastify.register(fleetRoutes);
   await fastify.register(notificationRoutes);
   await fastify.register(statsRoutes);
+  await fastify.register(hostRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
@@ -651,6 +664,7 @@ async function bootstrap() {
     monitor.stop();
     weekly.stop();
     serverStats.stop();
+    hostHealth.stop();
     backupGuard.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga

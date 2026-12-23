@@ -88,7 +88,7 @@ export interface AlertMeta {
 const KIND_TITLE: Record<string, string> = {
   cpu: 'CPU alta', ram: 'RAM alta', disk: 'Disco casi lleno', temp: 'Temperatura alta',
   mc_crash: 'Minecraft se cayó', terraria_crash: 'Terraria se cayó', teamspeak_crash: 'TeamSpeak se cayó',
-  bot_crash: 'Un bot se cayó', backup: 'Problema con los backups', usage_spike: 'Gasta más que lo normal',
+  bot_crash: 'Un bot se cayó', backup: 'Problema con los backups', usage_spike: 'Gasta más que lo normal', disk_health: 'Un disco está fallando',
 }
 
 export class MonitorService {

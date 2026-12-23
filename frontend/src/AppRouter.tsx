@@ -20,6 +20,7 @@ const GamesPage           = lazy(() => import('./pages/GamesPage'))
 const MonitoringPage      = lazy(() => import('./pages/MonitoringPage'))
 const NewsPage            = lazy(() => import('./pages/NewsPage'))
 const StatsPage           = lazy(() => import('./pages/StatsPage'))
+const HostPage            = lazy(() => import('./pages/HostPage'))
 const PowerPage           = lazy(() => import('./pages/PowerPage'))
 const DatabasesPage       = lazy(() => import('./pages/DatabasesPage'))
 const WebPage             = lazy(() => import('./pages/WebPage'))
@@ -95,6 +96,10 @@ export default function AppRouter() {
 
       <Route path="/novedades" element={
         <PrivateRoute><NewsPage /></PrivateRoute>
+      } />
+
+      <Route path="/equipo" element={
+        <AdminRoute><HostPage /></AdminRoute>
       } />
 
       <Route path="/power" element={

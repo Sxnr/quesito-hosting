@@ -29,7 +29,7 @@ function isTyping(e: KeyboardEvent): boolean {
 const EXTRA_KEYWORDS: Record<string, string> = {
   '/panel': 'inicio dashboard resumen', '/monitoring': 'alertas graficas metricas',
   '/processes': 'pm2 servicios', '/power': 'apagar encender wake', '/settings': 'ajustes usuarios seguridad copias espacio',
-  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad',
+  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad', '/equipo': 'velocidad internet speedtest discos smart actualizaciones apt puertos router',
 }
 
 // ── Definición de los módulos de navegación ──────────────
@@ -186,6 +186,16 @@ const NAV_ITEMS: Array<{
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'host', label: 'Equipo y red', path: '/equipo',
+    catMode: 'neutral', available: true, group: 'system', adminOnly: true,
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 10l2 2 3-4 2 3 3-2"/>
       </svg>
     ),
   },
