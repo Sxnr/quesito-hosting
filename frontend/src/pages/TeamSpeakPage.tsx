@@ -6,6 +6,7 @@
 // =========================================================
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api, getApiError } from "../services/api";
 import { can, isAdmin, type Access } from "../utils/access";
@@ -606,7 +607,9 @@ export default function TeamSpeakPage() {
   const [servers, setServers] = useState<Server[] | null>(null);
   const [limits, setLimits] = useState<Limits>({ maxSlots: 32, maxServers: 10, version: "3" });
   const [ports, setPorts] = useState({ voice: [9987, 9996], files: [30033, 30042] });
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  // ?id= abre directo ese servidor (desde Ctrl+K o el dashboard)
+  const [selectedId, setSelectedId] = useState<number | null>(() => Number(params.get("id")) || null);
   const [tab, setTab] = useState<Tab>("live");
   const [showCreate, setShowCreate] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -617,7 +620,7 @@ export default function TeamSpeakPage() {
         setServers(r.data.servers);
         setLimits(r.data.limits);
         setPorts(r.data.ports);
-        setSelectedId((cur) => cur ?? r.data.servers[0]?.id ?? null);
+        setSelectedId((cur) => (cur && r.data.servers.some((s: { id: number }) => s.id === cur) ? cur : r.data.servers[0]?.id ?? null));
       })
       .catch((err) => {
         setServers([]);

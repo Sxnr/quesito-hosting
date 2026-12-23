@@ -1,0 +1,150 @@
+/* =========================================================
+   H3 — Paleta de comandos, atajos, acciones en grupo y widgets
+   ========================================================= */
+
+/* ── Botón "Buscar…" del menú lateral ───────────────────── */
+.sidebar-search {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 12px 10px; padding: 8px 10px;
+  background: var(--color-surface-2); color: var(--color-text-muted);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  font-size: var(--text-sm); cursor: pointer; text-align: left;
+  transition: border-color .15s, color .15s;
+}
+.sidebar-search:hover { border-color: var(--color-primary); color: var(--color-text); }
+.sidebar-search span { flex: 1; }
+.sidebar-search kbd, .cmdk kbd, .keys-help kbd {
+  font-family: var(--font-mono); font-size: 10.5px; line-height: 1;
+  padding: 3px 5px; border-radius: 4px;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-bottom-width: 2px; color: var(--color-text-muted);
+}
+.sidebar-search--collapsed { justify-content: center; margin: 0 8px 10px; padding: 8px 0; }
+
+/* ── Ventana ───────────────────────────────────────────── */
+.cmdk-backdrop {
+  position: fixed; inset: 0; z-index: 1000;
+  background: color-mix(in srgb, #000 45%, transparent);
+  backdrop-filter: blur(3px);
+  display: flex; justify-content: center; align-items: flex-start;
+  padding: 12vh 16px 16px;
+  animation: cmdk-fade .12s ease-out;
+}
+@keyframes cmdk-fade { from { opacity: 0 } to { opacity: 1 } }
+.cmdk {
+  width: min(620px, 100%); max-height: 70vh; display: flex; flex-direction: column;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 14px; box-shadow: 0 24px 64px rgba(0,0,0,.35); overflow: hidden;
+  animation: cmdk-pop .14s cubic-bezier(.16,1,.3,1);
+}
+@keyframes cmdk-pop { from { transform: translateY(-8px) scale(.98); opacity: 0 } to { transform: none; opacity: 1 } }
+.cmdk-input-wrap {
+  display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border); color: var(--color-text-muted);
+}
+.cmdk-input {
+  flex: 1; background: transparent; border: 0; outline: 0;
+  color: var(--color-text); font-size: 15px; min-width: 0;
+}
+.cmdk-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+.cmdk-group {
+  padding: 10px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--color-text-muted);
+}
+.cmdk-item {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 10px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--color-text); font-size: var(--text-sm); text-align: left; cursor: pointer;
+}
+.cmdk-item.on { background: var(--color-primary-dim); color: var(--color-primary); }
+.cmdk-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk-hint { flex-shrink: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.cmdk-empty { padding: 24px; text-align: center; color: var(--color-text-muted); font-size: var(--text-sm); }
+.cmdk-foot {
+  display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--color-border);
+  font-size: var(--text-xs); color: var(--color-text-muted);
+}
+.cmdk-foot kbd { margin-right: 3px; }
+
+/* ── Ayuda de atajos ───────────────────────────────────── */
+.keys-help {
+  width: min(640px, 100%); background: var(--color-surface);
+  border: 1px solid var(--color-border); border-radius: 14px;
+  padding: 18px 20px; box-shadow: 0 24px 64px rgba(0,0,0,.35);
+  animation: cmdk-pop .14s cubic-bezier(.16,1,.3,1);
+}
+.keys-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.keys-head h3 { margin: 0; font-size: 17px; }
+.keys-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.keys-cols h4 { margin: 0 0 8px; font-size: var(--text-sm); color: var(--color-text-muted); font-weight: 600; }
+.keys-cols h4 small { font-weight: 400; }
+.keys-cols dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.keys-cols dl > div { display: flex; align-items: center; gap: 10px; font-size: var(--text-sm); }
+.keys-cols dt { min-width: 74px; display: flex; gap: 3px; }
+.keys-cols dd { margin: 0; }
+.keys-note { margin: 14px 0 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+@media (max-width: 600px) { .keys-cols { grid-template-columns: 1fr; } }
+
+/* ── Dashboard: barra de widgets ───────────────────────── */
+.dash-tools { display: flex; justify-content: flex-end; gap: 8px; margin: -6px 0 14px; }
+.dash-custom {
+  margin-bottom: 18px; padding: 14px 16px;
+}
+.dash-custom h3 { margin: 0 0 4px; font-size: 15px; }
+.dash-custom p { margin: 0 0 10px; font-size: var(--text-sm); color: var(--color-text-muted); }
+.dash-widgets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dash-widgets li {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+.dash-widgets li.off { opacity: .55; }
+.dash-widgets label { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.dash-widgets small { color: var(--color-text-muted); }
+.dash-move { display: flex; gap: 4px; }
+.dash-move button {
+  width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text); cursor: pointer; line-height: 1;
+}
+.dash-move button:disabled { opacity: .35; cursor: default; }
+
+/* ── Widget: mis servidores + acciones en grupo ────────── */
+.fleet-card { padding: 14px 16px; margin-bottom: 18px; }
+.fleet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.fleet-head h3 { margin: 0; font-size: 15px; }
+.fleet-head small { color: var(--color-text-muted); font-weight: 400; margin-left: 6px; }
+.fleet-bulk { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fleet-bulk-count { font-size: var(--text-xs); color: var(--color-text-muted); margin-right: 4px; }
+.fleet-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.fleet-item {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  background: var(--color-surface-2); border: 1px solid var(--color-border);
+  border-radius: var(--radius-md); font-size: var(--text-sm); min-width: 0;
+}
+.fleet-item.sel { border-color: var(--color-primary); background: var(--color-primary-dim); }
+.fleet-item input { accent-color: var(--color-primary); flex-shrink: 0; }
+.fleet-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fleet-item-name {
+  background: none; border: 0; padding: 0; color: var(--color-text); font-weight: 600;
+  text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit;
+}
+.fleet-item-name:hover { color: var(--color-primary); text-decoration: underline; }
+.fleet-item-sub { font-size: var(--text-xs); color: var(--color-text-muted); }
+.fleet-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-text-muted); flex-shrink: 0; }
+.fleet-dot.on { background: var(--color-green); box-shadow: 0 0 0 3px var(--color-green-dim); }
+.fleet-dot.busy { background: var(--color-yellow); }
+.fleet-dot.bad { background: var(--color-red); }
+.fleet-empty { font-size: var(--text-sm); color: var(--color-text-muted); margin: 0; }
+.fleet-results { margin: 10px 0 0; padding: 8px 10px; border-radius: var(--radius-md); background: var(--color-surface-2); font-size: var(--text-xs); }
+.fleet-results ul { margin: 4px 0 0; padding-left: 18px; }
+.fleet-results .bad { color: var(--color-red); }
+.fleet-filter { display: flex; gap: 4px; }
+
+.cmdk-input, .cmdk-input:focus, .cmdk-input:focus-visible { outline: none; box-shadow: none; border: 0; padding: 0; }
+.dash-tools { margin-top: -18px; }
+.mobile-search-btn {
+  margin-left: auto; flex-shrink: 0; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface-2); color: var(--color-text);
+}
+@media (max-width: 860px) { .dash-tools { margin-top: 0; } }

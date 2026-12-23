@@ -58,6 +58,7 @@ import { mirrorCatchUp, mirrorDir } from "./utils/backupMirror";
 import { BackupGuard } from "./services/backupGuard";
 import backupGuardRoutes from "./routes/backupGuard";
 import storageRoutes from "./routes/storage";
+import fleetRoutes from "./routes/fleet";
 import { MonitorService } from "./services/monitor";
 import { RouterService } from "./minecraft/routerService";
 import { TerrariaManager } from "./terraria/TerrariaManager";
@@ -561,6 +562,7 @@ async function bootstrap() {
   await fastify.register(dbConsoleRoutes);
   await fastify.register(backupGuardRoutes);
   await fastify.register(storageRoutes);
+  await fastify.register(fleetRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);

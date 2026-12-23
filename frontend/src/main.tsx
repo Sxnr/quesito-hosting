@@ -38,6 +38,7 @@ import './styles/power.css'
 import './styles/databases.css'
 import './styles/games.css'
 import './styles/bots-h2.css'
+import './styles/h3.css'
 
 import App from './App'
 

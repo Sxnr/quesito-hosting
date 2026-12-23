@@ -13,6 +13,23 @@ import QuesiCat from '../components/QuesiCat'
 import { useQuesiCatStore, type QuesiCatRouteMode } from '../stores/quesiCatStore'
 import { useThemeStore } from '../stores/themeStore'
 import useQuesiCatAlerts from '../hooks/useQuesiCatAlerts'
+import CommandPalette, { type PaletteNav } from '../components/CommandPalette'
+import ShortcutsHelp from '../components/ShortcutsHelp'
+import { GO_KEYS } from '../utils/shortcuts'
+
+/** ¿El foco está en un campo donde se escribe? Ahí los atajos no se activan */
+function isTyping(e: KeyboardEvent): boolean {
+  const t = e.target as HTMLElement | null
+  if (!t) return false
+  const tag = t.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable
+}
+
+const EXTRA_KEYWORDS: Record<string, string> = {
+  '/panel': 'inicio dashboard resumen', '/monitoring': 'alertas graficas metricas',
+  '/processes': 'pm2 servicios', '/power': 'apagar encender wake', '/settings': 'ajustes usuarios seguridad copias espacio',
+  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente',
+}
 
 // ── Definición de los módulos de navegación ──────────────
 const MOBILE_QUERY = '(max-width: 860px)'
@@ -206,6 +223,35 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   // Monitoreo global del Quesi-Cat (conecta alertas PM2/bots)
   useQuesiCatAlerts()
 
+  // ── Paleta (Ctrl+K) y atajos de teclado ─────────────────
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const paletteNav: PaletteNav[] = [...NAV_ITEMS, ...BOTTOM_ITEMS.map(b => ({ ...b, adminOnly: false }))]
+    .filter(i => !('available' in i) || i.available)
+    .map(i => ({ label: i.label, path: i.path, adminOnly: 'adminOnly' in i ? !!i.adminOnly : false, keywords: EXTRA_KEYWORDS[i.path] }))
+
+  useEffect(() => {
+    let gAt = 0
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault(); setHelpOpen(false); setPaletteOpen(o => !o); return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e)) return
+      if (document.querySelector('[aria-modal="true"]')) return
+      if (e.key === '/') { e.preventDefault(); setPaletteOpen(true); return }
+      if (e.key === '?') { e.preventDefault(); setHelpOpen(true); return }
+      const k = e.key.toLowerCase()
+      if (k === 'g') { gAt = Date.now(); return }
+      if (gAt && Date.now() - gAt < 1200) {
+        gAt = 0
+        const hit = GO_KEYS.find(g => g.key === k && (!g.adminOnly || isAdminUser))
+        if (hit) { e.preventDefault(); navigate(hit.path) }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navigate, isAdminUser])
+
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_QUERY)
     const onChange = () => setIsMobile(mq.matches)
@@ -268,6 +314,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             ?? BOTTOM_ITEMS.find(i => location.pathname === i.path)?.label
             ?? 'Quesito Hosting'}
         </span>
+        <button className="mobile-search-btn" onClick={() => setPaletteOpen(true)} aria-label="Buscar y hacer">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+          </svg>
+        </button>
       </header>
       {drawerOpen && <div className="sidebar-backdrop" onClick={() => setDrawerOpen(false)} />}
 
@@ -311,6 +362,19 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             <QuesiCat />
           </motion.div>
         )}
+
+        <button
+          className={`sidebar-search ${collapsed ? 'sidebar-search--collapsed' : ''}`}
+          onClick={() => setPaletteOpen(true)}
+          title="Buscar y hacer (Ctrl+K)"
+          aria-label="Buscar y hacer (Ctrl+K)"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+          </svg>
+          {!collapsed && <span>Buscar…</span>}
+          {!collapsed && <kbd>Ctrl K</kbd>}
+        </button>
 
         <nav className="sidebar-nav" aria-label="Secciones">
           {NAV_GROUPS.map(group => {
@@ -415,6 +479,15 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       >
         {children}
       </motion.main>
+
+      {paletteOpen && <CommandPalette
+        onClose={() => setPaletteOpen(false)}
+        nav={paletteNav}
+        isAdmin={isAdminUser}
+        onLogout={handleLogout}
+        onShortcuts={() => setHelpOpen(true)}
+      />}
+      {helpOpen && <ShortcutsHelp onClose={() => setHelpOpen(false)} isAdmin={isAdminUser} />}
 
     </div>
   )
