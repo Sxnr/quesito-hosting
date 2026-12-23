@@ -3,6 +3,7 @@
 // Gestiona el proceso Java, consola y estado en tiempo real
 // =========================================================
 
+import { wrapCommand, describeLimits, limitsOf } from '../services/limits'
 import { diskLog } from '../utils/diskLog'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { EventEmitter } from 'events'
@@ -211,7 +212,9 @@ export class MinecraftInstance extends EventEmitter {
     this.log(`[Panel] Arrancando con ${javaBin} (${opts.argsFile ? `@${opts.argsFile}` : path.basename(opts.jarFile as string)}, ${opts.ramMb} MB)`)
 
     // Lanza el proceso Java en la carpeta del servidor
-    this.process = spawn(javaBin, javaArgs, {
+    const [runBin, runArgs] = wrapCommand('minecraft', this.id, javaBin, javaArgs)
+    if (runBin !== javaBin) this.log(`[Panel] Con límites: ${describeLimits(limitsOf('minecraft', this.id))}`)
+    this.process = spawn(runBin, runArgs, {
       cwd:   this.folderPath,
       stdio: ['pipe', 'pipe', 'pipe'],
     })

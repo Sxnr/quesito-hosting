@@ -63,6 +63,10 @@ import notificationRoutes from "./routes/notifications";
 import statsRoutes from "./routes/stats";
 import hostRoutes from "./routes/host";
 import modesRoutes from "./routes/modes";
+import changesRoutes from "./routes/changes";
+import { ChangeLog } from "./services/changes";
+import { LimitsService } from "./services/limits";
+import { treeUsage } from "./bots/processTree";
 import { ModesService } from "./services/modes";
 import { priv } from "./services/hostHealth";
 import { powerOff } from "./services/power";
@@ -147,6 +151,9 @@ declare module "fastify" {
     serverStats: ServerStats;
     hostHealth: HostHealth;
     modes: ModesService;
+    changes: ChangeLog;
+    limits: LimitsService;
+    fleet: Fleet;
     terraria: TerrariaManager;
     teamspeak: TeamSpeakManager;
     databases: DatabaseManager;
@@ -554,7 +561,9 @@ async function bootstrap() {
   fastify.decorate("weekly", weekly);
 
   // Estadísticas por servidor: calendario, ranking, disco y electricidad
-  const serverStats = new ServerStats(fastify.db, new Fleet(fastify), (kind, id) =>
+  const fleet = new Fleet(fastify);
+  fastify.decorate("fleet", fleet);
+  const serverStats = new ServerStats(fastify.db, fleet, (kind, id) =>
     kind === "minecraft" ? minecraft.pidOf(id)
       : kind === "terraria" ? terraria.pidOf(id)
         : kind === "teamspeak" ? teamspeak.pidOf(id)
@@ -573,7 +582,7 @@ async function bootstrap() {
   fastify.decorate("hostHealth", hostHealth);
 
   // Modos y horarios: mantenimiento, ahorro nocturno, apagado/encendido por horario
-  const modesFleet = new Fleet(fastify);
+  const modesFleet = fleet;
   const modes = new ModesService(fastify.db, {
     fleet: () => modesFleet.raw(),
     stop: (kind, id) => modesFleet.act(kind as FleetKind, id, "stop"),
@@ -587,6 +596,39 @@ async function bootstrap() {
   modes.start();
   monitor.tempLimit = () => modes.tempLimit();
   fastify.decorate("modes", modes);
+
+  // Límites de CPU/RAM por servidor
+  const limits = new LimitsService(fastify.db, {
+    pidOf: (kind, id) => kind === "minecraft" ? minecraft.pidOf(id) : kind === "terraria" ? terraria.pidOf(id) : kind === "teamspeak" ? teamspeak.pidOf(id) : null,
+    usage: async (pid) => treeUsage(pid),
+    restart: (kind, id) => fleet.act(kind as FleetKind, id, "restart"),
+    name: async (kind, id) => (await fleet.raw()).find((s) => s.kind === kind && s.id === id)?.name ?? `${kind} #${id}`,
+    alert: (kind, level, message, meta) => monitor.alert(kind, level, message, meta as Parameters<typeof monitor.alert>[3]),
+    log: (m) => fastify.log.info(m),
+  });
+  await limits.init();
+  limits.start();
+  fastify.decorate("limits", limits);
+
+  // Bitácora de cambios: cómo deshacer cada tipo de ajuste
+  const changes = new ChangeLog(fastify.db);
+  changes.register("monitor", { label: "Monitoreo", read: async () => monitor.getSettings(), write: (_t, v) => monitor.saveSettings(v as never) });
+  changes.register("modes", { label: "Modos y horarios", read: async () => structuredClone(modes.settings), write: (_t, v) => modes.saveSettings(v as never) });
+  changes.register("energy", { label: "Consumo eléctrico", read: () => serverStats.energySettings(), write: (_t, v) => serverStats.saveEnergy(v as never) });
+  changes.register("host", { label: "Equipo y red", read: () => hostHealth.settings(), write: (_t, v) => hostHealth.saveSettings(v as never) });
+  changes.register("limits", {
+    label: "Límites",
+    read: async (t) => { const [k, id] = t.split(":"); return limits.get(k, Number(id)); },
+    write: (t, v) => { const [k, id] = t.split(":"); return limits.set(k, Number(id), v as never); },
+    targetName: async (t) => { const [k, id] = t.split(":"); return (await fleet.raw()).find((s) => s.kind === k && s.id === Number(id))?.name ?? null; },
+  });
+  changes.register("mc_stability", {
+    label: "Estabilidad",
+    read: (t) => fastify.mcStability.settings(Number(t)),
+    write: (t, v) => fastify.mcStability.update(Number(t), v as never),
+    targetName: async (t) => (await minecraft.getInstance(Number(t)).catch(() => null))?.name ?? null,
+  });
+  fastify.decorate("changes", changes);
 
   // Eventos programados de Minecraft (usan Discord para anunciar)
   const mcEvents = new EventService(fastify.db, {
@@ -634,6 +676,7 @@ async function bootstrap() {
   await fastify.register(statsRoutes);
   await fastify.register(hostRoutes);
   await fastify.register(modesRoutes);
+  await fastify.register(changesRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
@@ -688,6 +731,7 @@ async function bootstrap() {
     serverStats.stop();
     hostHealth.stop();
     modes.stop();
+    limits.stop();
     backupGuard.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga

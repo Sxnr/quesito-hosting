@@ -3,6 +3,7 @@
 // (Vanilla o TShock): consola, jugadores y estado.
 // =========================================================
 
+import { wrapCommand, describeLimits, limitsOf } from '../services/limits'
 import { diskLog } from '../utils/diskLog'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { EventEmitter } from 'events'
@@ -48,7 +49,9 @@ export class TerrariaInstance extends EventEmitter {
     this.setStatus('starting')
     this.log(`[Panel] Arrancando ${opts.flavor === 'tshock' ? 'TShock' : 'Terraria'}...`)
 
-    const p = spawn(opts.bin, opts.args, {
+    const [runBin, runArgs] = wrapCommand('terraria', this.id, opts.bin, opts.args)
+    if (runBin !== opts.bin) this.log(`[Panel] Con límites: ${describeLimits(limitsOf('terraria', this.id))}`)
+    const p = spawn(runBin, runArgs, {
       cwd: opts.cwd,
       env: { ...process.env, ...opts.env },
       stdio: ['pipe', 'pipe', 'pipe'],

@@ -3,6 +3,7 @@
 // estado, registro (con secretos tapados) y usuarios conectados.
 // =========================================================
 
+import { wrapCommand, describeLimits, limitsOf } from '../services/limits'
 import { diskLog } from '../utils/diskLog'
 import { spawn, type ChildProcess } from 'child_process'
 import { EventEmitter } from 'events'
@@ -61,7 +62,9 @@ export class TeamSpeakInstance extends EventEmitter {
     this.setStatus('starting')
     this.log('[Panel] Arrancando TeamSpeak...')
 
-    const p = spawn(opts.bin, opts.args, {
+    const [runBin, runArgs] = wrapCommand('teamspeak', this.id, opts.bin, opts.args)
+    if (runBin !== opts.bin) this.log(`[Panel] Con límites: ${describeLimits(limitsOf('teamspeak', this.id))}`)
+    const p = spawn(runBin, runArgs, {
       cwd: opts.cwd,
       env: { ...process.env, LD_LIBRARY_PATH: opts.cwd, TS3SERVER_LICENSE: 'accept', LANG: 'C.UTF-8' },
       stdio: ['ignore', 'pipe', 'pipe'],

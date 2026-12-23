@@ -9,6 +9,7 @@ import UserAccessModal from '../components/settings/UserAccessModal'
 import SecuritySection from '../components/settings/SecuritySection'
 import TwoFactorSection from '../components/settings/TwoFactorSection'
 import AuditSection from '../components/settings/AuditSection'
+import ChangesSection from '../components/settings/ChangesSection'
 import StorageSection from '../components/settings/StorageSection'
 import { toast } from '../components/Toast'
 import { api, getApiError } from '../services/api'
@@ -373,6 +374,7 @@ export default function SettingsPage() {
             {profile?.role === 'admin' && <StorageSection />}
 
             {/* Registro de actividad — solo admin */}
+            {profile?.role === 'admin' && <ChangesSection />}
             {profile?.role === 'admin' && <AuditSection />}
           </div>
         )}

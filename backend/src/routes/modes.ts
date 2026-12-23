@@ -21,7 +21,7 @@ export default async function modesRoutes(fastify: FastifyInstance) {
   fastify.get("/api/modes", admin, async () => fastify.modes.status());
 
   fastify.put<{ Body: Partial<ModesSettings> }>("/api/modes", admin, async (request) => {
-    await fastify.modes.saveSettings(request.body ?? {});
+    await fastify.changes.track(request.user as { id: number; username?: string }, "modes", "", () => fastify.modes.saveSettings(request.body ?? {}));
     return fastify.modes.status();
   });
 

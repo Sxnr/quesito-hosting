@@ -43,7 +43,7 @@ export default async function hostRoutes(fastify: FastifyInstance) {
   }));
 
   fastify.put<{ Body: Partial<HealthSettings> }>("/api/host/settings", admin, async (request) => ({
-    settings: await h().saveSettings(request.body ?? {}),
+    settings: await fastify.changes.track(request.user as { id: number; username?: string }, "host", "", () => h().saveSettings(request.body ?? {})),
   }));
 
   fastify.get<{ Querystring: { days?: string } }>("/api/host/speedtests", admin, async (request) =>

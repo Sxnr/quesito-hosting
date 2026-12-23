@@ -8,6 +8,8 @@ import { useState } from 'react'
 import DashboardLayout from '../layouts/DashboardLayout'
 import { useProcesses } from '../hooks/useProcesses'
 import { toast } from '../components/Toast'
+import LimitsCard from '../components/LimitsCard'
+import { explainProcess, explainService } from '../utils/processInfo'
 
 // Traduce el estado de un proceso a texto legible
 const statusLabel: Record<string, string> = {
@@ -108,6 +110,7 @@ export default function ProcessesPage() {
                         {svc.status}
                       </span>
                     </div>
+                    {explainService(svc.name) && <p className="service-hint">{explainService(svc.name)}</p>}
 
                     {/* PID si está activo */}
                     {svc.pid && (
@@ -199,6 +202,7 @@ export default function ProcessesPage() {
                           {/* Nombre del proceso */}
                           <td>
                             <span className="process-name">{proc.name}</span>
+                            {explainProcess(proc.name) && <span className="process-hint">{explainProcess(proc.name)}</span>}
                           </td>
                           {/* Usuario */}
                           <td>
@@ -235,6 +239,8 @@ export default function ProcessesPage() {
             </table>
           </div>
         </div>
+
+        <LimitsCard />
 
       </div>
     </DashboardLayout>

@@ -341,3 +341,27 @@
 @media (max-width: 860px) {
   .maint-banner { margin: var(--space-4) var(--space-4) 0; }
 }
+
+/* ── Procesos explicados y límites ─────────────────────── */
+.process-hint { display: block; max-width: 340px; margin-top: 2px; font-size: 11px; color: var(--color-text-muted); white-space: normal; line-height: 1.35; }
+.service-hint { margin: 6px 0 0; font-size: var(--text-xs); color: var(--color-text-muted); line-height: 1.4; }
+.lim-card { padding: var(--space-6); display: flex; flex-direction: column; gap: 4px; }
+.lim-row { display: grid; grid-template-columns: minmax(140px, 1fr) 130px 120px 110px auto auto; gap: 12px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+.lim-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.lim-field .input { height: 34px; padding: 0 10px; }
+.lim-check { margin: 0 0 8px; white-space: nowrap; }
+.lim-row .hp-port-name { align-self: center; }
+@media (max-width: 860px) {
+  .lim-row { grid-template-columns: 1fr 1fr; }
+  .lim-row .hp-port-name { grid-column: 1 / -1; }
+}
+.chg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.chg-list li { padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+.chg-list li:last-child { border-bottom: 0; }
+.chg-undone { opacity: .6; }
+.chg-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.chg-head b { font-size: var(--text-sm); }
+.chg-head small { font-size: var(--text-xs); color: var(--color-text-muted); margin-right: auto; }
+.chg-diff { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.chg-diff code { font-family: var(--font-mono); color: var(--color-text); }
+.chg-diff b { color: var(--color-text); font-weight: 600; }

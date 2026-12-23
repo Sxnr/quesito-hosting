@@ -42,6 +42,6 @@ export default async function statsRoutes(fastify: FastifyInstance) {
   fastify.get("/api/stats/energy", admin, async () => fastify.serverStats.energy());
 
   fastify.put<{ Body: Partial<EnergySettings> }>("/api/stats/energy", admin, async (request) =>
-    ({ settings: await fastify.serverStats.saveEnergy(request.body ?? {}) }),
+    ({ settings: await fastify.changes.track(request.user as { id: number; username?: string }, "energy", "", () => fastify.serverStats.saveEnergy(request.body ?? {})) }),
   );
 }

@@ -194,7 +194,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 |---|---|
 | **H1 — Juegos** ✅ | Jugadores, estadísticas, herramientas de mundo, versiones, proxy, tienda de mundos, estabilidad |
 | **H2 — Bots, web, bases y archivos** ✅ | Panel de bots de Discord, runtimes, deploy web, SQL, backups fuera de casa, papelera |
-| **H3 — Uso diario, avisos, estadísticas, servidor y red** | Ctrl+K, widgets, campanita, uptime, salud de discos, mantenimiento |
+| **H3 — Uso diario, avisos, estadísticas, servidor y red** ✅ | Ctrl+K, widgets, campanita, uptime, salud de discos, mantenimiento |
 | **H4 — Seguridad, comunidad y Quesi-Cat** | Sesiones, avisos de login, accesorios, sonidos, tour |
 
 ## 🎮 Fase H1 — Juegos
@@ -250,28 +250,28 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **Limpieza de disco** con un clic.
 
 ## 📊 Fase H3 — Uso diario, avisos, estadísticas, servidor y red
-- [ ] **Paleta de comandos (Ctrl+K)**.
-- [ ] **Acciones en grupo** (encender, apagar, respaldar varios).
-- [ ] **Widgets del dashboard** a gusto.
-- [ ] **Atajos de teclado**.
-- [ ] **Campanita de notificaciones** que lleva a donde vino cada aviso.
-- [ ] **Resumen semanal** a Discord.
-- [ ] **Muro de novedades**, ordenado y fácil de leer.
-- [ ] **Historial de uptime** estilo calendario.
-- [ ] **Ranking de consumo** con aviso cuando un servidor usa más de lo normal.
-- [ ] **Proyección de disco**.
-- [ ] **Consumo eléctrico** estimado.
-- [ ] **Speedtest** programado.
-- [ ] **Salud de los discos (SMART)**.
-- [ ] **Actualizaciones del sistema** con un botón (paquetes del sistema, no solo Debian).
-- [ ] **Prueba de puertos desde afuera**.
-- [ ] **Modo mantenimiento**.
-- [ ] **Modo ahorro nocturno**.
-- [ ] **Encender y apagar el equipo por horario**.
-- [ ] **Alertas de temperatura** de día y de noche.
-- [ ] **Bitácora de cambios** con deshacer.
-- [ ] **Límites de RAM y CPU** por servidor.
-- [ ] **Explicación en simple** de cada proceso.
+- [x] **Paleta de comandos (Ctrl+K)**: buscar páginas, servidores y acciones.
+- [x] **Acciones en grupo** (encender, apagar, reiniciar, respaldar varios a la vez).
+- [x] **Widgets del dashboard** a gusto (se guardan en tu cuenta).
+- [x] **Atajos de teclado** (`?` muestra la lista, `G` + letra para ir a cada sección).
+- [x] **Campanita de notificaciones** que lleva a donde vino cada aviso (los amigos solo ven los de sus servidores).
+- [x] **Resumen semanal** a Discord (lunes en la mañana).
+- [x] **Muro de novedades**, ordenado por día y con buscador.
+- [x] **Historial de uptime** estilo calendario (30 y 90 días).
+- [x] **Ranking de consumo** con aviso cuando un servidor usa más de lo normal.
+- [x] **Proyección de disco** (cuándo se llenaría).
+- [x] **Consumo eléctrico** estimado, con precio del kWh.
+- [x] **Prueba de velocidad** programada, con historial (contra Cloudflare).
+- [x] **Salud de los discos (SMART)** con aviso diario (necesita `smartmontools`).
+- [x] **Actualizaciones del sistema** con un botón (apt, pacman o dnf), con aviso si hay que reiniciar.
+- [x] **Puertos de cada servidor** y si están escuchando; prueba desde internet en Minecraft.
+- [x] **Modo mantenimiento**: silencia avisos, pausa tareas y auto-reinicios, cartel para todos.
+- [x] **Modo ahorro nocturno**: apaga servidores vacíos y los vuelve a prender; CPU en ahorro opcional.
+- [x] **Encender y apagar el equipo por horario** (reloj de la placa, `rtcwake`).
+- [x] **Alertas de temperatura** con un límite distinto de noche.
+- [x] **Bitácora de cambios** con deshacer (y rehacer).
+- [x] **Límites de RAM y CPU** por servidor (núcleos, prioridad baja, RAM máxima).
+- [x] **Explicación en simple** de cada proceso y servicio.
 
 ## 🛡️ Fase H4 — Seguridad, comunidad y Quesi-Cat
 - [ ] **Sesiones activas** y cerrar sesión a distancia.
