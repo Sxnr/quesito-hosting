@@ -195,7 +195,7 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 | **H1 — Juegos** ✅ | Jugadores, estadísticas, herramientas de mundo, versiones, proxy, tienda de mundos, estabilidad |
 | **H2 — Bots, web, bases y archivos** ✅ | Panel de bots de Discord, runtimes, deploy web, SQL, backups fuera de casa, papelera |
 | **H3 — Uso diario, avisos, estadísticas, servidor y red** ✅ | Ctrl+K, widgets, campanita, uptime, salud de discos, mantenimiento |
-| **H4 — Seguridad, comunidad y Quesi-Cat** | Sesiones, avisos de login, accesorios, sonidos, tour |
+| **H4 — Seguridad, comunidad y Quesi-Cat** ✅ | Sesiones, avisos de login, accesorios, sonidos, tour |
 
 ## 🎮 Fase H1 — Juegos
 
@@ -274,17 +274,17 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **Explicación en simple** de cada proceso y servicio.
 
 ## 🛡️ Fase H4 — Seguridad, comunidad y Quesi-Cat
-- [ ] **Sesiones activas** y cerrar sesión a distancia.
-- [ ] **Aviso de login** desde un lugar nuevo.
-- [ ] **Registro de lo que hizo cada amigo**.
-- [ ] **Solicitudes de mods**.
-- [ ] **Chat del panel**.
-- [ ] **Quesi-Cat que reacciona** al estado de los servidores.
-- [ ] **Quesi-Cat según la hora y las fechas**.
-- [ ] **Accesorios** de Quesi-Cat a elección.
-- [ ] **Sonidos opcionales**.
-- [ ] **Tour de bienvenida**.
-- [ ] **Easter egg** (código Konami).
+- [x] **Sesiones activas** y cerrar sesión a distancia.
+- [x] **Aviso de login** desde un lugar nuevo.
+- [x] **Registro de lo que hizo cada amigo**.
+- [x] **Solicitudes de mods**: el amigo busca y pide; quien tiene «Archivos» lo instala con un clic.
+- [x] **Chat del panel** con menciones `@nombre` que avisan en la campanita.
+- [x] **Quesi-Cat que reacciona** al estado de los servidores.
+- [x] **Quesi-Cat según la hora y las fechas**.
+- [x] **Accesorios** de Quesi-Cat a elección.
+- [x] **Sonidos opcionales**.
+- [x] **Tour de bienvenida**.
+- [x] **Easter egg** (código Konami).
 
 ### Para más adelante
 - Perfil de amigo · Informe mensual en PDF · Panel instalable en el celular (PWA) · Más juegos.
