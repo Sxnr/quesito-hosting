@@ -57,11 +57,15 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
   const [build, setBuild] = useState('')
   const [dir, setDir] = useState('')
   const [token, setToken] = useState('')
+  const [envText, setEnvText] = useState('')
+  const [envDirty, setEnvDirty] = useState(false)
   const [secret, setSecret] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [openLog, setOpenLog] = useState<{ id: number; text: string } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const filled = useRef(false)
+  const envDirtyRef = useRef(false)
+  useEffect(() => { envDirtyRef.current = envDirty }, [envDirty])
 
   const load = useCallback(async () => {
     try {
@@ -71,6 +75,8 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
         filled.current = true
         setBranch(d.branch ?? ''); setBuild(d.buildCommand ?? ''); setDir(d.publishDir ?? '')
       }
+      // Los valores nunca vuelven al navegador: se muestran tapados
+      if (!envDirtyRef.current) setEnvText((d.buildEnvNames ?? []).map(n => `${n}=••••••`).join('\n'))
     } catch { /* el sitio se pudo borrar */ }
   }, [site.id])
 
@@ -101,8 +107,10 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
     setBusy(true)
     try {
       await saveDeploy(site.id, { branch: branch.trim() || null, buildCommand: build.trim() || null, publishDir: dir.trim() || null,
-        ...(token.trim() ? { token: token.trim() } : {}) })
-      toast.success(token.trim() ? 'Token actualizado y ajustes guardados' : 'Ajustes de publicación guardados'); setToken(''); await load()
+        ...(token.trim() ? { token: token.trim() } : {}),
+        ...(envDirty ? { buildEnv: envText } : {}) })
+      toast.success(token.trim() ? 'Token actualizado y ajustes guardados' : 'Ajustes de publicación guardados')
+      setToken(''); setEnvDirty(false); envDirtyRef.current = false; await load()
     } catch (e) { toast.error(getApiError(e, 'No se pudo guardar')) }
     finally { setBusy(false) }
   }
@@ -110,6 +118,14 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
   const publish = async () => {
     setBusy(true)
     try {
+      // Lo que se cambió y no se guardó se guarda antes de publicar
+      const changed = !st || branch.trim() !== (st.branch ?? '') || build.trim() !== (st.buildCommand ?? '')
+        || dir.trim() !== (st.publishDir ?? '') || envDirty || !!token.trim()
+      if (changed) {
+        await saveDeploy(site.id, { branch: branch.trim() || null, buildCommand: build.trim() || null, publishDir: dir.trim() || null,
+          ...(token.trim() ? { token: token.trim() } : {}), ...(envDirty ? { buildEnv: envText } : {}) })
+        setToken(''); setEnvDirty(false); envDirtyRef.current = false
+      }
       const r = await deployNow(site.id)
       toast.success(r.state === 'queued' ? 'Hay una publicación en curso: se hace otra al terminar' : 'Publicando…')
       await load()
@@ -206,6 +222,16 @@ export default function WebSiteSettings({ site, onChanged }: { site: WebSite; on
               <label className="form-group">
                 <span className="form-label">Token nuevo <small>(solo repos privados, si venció)</small></span>
                 <input className="input mono" type="password" autoComplete="off" value={token} placeholder="github_pat_…" onChange={e => setToken(e.target.value)} />
+              </label>
+              <label className="form-group ws-env">
+                <span className="form-label">Variables del build <small>(lo que va en tu .env, por ejemplo VITE_SUPABASE_URL)</small></span>
+                <textarea className="input mono" rows={4} spellCheck={false} value={envText}
+                  placeholder={'VITE_SUPABASE_URL=https://xxxx.supabase.co\nVITE_SUPABASE_ANON_KEY=eyJ…'}
+                  onChange={e => { setEnvText(e.target.value); setEnvDirty(true) }} />
+                <small className="ws-env-hint">
+                  Pega tu <code>.env</code>. Se guardan cifradas y no se vuelven a mostrar (salen como ••••••; déjalas así para mantenerlas).
+                  Ojo: en React/Vite todo lo que empieza con <code>VITE_</code> termina visible en la página: pon solo claves públicas, como la <i>anon key</i> de Supabase, nunca la <i>service_role</i>.
+                </small>
               </label>
             </div>
             <div className="ws-presets">

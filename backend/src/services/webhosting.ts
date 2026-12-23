@@ -34,6 +34,7 @@ export interface SiteRow {
   deploy_branch?: string | null
   build_command?: string | null
   deploy_secret_enc?: string | null
+  build_env_enc?: string | null
   php_enabled: boolean
   php_version: string | null
   fpm_port: number | null
@@ -49,7 +50,7 @@ export interface SiteRow {
 // (para emitir y renovar certificados); con SSL y certificado, el puerto 80
 // solo redirige a https. Igual que deploy/sin-root/quesito-helper.
 export function buildNginxConf(
-  site: Pick<SiteRow, 'id' | 'name' | 'root_dir' | 'php_enabled' | 'fpm_port' | 'ssl'>,
+  site: Pick<SiteRow, 'id' | 'name' | 'root_dir' | 'php_enabled' | 'fpm_port' | 'ssl'> & Partial<Pick<SiteRow, 'build_command'>>,
   cert: { fullchain: string; privkey: string } | null,
   acmeDir = WEB_MODULE_CONFIG.acmeDir,
 ): string {
@@ -61,7 +62,8 @@ export function buildNginxConf(
     `    root ${site.root_dir};`,
     `    index index.html index.htm index.php;`,
     `    location / {`,
-    `        try_files $uri $uri/ =404;`,
+    // Sitios con build (React, Vue…): las rutas de la app caen en index.html
+    `        try_files $uri $uri/ ${isSpa(site) ? '/index.html' : '=404'};`,
     `    }`,
     // Archivos ocultos (.git, .env, papelera, versiones…) nunca se sirven.
     // Va antes que PHP: nginx usa la primera regla que calza.
@@ -179,9 +181,15 @@ export function publishedRoot(site: Pick<SiteRow, 'root_dir' | 'publish_dir'>): 
   return fs.existsSync(full) && fs.statSync(full).isDirectory() ? full : site.root_dir
 }
 
+/** Sitio construido (tiene comando de build): se sirve como app de una página */
+export function isSpa(site: Partial<Pick<SiteRow, 'build_command'>>): boolean {
+  return !!site.build_command?.trim()
+}
+
 /** El sitio sin el secreto del webhook (para mandarlo al navegador) */
-export function publicSite<T extends Partial<SiteRow>>(site: T): Omit<T, 'deploy_secret_enc'> & { deploy_webhook: boolean } {
-  const { deploy_secret_enc, ...rest } = site
+export function publicSite<T extends Partial<SiteRow>>(site: T): Omit<T, 'deploy_secret_enc' | 'build_env_enc'> & { deploy_webhook: boolean } {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { deploy_secret_enc, build_env_enc, ...rest } = site
   return { ...rest, deploy_webhook: !!deploy_secret_enc }
 }
 
@@ -244,7 +252,7 @@ export class WebHostingManager extends EventEmitter {
     // Sin root: el helper genera el archivo con datos validados
     if (!isRoot()) {
       helper(['nginx-site', 'write', String(site.id), site.name, root,
-        site.php_enabled ? String(site.fpm_port) : '0', site.ssl ? '1' : '0'])
+        site.php_enabled ? String(site.fpm_port) : '0', site.ssl ? '1' : '0', isSpa(site) ? '1' : '0'])
       return
     }
     fs.writeFileSync(this.nginxConfPath(site.id, site.name), buildNginxConf({ ...site, root_dir: root }, certPaths(site.name)))

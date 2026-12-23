@@ -59,3 +59,22 @@ test('repos privados: token en la URL y errores en simple', async () => {
   assert.match(gitErrorText(raw, true), /token/)
   assert.ok(!gitErrorText(`fatal: algo raro en https://u:${fake}@github.com/x`, true).includes(fake))
 })
+
+test('variables del build: leer un .env pegado', async () => {
+  const { parseBuildEnv } = await import('../src/services/webDeploy')
+  const env = parseBuildEnv('# comentario\nVITE_SUPABASE_URL=https://x.supabase.co\nexport VITE_KEY="abc=def"\n\nOTRA=\'hola mundo\'\n')
+  assert.deepEqual(env, { VITE_SUPABASE_URL: 'https://x.supabase.co', VITE_KEY: 'abc=def', OTRA: 'hola mundo' })
+  assert.throws(() => parseBuildEnv('PATH=/tmp'))
+  assert.throws(() => parseBuildEnv('NODE_OPTIONS=--require x'))
+  assert.throws(() => parseBuildEnv('esto no es una variable'))
+  assert.throws(() => parseBuildEnv('1MAL=x'))
+})
+
+test('sitios con build se sirven como app (rutas a index.html)', async () => {
+  const { buildNginxConf, isSpa } = await import('../src/services/webhosting')
+  const base = { id: 1, name: 'a.test', root_dir: '/srv/a', php_enabled: false, fpm_port: 0, ssl: false }
+  assert.equal(isSpa({ build_command: 'npm ci && npm run build' }), true)
+  assert.equal(isSpa({ build_command: null }), false)
+  assert.match(buildNginxConf({ ...base, build_command: 'npm run build' }, null), /try_files \$uri \$uri\/ \/index\.html;/)
+  assert.match(buildNginxConf(base, null), /try_files \$uri \$uri\/ =404;/)
+})

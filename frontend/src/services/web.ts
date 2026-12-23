@@ -32,7 +32,7 @@ export interface WebDeployStatus {
   git: boolean
   head: { branch: string | null; commit: string | null; message: string | null; remote: string | null }
   webhook: boolean; path: string
-  branch: string | null; buildCommand: string | null; publishDir: string | null
+  branch: string | null; buildCommand: string | null; publishDir: string | null; buildEnvNames?: string[]
   running: boolean; deploys: WebDeploy[]
 }
 
@@ -42,7 +42,7 @@ export const setSitePhp = (id: number, enabled: boolean, version: string | null)
   api.put<{ success: boolean; site: WebSite }>(`/api/web/${id}/php`, { enabled, version }).then(r => r.data.site)
 export const getDeploy = (id: number) =>
   api.get<WebDeployStatus>(`/api/web/${id}/deploy`).then(r => r.data)
-export const saveDeploy = (id: number, body: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null }) =>
+export const saveDeploy = (id: number, body: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null; buildEnv?: string }) =>
   api.put(`/api/web/${id}/deploy`, body).then(r => r.data)
 export const deployNow = (id: number) =>
   api.post<{ success: boolean; state: 'started' | 'queued' }>(`/api/web/${id}/deploy`, {}).then(r => r.data)

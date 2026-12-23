@@ -88,8 +88,10 @@ case "$cmd" in
     file=$(site_file "$id" "$name")
     case "$sub" in
       write)
-        root=${4:-}; php=${5:-0}; ssl=${6:-0}
+        root=${4:-}; php=${5:-0}; ssl=${6:-0}; spa=${7:-0}
         webroot "$root"
+        fallback='=404'
+        if [[ "$spa" == 1 ]]; then fallback='/index.html'; fi
         if [[ "$php" == 0 ]]; then
           phpblock='    location ~ \.php$ { return 403; }'
         else
@@ -103,7 +105,7 @@ case "$cmd" in
         body="    root $root;
     index index.html index.htm index.php;
     location / {
-        try_files \$uri \$uri/ =404;
+        try_files \$uri \$uri/ $fallback;
     }
     location ~ /\\.(?!well-known) { return 404; }
 $phpblock

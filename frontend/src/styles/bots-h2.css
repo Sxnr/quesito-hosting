@@ -172,6 +172,10 @@
 .ws-form { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 12px; }
 .ws-form .form-group { margin: 0; min-width: 0; }
 .ws-form .form-label small { text-transform: none; letter-spacing: 0; opacity: .7; }
+.ws-env { grid-column: 1 / -1; }
+.ws-env textarea { resize: vertical; min-height: 88px; font-size: var(--text-xs); }
+.ws-env-hint { font-size: var(--text-xs); color: var(--color-text-faint); line-height: 1.5; }
+.ws-env-hint code { font-family: var(--font-mono); color: var(--color-text-muted); }
 .input.mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 .ws-hook, .ws-history { border-top: 1px solid var(--color-divider); margin-top: 18px; padding-top: 14px; }
 .ws-hook h4, .ws-history h4 { margin: 0 0 6px; font-size: var(--text-sm); }

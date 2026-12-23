@@ -11,7 +11,7 @@ import path from 'path'
 import crypto from 'crypto'
 import { spawn, execFileSync } from 'child_process'
 import type { Pool } from 'pg'
-import { encrypt } from '../utils/secretBox'
+import { encrypt, decrypt } from '../utils/secretBox'
 import { PUBLISH_DIR, GIT_ENV, repoWithToken, gitErrorText, hideCredentials, type WebHostingManager, type SiteRow } from './webhosting'
 
 export const BRANCH = /^[\w./-]{1,100}$/
@@ -24,10 +24,43 @@ export const webHookPath = (id: number) => `/api/hooks/github/web/${id}`
 // Lo que hereda el build: nada de los secretos del panel
 const SAFE_ENV = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY',
   'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'NODE_USE_ENV_PROXY']
-function buildEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { CI: 'true', NODE_ENV: 'production' }
+// Sin NODE_ENV=production: si no, "npm ci" se salta las devDependencies (Vite, TypeScript…)
+// y el build falla. Cada herramienta pone su propio modo producción al construir.
+function buildEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { CI: 'true' }
   for (const k of SAFE_ENV) if (process.env[k] !== undefined) env[k] = process.env[k]
-  return env
+  return { ...env, ...extra }
+}
+
+// Nombres que no se dejan pisar desde las variables del build
+const RESERVED_ENV = new Set(['PATH', 'HOME', 'CI', 'NODE_OPTIONS', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'SHELL', 'USER', 'PWD'])
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/
+const bad = (message: string) => Object.assign(new Error(message), { statusCode: 400 })
+
+/** Lee un .env pegado: NOMBRE=valor por línea; ignora comentarios y "export "; quita comillas */
+export function parseBuildEnv(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const line of text.split(/\r?\n/)) {
+    const t = line.trim()
+    if (!t || t.startsWith('#')) continue
+    const m = /^(?:export\s+)?([^=\s]+)\s*=\s*(.*)$/.exec(t)
+    if (!m) throw bad(`Línea no válida: «${t.slice(0, 40)}». Usa NOMBRE=valor`)
+    const [, k, rawV] = m
+    if (!ENV_NAME.test(k)) throw bad(`Nombre de variable no válido: ${k.slice(0, 40)}`)
+    if (RESERVED_ENV.has(k.toUpperCase())) throw bad(`${k} la pone el panel, no se puede cambiar`)
+    let v = rawV
+    const quoted = v.length > 1 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))
+    if (quoted) v = v.slice(1, -1)
+    if (v.length > 8000) throw bad(`El valor de ${k} es demasiado largo`)
+    out[k] = v
+  }
+  if (Object.keys(out).length > 100) throw bad('Máximo 100 variables')
+  return out
+}
+
+function siteBuildEnv(site: SiteRow): Record<string, string> {
+  try { return site.build_env_enc ? JSON.parse(decrypt(site.build_env_enc)) as Record<string, string> : {} }
+  catch { return {} }
 }
 
 // Quita usuario:token de una URL de git antes de mostrarla
@@ -74,6 +107,7 @@ export class WebDeployService {
       branch: site.deploy_branch ?? null,
       buildCommand: site.build_command ?? null,
       publishDir: site.publish_dir ?? null,
+      buildEnvNames: Object.keys(siteBuildEnv(site)),
       running: this.running.has(id),
       deploys: rows,
     }
@@ -84,7 +118,7 @@ export class WebDeployService {
     return rows[0]?.output ?? null
   }
 
-  async configure(id: number, patch: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null }) {
+  async configure(id: number, patch: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null; buildEnv?: string | null }) {
     const site = await this.web.getSite(id)
     if (!site) throw Object.assign(new Error('Sitio no encontrado'), { statusCode: 404 })
     // Token nuevo (o vencido): se reescribe la URL del remoto
@@ -109,10 +143,18 @@ export class WebDeployService {
       if (d && !PUBLISH_DIR.test(d)) throw Object.assign(new Error('Carpeta no válida (por ejemplo: dist, public o build)'), { statusCode: 400 })
       vals.push(d); sets.push(`publish_dir = $${vals.length}`)
     }
+    if (typeof patch.buildEnv === 'string') {
+      // Vacío = borrar todas. Un valor "••••" = mantener el que ya estaba
+      const prev = siteBuildEnv(site)
+      const next = parseBuildEnv(patch.buildEnv)
+      for (const [k, v] of Object.entries(next)) if (/^•+$/.test(v) && k in prev) next[k] = prev[k]
+      vals.push(Object.keys(next).length ? encrypt(JSON.stringify(next)) : null); sets.push(`build_env_enc = $${vals.length}`)
+    }
     if (!sets.length) return
     vals.push(id)
     await this.db.query(`UPDATE web_sites SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals)
-    if (patch.publishDir !== undefined) await this.web.republish(id)
+    // La carpeta publicada y el modo app (rutas a index.html) van en la config de nginx
+    if (patch.publishDir !== undefined || patch.buildCommand !== undefined) await this.web.republish(id)
   }
 
   /** Activa el webhook: devuelve el secreto UNA vez */
@@ -173,7 +215,7 @@ export class WebDeployService {
       log(`Versión publicada: ${head.commit} · ${head.message ?? ''}`)
       if (site.build_command) {
         log(`\n$ ${site.build_command}`)
-        await this.shell(site.root_dir, site.build_command, log)
+        await this.shell(site.root_dir, site.build_command, log, siteBuildEnv(site))
       }
       if (site.publish_dir) {
         const full = path.join(site.root_dir, site.publish_dir)
@@ -197,9 +239,9 @@ export class WebDeployService {
     return ok
   }
 
-  private shell(cwd: string, cmd: string, log: (s: string) => void): Promise<void> {
+  private shell(cwd: string, cmd: string, log: (s: string) => void, extra: Record<string, string> = {}): Promise<void> {
     return new Promise((resolve, reject) => {
-      const child = spawn('sh', ['-c', cmd], { cwd, env: buildEnv(), detached: true })
+      const child = spawn('sh', ['-c', cmd], { cwd, env: buildEnv(extra), detached: true })
       const timer = setTimeout(() => {
         try { process.kill(-child.pid!, 'SIGKILL') } catch { /* ya terminó */ }
         reject(new Error('El build tardó más de 15 minutos y se cortó'))

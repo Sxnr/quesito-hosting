@@ -56,11 +56,11 @@ export default async function webDeployRoutes(fastify: FastifyInstance) {
   })
 
   // ── Rama, comando de build y carpeta publicada ──────────
-  fastify.put<{ Params: { id: string }; Body: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null } }>(
+  fastify.put<{ Params: { id: string }; Body: { branch?: string | null; buildCommand?: string | null; publishDir?: string | null; token?: string | null; buildEnv?: string | null } }>(
     '/api/web/:id/deploy', admin, async (request, reply) => {
       try {
         const b = request.body ?? {}
-        await deploys.configure(idOf(request.params), { branch: b.branch, buildCommand: b.buildCommand, publishDir: b.publishDir, token: b.token })
+        await deploys.configure(idOf(request.params), { branch: b.branch, buildCommand: b.buildCommand, publishDir: b.publishDir, token: b.token, buildEnv: b.buildEnv })
         return { success: true }
       } catch (err) { return fail(reply, err) }
     })
