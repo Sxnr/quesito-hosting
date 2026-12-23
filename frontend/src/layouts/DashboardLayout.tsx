@@ -17,6 +17,7 @@ import CommandPalette, { type PaletteNav } from '../components/CommandPalette'
 import ShortcutsHelp from '../components/ShortcutsHelp'
 import { GO_KEYS } from '../utils/shortcuts'
 import NotificationBell from '../components/NotificationBell'
+import MaintenanceBanner from '../components/MaintenanceBanner'
 
 /** ¿El foco está en un campo donde se escribe? Ahí los atajos no se activan */
 function isTyping(e: KeyboardEvent): boolean {
@@ -29,7 +30,7 @@ function isTyping(e: KeyboardEvent): boolean {
 const EXTRA_KEYWORDS: Record<string, string> = {
   '/panel': 'inicio dashboard resumen', '/monitoring': 'alertas graficas metricas',
   '/processes': 'pm2 servicios', '/power': 'apagar encender wake', '/settings': 'ajustes usuarios seguridad copias espacio',
-  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad', '/equipo': 'velocidad internet speedtest discos smart actualizaciones apt puertos router',
+  '/web': 'sitios paginas php', '/databases': 'sql postgres mysql', '/bots': 'discord', '/juegos': 'proximamente', '/novedades': 'cambios changelog actualizaciones mejoras', '/estadisticas': 'calendario uptime consumo ranking disco luz electricidad', '/modos': 'mantenimiento ahorro noche nocturno horario apagar encender temperatura', '/equipo': 'velocidad internet speedtest discos smart actualizaciones apt puertos router',
 }
 
 // ── Definición de los módulos de navegación ──────────────
@@ -186,6 +187,16 @@ const NAV_ITEMS: Array<{
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'modes', label: 'Modos y horarios', path: '/modos',
+    catMode: 'neutral', available: true, group: 'system', adminOnly: true,
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
       </svg>
     ),
   },
@@ -510,6 +521,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       >
+        <MaintenanceBanner />
         {children}
       </motion.main>
 

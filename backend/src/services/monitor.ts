@@ -11,6 +11,7 @@
 import os from 'os'
 import axios from 'axios'
 import type { Pool } from 'pg'
+import { inMaintenance } from '../utils/maintenance'
 import { getCpuUsage, getCpuTemp, getDiskUsage, netRate, type NetState } from './system'
 import type { MinecraftManager } from '../minecraft/MinecraftManager'
 import type { BotManager } from '../bots/BotManager'
@@ -88,7 +89,7 @@ export interface AlertMeta {
 const KIND_TITLE: Record<string, string> = {
   cpu: 'CPU alta', ram: 'RAM alta', disk: 'Disco casi lleno', temp: 'Temperatura alta',
   mc_crash: 'Minecraft se cayó', terraria_crash: 'Terraria se cayó', teamspeak_crash: 'TeamSpeak se cayó',
-  bot_crash: 'Un bot se cayó', backup: 'Problema con los backups', usage_spike: 'Gasta más que lo normal', disk_health: 'Un disco está fallando',
+  bot_crash: 'Un bot se cayó', backup: 'Problema con los backups', usage_spike: 'Gasta más que lo normal', disk_health: 'Un disco está fallando', night_saver: 'Ahorro nocturno', power_schedule: 'Apagado programado',
 }
 
 export class MonitorService {
@@ -258,7 +259,7 @@ export class MonitorService {
     await this.checkThreshold('cpu', row.cpu, this.settings.cpuPct, '%')
     await this.checkThreshold('ram', row.ram_pct, this.settings.ramPct, '%')
     await this.checkThreshold('disk', this.diskPct, this.settings.diskPct, '%')
-    if (row.temp !== null) await this.checkThreshold('temp', row.temp, this.settings.tempC, '°C')
+    if (row.temp !== null) await this.checkThreshold('temp', row.temp, this.tempLimit?.() ?? this.settings.tempC, '°C')
 
     this.checkBots()
   }
@@ -394,7 +395,12 @@ export class MonitorService {
 
   // ── Envío ─────────────────────────────────────────────
 
+  /** Umbral de temperatura de ahora (lo pone el modo noche); null = el normal */
+  tempLimit: (() => number | null) | null = null
+
   async alert(kind: string, level: 'alert' | 'resolved' | 'info', message: string, meta: AlertMeta = {}): Promise<boolean> {
+    // En mantenimiento no se avisa nada (ni campanita ni Discord)
+    if (kind !== 'test' && inMaintenance()) return false
     // La campanita del panel recibe el aviso aunque Discord esté apagado
     if (kind !== 'test' && this.notify) {
       void this.notify({

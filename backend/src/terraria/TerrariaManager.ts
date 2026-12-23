@@ -9,6 +9,7 @@
 //   <serversDir>/<folder>/serverconfig.txt  (lo genera el panel al arrancar)
 // =========================================================
 
+import { inMaintenance } from '../utils/maintenance'
 import { removeLogs } from '../utils/diskLog'
 import { syncToServer as syncPlugins } from './plugins'
 import fs from 'fs'
@@ -352,6 +353,7 @@ export class TerrariaManager {
   private async autoRestart(id: number, inst: TerrariaInstance): Promise<void> {
     const row = await this.get(id).catch(() => null)
     if (!row?.auto_restart) return
+    if (inMaintenance()) return
     const d = this.crashGuard.crashed(id)
     if (d.action === 'give_up') {
       inst.log(`[Panel] Se cayó ${d.crashes} veces en ${d.windowMin} min: se deja apagado. Revisa la consola.`, 'ERROR')

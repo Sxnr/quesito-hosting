@@ -8,6 +8,7 @@
 // guardar con el servidor encendido.
 // =========================================================
 
+import { inMaintenance } from '../utils/maintenance'
 import { removeLogs } from '../utils/diskLog'
 import fs from 'fs'
 import path from 'path'
@@ -345,6 +346,7 @@ export class TeamSpeakManager {
   private async autoRestart(id: number, inst: TeamSpeakInstance): Promise<void> {
     const row = await this.get(id).catch(() => null)
     if (!row?.auto_restart) return
+    if (inMaintenance()) return
     const d = this.crashGuard.crashed(id)
     if (d.action === 'give_up') {
       inst.log(`[Panel] Se cayó ${d.crashes} veces en ${d.windowMin} min: se deja apagado. Revisa el registro.`, 'ERROR')

@@ -8,6 +8,7 @@
 // archivos: botFiles.ts · apagar procesos: processTree.ts
 // =========================================================
 
+import { inMaintenance } from '../utils/maintenance'
 import { diskLog, removeLogs } from '../utils/diskLog'
 import { EventEmitter } from 'events'
 import { spawn, execSync, execFileSync, type ChildProcess } from 'child_process'
@@ -517,6 +518,12 @@ export class BotManager {
         rt.status = 'offline'
         rt.emit('status', rt.status)
         this.pushLog(id, `${tag} Detenido.`)
+        return
+      }
+      if (inMaintenance()) {
+        rt.status = 'crashed'
+        rt.emit('status', rt.status)
+        this.pushLog(id, `${tag} Salió (code=${code ?? signal}). Modo mantenimiento: no se reinicia solo.`)
         return
       }
       // Crash → reinicio con backoff + protección anti bucle

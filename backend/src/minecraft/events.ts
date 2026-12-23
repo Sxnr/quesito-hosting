@@ -13,6 +13,7 @@
 // permite cerrar el evento igual (o enseguida si ya pasó su hora).
 // =========================================================
 
+import { inMaintenance } from '../utils/maintenance'
 import { Cron } from 'croner'
 import type { Pool } from 'pg'
 import { MC_CONFIG } from '../config/minecraft'
@@ -228,7 +229,7 @@ export class EventService {
       const start = new Cron(row.cron, { timezone: MC_CONFIG.timezone, protect: true }, async () => {
         const fresh = await this.get(row.id)
         if (!fresh) { this.disarm(row.id); return }
-        if (fresh.enabled && !fresh.active_until) await this.begin(fresh, {})
+        if (fresh.enabled && !fresh.active_until && !inMaintenance()) await this.begin(fresh, {})
         this.armReminder(row.id)
       })
       this.jobs.set(row.id, { start, remind: null, end: prevEnd })

@@ -76,7 +76,7 @@ export class Fleet {
     return out
   }
 
-  private async act(kind: FleetKind, id: number, action: FleetAction): Promise<string> {
+  async act(kind: FleetKind, id: number, action: FleetAction): Promise<string> {
     const a = this.app
     if (action === 'backup') {
       const svc = kind === 'minecraft' ? a.mcBackups : kind === 'terraria' ? a.trBackups : kind === 'teamspeak' ? a.tsBackups : a.botBackups

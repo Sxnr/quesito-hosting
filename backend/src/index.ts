@@ -62,9 +62,13 @@ import fleetRoutes from "./routes/fleet";
 import notificationRoutes from "./routes/notifications";
 import statsRoutes from "./routes/stats";
 import hostRoutes from "./routes/host";
+import modesRoutes from "./routes/modes";
+import { ModesService } from "./services/modes";
+import { priv } from "./services/hostHealth";
+import { powerOff } from "./services/power";
 import { HostHealth } from "./services/hostHealth";
 import { ServerStats } from "./services/serverStats";
-import { Fleet } from "./services/fleet";
+import { Fleet, type FleetKind } from "./services/fleet";
 import { NotificationService } from "./services/notifications";
 import { WeeklySummary } from "./services/weekly";
 import { MonitorService } from "./services/monitor";
@@ -142,6 +146,7 @@ declare module "fastify" {
     weekly: WeeklySummary;
     serverStats: ServerStats;
     hostHealth: HostHealth;
+    modes: ModesService;
     terraria: TerrariaManager;
     teamspeak: TeamSpeakManager;
     databases: DatabaseManager;
@@ -567,6 +572,22 @@ async function bootstrap() {
   hostHealth.start();
   fastify.decorate("hostHealth", hostHealth);
 
+  // Modos y horarios: mantenimiento, ahorro nocturno, apagado/encendido por horario
+  const modesFleet = new Fleet(fastify);
+  const modes = new ModesService(fastify.db, {
+    fleet: () => modesFleet.raw(),
+    stop: (kind, id) => modesFleet.act(kind as FleetKind, id, "stop"),
+    start: (kind, id) => modesFleet.act(kind as FleetKind, id, "start"),
+    helper: (args) => priv(args, 30_000),
+    powerOff: () => powerOff(),
+    alert: (kind, level, message, meta) => monitor.alert(kind, level, message, meta),
+    log: (m) => fastify.log.info(m),
+  });
+  await modes.init();
+  modes.start();
+  monitor.tempLimit = () => modes.tempLimit();
+  fastify.decorate("modes", modes);
+
   // Eventos programados de Minecraft (usan Discord para anunciar)
   const mcEvents = new EventService(fastify.db, {
     inst: (id) => minecraft.getInstance_mem(id),
@@ -612,6 +633,7 @@ async function bootstrap() {
   await fastify.register(notificationRoutes);
   await fastify.register(statsRoutes);
   await fastify.register(hostRoutes);
+  await fastify.register(modesRoutes);
   await fastify.register(adminerRoutes);
   await fastify.register(webhostingRoutes);
   await fastify.register(webDeployRoutes);
@@ -665,6 +687,7 @@ async function bootstrap() {
     weekly.stop();
     serverStats.stop();
     hostHealth.stop();
+    modes.stop();
     backupGuard.stop();
     await mcRouter.stop().catch(() => {});
     // Que nada se reencienda solo mientras se apaga
