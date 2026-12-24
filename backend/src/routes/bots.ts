@@ -71,9 +71,9 @@ export default async function botsRoutes(fastify: FastifyInstance) {
       }
     })
 
-  // ── Eliminar (solo admin) ───────────────────────────
+  // ── Eliminar (admin o dueño del bot) ────────────────
   fastify.delete<{ Params: { id: string } }>(
-    '/api/bots/:id', { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
+    '/api/bots/:id', { preHandler: [fastify.requireServer('bot', 'owner')] }, async (request, reply) => {
   
       const id = parseInt(request.params.id)
       if (isNaN(id)) return reply.status(400).send({ error: 'invalid_id' })

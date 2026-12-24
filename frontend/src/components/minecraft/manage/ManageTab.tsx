@@ -33,6 +33,8 @@ const HOURS = [{ h: 2, label: "2 h" }, { h: 6, label: "6 h" }, { h: 24, label: "
 export default function ManageTab({ instance, reload }: Props) {
   const navigate = useNavigate();
   const admin = isAdmin();
+  // Duración y versión: también el dueño del servidor (clonar crea uno nuevo: solo admin)
+  const owner = can(instance.access, "owner");
   const canManage = can(instance.access, "manage");
   const running = instance.status !== "offline";
   const base = `/api/minecraft/${instance.id}`;
@@ -92,7 +94,7 @@ export default function ManageTab({ instance, reload }: Props) {
   return (
     <div className="mg">
       {/* ── Temporal ── */}
-      {(left || admin) && (
+      {(left || owner) && (
         <section className={`mg-card ${left ? "mg-card--temp" : ""}`}>
           <h3>⏳ Duración</h3>
           {left ? (
@@ -100,7 +102,7 @@ export default function ManageTab({ instance, reload }: Props) {
           ) : (
             <p>Es <b>permanente</b>. Si lo conviertes en temporal, se borrará solo cuando termine el tiempo.</p>
           )}
-          {admin && (
+          {owner && (
             <div className="mg-row">
               <span className="pl-muted">{left ? "Cambiar a:" : "Volver temporal por:"}</span>
               {HOURS.map((h) => (
@@ -116,7 +118,7 @@ export default function ManageTab({ instance, reload }: Props) {
       )}
 
       {/* ── Versión ── */}
-      {admin && instance.edition === "java" && (
+      {owner && instance.edition === "java" && (
         <section className="mg-card">
           <h3>🔄 Cambiar versión</h3>
           {imported ? (

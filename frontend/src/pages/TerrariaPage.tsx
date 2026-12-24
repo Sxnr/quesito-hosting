@@ -529,7 +529,7 @@ function Network({ server, onSaved, range }: { server: Server; onSaved: (s: Serv
 
 // Qué pestañas puede abrir cada nivel
 function tabAllowed(tab: string, s: Server): boolean {
-  if (tab === "network") return s.access === "admin";
+  if (tab === "network") return can(s.access, "owner");
   if (tab === "settings" || tab === "worlds" || tab === "backups" || tab === "schedules") return can(s.access, "manage");
   if (tab === "files") return can(s.access, "files");
   if (tab === "plugins") return can(s.access, "files") && s.flavor === "tshock";
@@ -660,7 +660,7 @@ export default function TerrariaPage() {
                       {s.status === "starting" && (
                         <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(s, "stop")} disabled={!!busy}><IconStop size={11} />Detener</button>
                       )}
-                      {s.status === "offline" && s.access === "admin" && (
+                      {s.status === "offline" && can(s.access, "owner") && (
                         <button className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon" onClick={() => remove(s)} title="Eliminar servidor" aria-label="Eliminar servidor"><IconTrash size={14} /></button>
                       )}
                     </div>
@@ -678,7 +678,7 @@ export default function TerrariaPage() {
                       ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["worlds", "Mundos"], ["backups", "Backups"], ["schedules", "Tareas"]] : []),
                       ...(can(selected.access, "files") && selected.flavor === "tshock" ? [["plugins", "Plugins"]] : []),
                       ...(can(selected.access, "files") ? [["files", "Archivos"]] : []),
-                      ...(selected.access === "admin" ? [["network", "Dominio"]] : []),
+                      ...(can(selected.access, "owner") ? [["network", "Dominio"]] : []),
                     ] as [typeof tab, string][]).map(([id, label]) => (
                       <button key={id} className={`mcd-tab ${tab === id ? "mcd-tab--active" : ""}`} onClick={() => setTab(id)}>
                         {label}

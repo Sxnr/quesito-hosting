@@ -594,7 +594,7 @@ function Network({ server, onSaved, ports }: { server: Server; onSaved: (s: Serv
 type Tab = "live" | "log" | "settings" | "admin" | "backups" | "schedules" | "files" | "network";
 
 function tabAllowed(tab: Tab, s: Server): boolean {
-  if (tab === "network") return s.access === "admin";
+  if (tab === "network") return can(s.access, "owner");
   if (tab === "settings" || tab === "admin" || tab === "backups" || tab === "schedules") return can(s.access, "manage");
   if (tab === "files") return can(s.access, "files");
   return true;
@@ -716,7 +716,7 @@ export default function TeamSpeakPage() {
                       {s.status === "starting" && (
                         <button className="mc-btn mc-btn--danger mc-btn--sm" onClick={() => act(s, "stop")} disabled={!!busy}><IconStop size={11} />Detener</button>
                       )}
-                      {s.status === "offline" && s.access === "admin" && (
+                      {s.status === "offline" && can(s.access, "owner") && (
                         <button className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon" onClick={() => remove(s)} title="Eliminar servidor" aria-label="Eliminar servidor"><IconTrash size={14} /></button>
                       )}
                     </div>
@@ -734,7 +734,7 @@ export default function TeamSpeakPage() {
                       ["log", "Registro"],
                       ...(can(selected.access, "manage") ? [["settings", "Ajustes"], ["admin", "Administración"], ["backups", "Backups"], ["schedules", "Tareas"]] : []),
                       ...(can(selected.access, "files") ? [["files", "Archivos"]] : []),
-                      ...(selected.access === "admin" ? [["network", "Dominio"]] : []),
+                      ...(can(selected.access, "owner") ? [["network", "Dominio"]] : []),
                     ] as [Tab, string][]).map(([id, label]) => (
                       <button key={id} className={`mcd-tab ${tab === id ? "mcd-tab--active" : ""}`} onClick={() => setTab(id)}>{label}</button>
                     ))}

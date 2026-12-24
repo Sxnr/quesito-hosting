@@ -3,7 +3,9 @@
 // ---------------------------------------------------------
 // Los admin pueden todo. Un usuario "viewer" (amigo) solo ve y
 // maneja los servidores que un admin le asignó, con un nivel:
-//   view < operate < manage < files
+//   view < operate < manage < files < owner
+// "owner" (Dueño) puede todo sobre ESE servidor, como un admin, pero
+// no lo global (crear servidores, usuarios, secretos, router).
 // El rol y los permisos se leen de la base de datos (con una caché
 // corta), así que quitar un permiso o borrar un usuario aplica al
 // instante, aunque su token siga vigente.
@@ -12,12 +14,12 @@
 import type { Pool } from 'pg'
 
 export type Game = 'minecraft' | 'terraria' | 'bot' | 'teamspeak'
-export type Level = 'view' | 'operate' | 'manage' | 'files'
+export type Level = 'view' | 'operate' | 'manage' | 'files' | 'owner'
 export type Access = Level | 'admin'
 
 export const GAMES: Game[] = ['minecraft', 'terraria', 'teamspeak', 'bot']
-export const LEVELS: Level[] = ['view', 'operate', 'manage', 'files']
-const RANK: Record<Access, number> = { view: 1, operate: 2, manage: 3, files: 4, admin: 99 }
+export const LEVELS: Level[] = ['view', 'operate', 'manage', 'files', 'owner']
+const RANK: Record<Access, number> = { view: 1, operate: 2, manage: 3, files: 4, owner: 5, admin: 99 }
 
 export function atLeast(access: Access | null | undefined, need: Level): boolean {
   return !!access && RANK[access] >= RANK[need]

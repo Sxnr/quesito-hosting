@@ -2,6 +2,7 @@
 // Minecraft · detalle de instancia — pestaña Configuración
 // =========================================================
 
+import { can } from "../../../utils/access";
 import { useState, useEffect } from "react";
 import { api } from "../../../services/api";
 import WorldImportButton from "../WorldImportButton";
@@ -157,7 +158,7 @@ export default function ConfigTab({
   const [javaPath, setJavaPath] = useState(instance.java_path ?? "");
   const [publicListed, setPublicListed] = useState(!!instance.public_listed);
   const [autoRestart, setAutoRestart] = useState(!!instance.auto_restart);
-  const hostAdmin = instance.access === undefined || instance.access === "admin";
+  const hostAdmin = instance.access === undefined || can(instance.access, "owner");
   const [runtimes, setRuntimes] = useState<{ major: number; path: string; label: string }[]>([]);
 
   useEffect(() => {

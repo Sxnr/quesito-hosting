@@ -72,7 +72,7 @@ export default async function minecraftManageRoutes(fastify: FastifyInstance) {
   );
 
   fastify.put<Id & { Body: { software: string; version: string; backup?: boolean; force?: boolean } }>(
-    "/api/minecraft/:id/version", { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
+    "/api/minecraft/:id/version", { preHandler: [fastify.requireServer("minecraft", "owner")] }, async (request, reply) => {
       try {
         const id = Number(request.params.id);
         const { row, running } = await load(request.params.id);
@@ -91,7 +91,7 @@ export default async function minecraftManageRoutes(fastify: FastifyInstance) {
     },
   );
 
-  fastify.put<Id & { Body: { hours: number | null } }>("/api/minecraft/:id/expiry", { preHandler: [fastify.requireAdmin] }, async (request, reply) => {
+  fastify.put<Id & { Body: { hours: number | null } }>("/api/minecraft/:id/expiry", { preHandler: [fastify.requireServer("minecraft", "owner")] }, async (request, reply) => {
     try {
       await load(request.params.id);
       const at = expiryFrom(request.body?.hours);

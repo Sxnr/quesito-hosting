@@ -10,7 +10,7 @@ import { PlayersError } from "../minecraft/players";
 import type { WizardSettings } from "../minecraft/manage";
 import { expiryFrom } from "./minecraftManage";
 import { MC_CONFIG } from "../config/minecraft";
-import { atLeast } from "../services/permissions";
+import { atLeast, type Access } from "../services/permissions";
 import { asError, errMsg } from '../utils/errors';
 
 
@@ -129,7 +129,7 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
   fastify.delete<{ Params: { id: string } }>(
     "/api/minecraft/:id",
     {
-      preHandler: [fastify.requireAdmin],
+      preHandler: [fastify.requireServer("minecraft", "owner")],
     },
     async (request, reply) => {
 
@@ -286,8 +286,8 @@ export default async function minecraftRoutes(fastify: FastifyInstance) {
       const id = parseInt(request.params.id);
       if (isNaN(id)) return reply.status(400).send({ error: "invalid_id" });
 
-      const isAdmin = request.user.role === "admin";
-      // RAM, Java y puertos afectan a todo el host: solo un admin los cambia
+      // RAM, Java y puertos afectan a todo el host: solo el admin o el dueño del servidor
+      const isAdmin = atLeast((request as { access?: Access }).access, "owner");
       const { properties, publicListed, autoRestart } = request.body;
       const ramMb = isAdmin ? request.body.ramMb : undefined;
       const javaFlags = isAdmin ? request.body.javaFlags : undefined;

@@ -270,7 +270,7 @@ function InstanceCard({
           {can(instance.access, "manage") ? <><IconSettings size={13} />Configurar</> : <>Detalles<IconArrowRight size={13} /></>}
         </button>
 
-        {instance.access === "admin" && (
+        {can(instance.access, "owner") && (
         <button
           className="mc-btn mc-btn--ghost mc-btn--sm mc-btn--icon"
           onClick={onDelete}

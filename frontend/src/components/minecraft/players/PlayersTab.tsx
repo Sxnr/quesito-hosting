@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, getApiError } from "../../../services/api";
 import { toast } from "../../Toast";
-import { can, isAdmin, type Access } from "../../../utils/access";
+import { can, type Access } from "../../../utils/access";
 import { Skin } from "./skin";
 import PlayerDrawer from "./PlayerDrawer";
 import { ago, pingClass, type PlayerRow, type Snapshot } from "./data";
@@ -38,7 +38,7 @@ export default function PlayersTab({ instanceId, access }: { instanceId: number;
   const canOperate = can(access, "operate");
   const canManage = can(access, "manage");
   const canFiles = can(access, "files");
-  const admin = isAdmin();
+  const admin = can(access, "owner");
 
   const load = useCallback(async () => {
     try {

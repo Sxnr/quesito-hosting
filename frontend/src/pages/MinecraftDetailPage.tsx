@@ -176,7 +176,7 @@ export default function MinecraftDetailPage() {
     { id: "manage", label: "Administrar", need: "manage" },
   ];
   const TABS = ALL_TABS.filter((t) =>
-    t.need === "admin" ? instance.access === "admin" : can(instance.access, t.need),
+    t.need === "admin" ? can(instance.access, "owner") : can(instance.access, t.need),
   );
   const tabOk = TABS.some((t) => t.id === activeTab);
 

@@ -22,6 +22,7 @@ function fail(reply: FastifyReply, err: unknown, code = "error") {
 export default async function terrariaRoutes(fastify: FastifyInstance) {
   const authed = { preHandler: [fastify.authenticate] };
   const admin = { preHandler: [fastify.requireAdmin] };
+  const owner = { preHandler: [fastify.requireServer("terraria", "owner")] };
   const can = (level: Level) => ({ preHandler: [fastify.requireServer("terraria", level)] });
   const tr = () => fastify.terraria;
 
@@ -95,7 +96,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     }
   });
 
-  fastify.delete<Id>("/api/terraria/:id", admin, async (request, reply) => {
+  fastify.delete<Id>("/api/terraria/:id", owner, async (request, reply) => {
     try {
       await tr().remove(parseInt(request.params.id));
       fastify.trBackups.removeAllFiles(parseInt(request.params.id)); // las filas se borran en cascada
@@ -128,7 +129,7 @@ export default async function terrariaRoutes(fastify: FastifyInstance) {
     return { success: true };
   });
 
-  fastify.put<Id & { Body: { subdomain: string | null } }>("/api/terraria/:id/subdomain", admin, async (request, reply) => {
+  fastify.put<Id & { Body: { subdomain: string | null } }>("/api/terraria/:id/subdomain", owner, async (request, reply) => {
     try {
       const row = await tr().setSubdomain(parseInt(request.params.id), request.body?.subdomain || null);
       return { success: true, server: tr().withRuntime(row) };

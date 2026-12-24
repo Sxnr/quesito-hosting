@@ -5,6 +5,7 @@
 // compartidos recibe.
 // =========================================================
 
+import { can } from '../../utils/access'
 import { useCallback, useEffect, useState } from 'react'
 import { api, getApiError } from '../../services/api'
 import { toast } from '../Toast'
@@ -28,6 +29,8 @@ const MEM_STEPS = [0, 128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096]
 
 export default function BotRuntimeTab({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
   const isAdmin = bot.access === 'admin'
+  // El dueño del bot elige lenguaje y comando; los secretos compartidos son solo del admin
+  const isOwner = can(bot.access, 'owner')
   const [stats, setStats] = useState<Stats | null>(null)
   const [runtimes, setRuntimes] = useState<RuntimeRow[]>([])
   const [secrets, setSecrets] = useState<SecretRow[]>([])
@@ -47,10 +50,10 @@ export default function BotRuntimeTab({ bot, onSaved }: { bot: Bot; onSaved: () 
   }, [bot.id])
 
   const loadRuntimes = useCallback(async () => {
-    if (!isAdmin) return
+    if (!isOwner) return
     const { data } = await api.get(`/api/bots/runtimes`)
     setRuntimes(data.runtimes)
-  }, [isAdmin])
+  }, [isOwner])
 
   useEffect(() => {
     void (async () => {
@@ -60,8 +63,8 @@ export default function BotRuntimeTab({ bot, onSaved }: { bot: Bot; onSaved: () 
         setVersion(s.runtime.version || 'system')
         setLimit(s.memoryLimitMb)
         setPicked(s.sharedSecrets)
+        await loadRuntimes()
         if (isAdmin) {
-          await loadRuntimes()
           const { data } = await api.get('/api/bots/secrets')
           setSecrets(data.secrets)
         }
@@ -102,7 +105,8 @@ export default function BotRuntimeTab({ bot, onSaved }: { bot: Bot; onSaved: () 
     setSaving(true)
     try {
       const body: Record<string, unknown> = { autostart, memoryLimitMb: limit }
-      if (isAdmin) Object.assign(body, { runCommand, runtime: { kind, version: kind === 'auto' ? 'system' : version }, sharedSecrets: picked })
+      if (isOwner) Object.assign(body, { runCommand, runtime: { kind, version: kind === 'auto' ? 'system' : version } })
+      if (isAdmin) Object.assign(body, { sharedSecrets: picked })
       await api.put(`/api/bots/${bot.id}/settings`, body)
       toast.success('Guardado. Reinicia el bot para aplicar el lenguaje y los secretos.')
       onSaved()
@@ -117,7 +121,7 @@ export default function BotRuntimeTab({ bot, onSaved }: { bot: Bot; onSaved: () 
 
   return (
     <div className="bot-config">
-      {isAdmin && (
+      {isOwner && (
         <div className="card bot-config-card">
           <h3 className="bot-form-title">Lenguaje y versión</h3>
           <p className="bot-config-hint">

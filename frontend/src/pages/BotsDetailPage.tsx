@@ -726,7 +726,7 @@ export default function BotsDetailPage() {
               <BotAutoDeploy botId={bot.id} access={bot.access} />
             )}
 
-            {bot.access === 'admin' && (
+            {can(bot.access, 'owner') && (
             <div className="card bot-config-card bot-config-danger">
               <h3 className="bot-form-title">Zona de peligro</h3>
               <p className="bot-config-hint">Elimina el bot y todos sus archivos del servidor. Esta acción no se puede deshacer.</p>

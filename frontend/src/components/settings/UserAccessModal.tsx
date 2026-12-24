@@ -14,7 +14,7 @@ interface PermRow { game: Game; server_id: number; level: Level }
 interface ServerRef { id: number; name: string }
 
 const GAME_LABEL: Record<Game, string> = { minecraft: 'Minecraft', terraria: 'Terraria', teamspeak: 'TeamSpeak', bot: 'Bots' }
-const LEVELS: Level[] = ['view', 'operate', 'manage', 'files']
+const LEVELS: Level[] = ['view', 'operate', 'manage', 'files', 'owner']
 const key = (g: Game, id: number) => `${g}:${id}`
 
 export default function UserAccessModal({
@@ -154,9 +154,9 @@ export default function UserAccessModal({
                   </div>
                 ))
               )}
-              {Object.values(levels).includes('files') && (
+              {(Object.values(levels).includes('files') || Object.values(levels).includes('owner')) && (
                 <p className="ua-warn">
-                  Con <strong>Archivos</strong> puede subir plugins, mods o código que corre en tu servidor. Dalo solo a gente de confianza.
+                  Con <strong>Archivos</strong> o <strong>Dueño</strong> puede subir plugins, mods o código que corre en tu servidor{Object.values(levels).includes('owner') ? ', y el Dueño además puede borrarlo' : ''}. Dalo solo a gente de confianza.
                 </p>
               )}
             </>

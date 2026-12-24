@@ -12,6 +12,7 @@
 //   GET  /api/minecraft/skin/:kind/:name          → skin (proxy con caché)
 // =========================================================
 
+import { atLeast, type Access } from "../services/permissions";
 import path from "path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { MC_CONFIG } from "../config/minecraft";
@@ -81,7 +82,7 @@ export default async function minecraftPlayersRoutes(fastify: FastifyInstance) {
         if (names.length) groups = await groupsFor(row.id, inst, names);
       }
       const snap = groups ? snapshot(dir, inst, { software: row.software, version: row.version, groups }) : base;
-      const isAdmin = request.user.role === "admin";
+      const isAdmin = atLeast((request as { access?: Access }).access, "owner");
       const graves = gravesInstalled(row.software, row.version, dir);
       return {
         ...snap,
@@ -153,9 +154,9 @@ export default async function minecraftPlayersRoutes(fastify: FastifyInstance) {
         if (!LIST_ACTIONS.has(action)) throw new PlayersError("Acción inválida");
         const raw = String(request.body?.name ?? "").trim();
         const isIp = action === "pardon-ip" || (action === "ban-ip" && !/^[.*]?[A-Za-z0-9_]{1,16}$/.test(raw));
-        // Banear por IP muestra y guarda IPs: solo admin
-        if ((action === "ban-ip" || action === "pardon-ip") && request.user.role !== "admin") {
-          return reply.status(403).send({ error: "forbidden", message: "Solo un administrador maneja baneos por IP" });
+        // Banear por IP muestra y guarda IPs: solo admin o dueño
+        if ((action === "ban-ip" || action === "pardon-ip") && !atLeast((request as { access?: Access }).access, "owner")) {
+          return reply.status(403).send({ error: "forbidden", message: "Solo el administrador o el dueño del servidor manejan baneos por IP" });
         }
         const name = isIp ? raw : assertName(raw);
         const { dir, inst, online } = await load(request.params.id);

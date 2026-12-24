@@ -13,6 +13,7 @@
 //   DELETE /api/bots/:id/discord/commands/:cid?guild= → borrar un comando registrado
 // =========================================================
 
+import { atLeast, type Access } from '../services/permissions'
 import type { FastifyInstance } from 'fastify'
 import {
   RUNTIMES, RUNTIME_KINDS, runtimeInfo, resolveKind, validVersion,
@@ -43,6 +44,7 @@ export default async function botsExtraRoutes(fastify: FastifyInstance) {
     if (!meta) return reply.status(404).send({ error: 'not_found' })
     const b = request.body ?? {}
     const isAdmin = (request.user as { role?: string }).role === 'admin'
+    const isOwner = atLeast((request as { access?: Access }).access, 'owner')
     const patch: SettingsBody = {}
 
     if (b.name !== undefined) {
@@ -58,10 +60,12 @@ export default async function botsExtraRoutes(fastify: FastifyInstance) {
       }
       patch.memoryLimitMb = mb
     }
-    // Lo que cambia qué se ejecuta o qué secretos recibe: solo el admin
-    const adminOnly = b.runCommand !== undefined || b.runtime !== undefined || b.sharedSecrets !== undefined
-    if (adminOnly && !isAdmin) {
-      return reply.status(403).send({ error: 'forbidden', message: 'Solo el administrador cambia el comando, el lenguaje y los secretos' })
+    // Qué se ejecuta: admin o dueño del bot. Los secretos compartidos son de todo el panel: solo el admin
+    if ((b.runCommand !== undefined || b.runtime !== undefined) && !isOwner) {
+      return reply.status(403).send({ error: 'forbidden', message: 'Solo el administrador o el dueño del bot cambian el comando y el lenguaje' })
+    }
+    if (b.sharedSecrets !== undefined && !isAdmin) {
+      return reply.status(403).send({ error: 'forbidden', message: 'Solo el administrador asigna secretos compartidos' })
     }
     if (b.runCommand !== undefined) {
       const cmd = String(b.runCommand).trim()
@@ -109,7 +113,7 @@ export default async function botsExtraRoutes(fastify: FastifyInstance) {
   })
 
   // ── Lenguajes y versiones ─────────────────────────────
-  fastify.get('/api/bots/runtimes', { preHandler: [fastify.requireAdmin] }, async () => {
+  fastify.get('/api/bots/runtimes', { preHandler: [fastify.authenticate] }, async () => {
     const store = fastify.bots.runtimesStore
     const list = await Promise.all(RUNTIMES.map(async (r) => ({
       ...r,

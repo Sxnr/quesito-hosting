@@ -18,6 +18,7 @@ function fail(reply: FastifyReply, err: unknown, code = "error") {
 export default async function teamspeakRoutes(fastify: FastifyInstance) {
   const authed = { preHandler: [fastify.authenticate] };
   const admin = { preHandler: [fastify.requireAdmin] };
+  const owner = { preHandler: [fastify.requireServer("teamspeak", "owner")] };
   const can = (level: Level) => ({ preHandler: [fastify.requireServer("teamspeak", level)] });
   const ts = () => fastify.teamspeak;
   const idOf = (s: string) => parseInt(s);
@@ -78,7 +79,7 @@ export default async function teamspeakRoutes(fastify: FastifyInstance) {
     }
   });
 
-  fastify.delete<Id>("/api/teamspeak/:id", admin, async (request, reply) => {
+  fastify.delete<Id>("/api/teamspeak/:id", owner, async (request, reply) => {
     try {
       await ts().remove(idOf(request.params.id));
       fastify.tsBackups.removeAllFiles(idOf(request.params.id)); // las filas se borran en cascada
@@ -110,7 +111,7 @@ export default async function teamspeakRoutes(fastify: FastifyInstance) {
     return { success: true };
   });
 
-  fastify.put<Id & { Body: { subdomain: string | null } }>("/api/teamspeak/:id/subdomain", admin, async (request, reply) => {
+  fastify.put<Id & { Body: { subdomain: string | null } }>("/api/teamspeak/:id/subdomain", owner, async (request, reply) => {
     try {
       const row = await ts().setSubdomain(idOf(request.params.id), request.body?.subdomain || null);
       return { success: true, server: ts().withRuntime(row) };

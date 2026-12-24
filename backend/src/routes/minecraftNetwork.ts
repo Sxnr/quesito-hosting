@@ -59,7 +59,7 @@ export default async function minecraftNetworkRoutes(fastify: FastifyInstance) {
     Body: { subdomain?: string };
   }>(
     "/api/minecraft/:id/network",
-    { preHandler: [fastify.requireAdmin] },
+    { preHandler: [fastify.requireServer("minecraft", "owner")] },
     async (request, reply) => {
 
       const id = parseInt(request.params.id);
