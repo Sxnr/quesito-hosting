@@ -8,6 +8,7 @@
 // archivos: botFiles.ts · apagar procesos: processTree.ts
 // =========================================================
 
+import { buildSpawn, envWarnings, hintFor, missingEntry } from './launchHints'
 import { inMaintenance } from '../utils/maintenance'
 import { diskLog, removeLogs } from '../utils/diskLog'
 import { EventEmitter } from 'events'
@@ -485,9 +486,16 @@ export class BotManager {
     try {
       // Sin shell para que el stdin llegue directo al proceso del bot
       // (comando parseado: "npm start" -> ['npm','start'])
-      const parts = meta.runCommand.trim().split(/\s+/)
-      const cmd = parts[0]
-      const args = parts.slice(1)
+      const missing = missingEntry(meta.runCommand, botDir)
+      if (missing) {
+        rt.status = 'crashed'
+        rt.emit('status', rt.status)
+        this.pushLog(id, `[Panel] ${missing}`)
+        return
+      }
+      for (const w of envWarnings(env)) this.pushLog(id, `[Panel] Ojo: ${w}`)
+      // Con && | ; se usa shell; si no, directo (comando parseado: "npm start" -> ['npm','start'])
+      const { cmd, args } = buildSpawn(meta.runCommand)
       proc = spawn(cmd, args, {
         cwd: botDir,
         env,
@@ -503,8 +511,25 @@ export class BotManager {
 
     rt.proc = proc
     const tag = `[${meta.name}]`
-    proc.stdout?.on('data', (d) => this.pushLog(id, `${tag} ${d.toString().trim()}`))
-    proc.stderr?.on('data', (d) => this.pushLog(id, `${tag} ${d.toString().trim()}`))
+    // Errores típicos → explicación clara (una vez por arranque)
+    const shown = new Set<string>()
+    let fatal: string | null = null
+    const onOut = (d: Buffer) => {
+      const text = d.toString()
+      this.pushLog(id, `${tag} ${text.trim()}`)
+      const h = hintFor(text)
+      if (!h || shown.has(h.key)) return
+      shown.add(h.key)
+      let msg = h.text
+      if (h.key === 'discord-token' && !Object.keys(env).some((k) => /TOKEN/i.test(k))) {
+        msg = 'Discord rechazó el token, y este bot no tiene ninguna variable de token. Agrega DISCORD_TOKEN (o el nombre que use tu código) '
+          + 'en Variables de entorno con el token del bot, o pon el token en el código.'
+      }
+      this.pushLog(id, `[Panel] ${msg}`)
+      if (h.fatal) fatal = msg
+    }
+    proc.stdout?.on('data', onOut)
+    proc.stderr?.on('data', onOut)
 
     proc.on('spawn', () => {
       rt.status = 'online'
@@ -524,6 +549,13 @@ export class BotManager {
         rt.status = 'crashed'
         rt.emit('status', rt.status)
         this.pushLog(id, `${tag} Salió (code=${code ?? signal}). Modo mantenimiento: no se reinicia solo.`)
+        return
+      }
+      // Error que no se arregla reiniciando: se detiene y se explica
+      if (fatal) {
+        rt.status = 'crashed'
+        rt.emit('status', rt.status)
+        this.pushLog(id, `${tag} Salió (code=${code ?? signal}). No se reinicia solo: arregla lo de arriba y dale Iniciar.`)
         return
       }
       // Crash → reinicio con backoff + protección anti bucle
