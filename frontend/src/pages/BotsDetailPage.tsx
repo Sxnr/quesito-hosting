@@ -609,6 +609,9 @@ export default function BotsDetailPage() {
                         <>
                           <textarea className="mcd-editor-textarea" value={fileContent}
                             spellCheck={false}
+                            onKeyDown={e => {
+                              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (editorDirty && !fileSaving) void saveFile() }
+                            }}
                             onChange={e => { setFileContent(e.target.value); setEditorDirty(true); setSavedOk(false) }} />
                           <div className="mcd-editor-actions">
                             <span className={`mcd-editor-status${savedOk ? ' mcd-editor-status--saved' : editorDirty ? ' mcd-editor-status--dirty' : ''}`}>

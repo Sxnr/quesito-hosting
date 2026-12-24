@@ -37,3 +37,15 @@ test('avisa de tokens mal pegados', () => {
   assert.match(envWarnings({ DISCORD_TOKEN: 'Bot abc' })[0], /«Bot »/)
   assert.match(envWarnings({ BOT_TOKEN: '"abc"' })[0], /comillas/)
 })
+
+test('el editor reconoce texto por contenido, no por extensión', async () => {
+  const { readFile } = await import('../src/bots/botFiles')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'botf-'))
+  fs.writeFileSync(path.join(dir, 'Procfile'), 'worker: python script.py\n')
+  fs.writeFileSync(path.join(dir, 'run.sh'), '#!/bin/sh\necho hola\n')
+  fs.writeFileSync(path.join(dir, 'voz.mp3'), Buffer.from([0x49, 0x44, 0x33, 0x00, 0x01]))
+  assert.equal(readFile(dir, 'Procfile').isText, true)
+  assert.equal(readFile(dir, 'run.sh').content, '#!/bin/sh\necho hola\n')
+  assert.deepEqual(readFile(dir, 'voz.mp3'), { path: 'voz.mp3', content: '', isText: false })
+  fs.rmSync(dir, { recursive: true })
+})

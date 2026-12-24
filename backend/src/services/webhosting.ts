@@ -92,8 +92,13 @@ function certPaths(domain: string): { fullchain: string; privkey: string } | nul
   return fs.existsSync(fullchain) ? { fullchain, privkey: path.join(dir, 'privkey.pem') } : null
 }
 
+// Texto = sin bytes nulos al principio (cualquier extensión, o sin ella)
 function isTextFile(p: string): boolean {
-  return /\.(txt|html|htm|css|js|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|md|php|env|lock|gitignore)$/i.test(p)
+  const fd = fs.openSync(p, 'r')
+  try {
+    const buf = Buffer.alloc(8192)
+    return !buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, 0)).includes(0)
+  } finally { fs.closeSync(fd) }
 }
 
 // Traduce los errores típicos de certbot a algo accionable

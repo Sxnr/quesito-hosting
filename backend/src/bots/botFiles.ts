@@ -7,10 +7,11 @@ import fs from 'fs'
 import path from 'path'
 import { safeResolve } from '../utils/safePath'
 
-function isTextFile(filePath: string): boolean {
-  return /\.(txt|properties|json|yml|yaml|toml|cfg|conf|ini|log|xml|csv|env|mcmeta|js|ts|py|md|lock|gitignore|gitattributes)$/i.test(
-    filePath,
-  )
+const MAX_EDIT_BYTES = 2 * 1024 * 1024
+
+/** Texto = sin bytes nulos en los primeros 8 KB (sirve para cualquier extensión o sin ella) */
+export function looksText(buf: Buffer): boolean {
+  return !buf.subarray(0, 8192).includes(0)
 }
 
 export function listFiles(baseDir: string, dir = ''): { entries: Array<{ name: string; path: string; isDir: boolean; size?: number; mtime?: string }>; current: string } {
@@ -29,12 +30,14 @@ export function listFiles(baseDir: string, dir = ''): { entries: Array<{ name: s
   return { entries: files, current: dir }
 }
 
-export function readFile(baseDir: string, relPath: string): { path: string; content: string } {
+export function readFile(baseDir: string, relPath: string): { path: string; content: string; isText: boolean } {
   const filePath = safeResolve(baseDir, relPath)
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory())
     throw new Error('Archivo no encontrado')
-  if (!isTextFile(filePath)) throw new Error('Solo se pueden editar archivos de texto')
-  return { path: relPath, content: fs.readFileSync(filePath, 'utf8') }
+  if (fs.statSync(filePath).size > MAX_EDIT_BYTES) throw new Error('El archivo pesa más de 2 MB: descárgalo para editarlo')
+  const buf = fs.readFileSync(filePath)
+  if (!looksText(buf)) return { path: relPath, content: '', isText: false }
+  return { path: relPath, content: buf.toString('utf8'), isText: true }
 }
 
 export function writeFile(baseDir: string, relPath: string, content: string): void {
