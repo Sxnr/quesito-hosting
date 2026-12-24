@@ -11,6 +11,7 @@
 #  3. Frontend: dependencias y compilación
 #  4. Nginx: instala nginx.conf si cambió (vuelve al anterior si falla)
 #  5. Reinicia el panel y verifica que responda
+#  6. Limpieza: cachés de npm/pip/apt, paquetes viejos, logs antiguos
 # =========================================================
 set -euo pipefail
 
@@ -124,4 +125,35 @@ done
 curl -fsS http://127.0.0.1:3001/health >/dev/null 2>&1 \
   || { run pm2 logs "$APP" --nostream --lines 30; fail "El backend no responde (logs arriba)"; }
 ok "Panel corriendo"
+
+paso "6. Limpieza"
+# Solo cosas que se vuelven a generar solas: nunca mundos, bots, backups ni .env
+libre() { df -Pk / | awk 'NR==2 {print $4}'; }
+ANTES_KB=$(libre)
+OWNER_HOME=$(getent passwd "$OWNER" | cut -d: -f6)
+# Caché de npm y pip (descargas de otras actualizaciones e instalaciones de bots)
+run npm cache clean --force >/dev/null 2>&1 || true
+[ "$OWNER" = root ] || npm cache clean --force >/dev/null 2>&1 || true
+for h in "$OWNER_HOME" /root; do
+  [ -n "$h" ] && rm -rf "$h/.cache/pip" "$h/.cache/node-gyp" 2>/dev/null || true
+done
+rm -rf "$APP_DIR/backend/node_modules/.cache" "$APP_DIR/frontend/node_modules/.cache" "$APP_DIR/frontend/node_modules/.vite" 2>/dev/null || true
+# Paquetes .deb ya instalados y dependencias/kernels viejos que nadie usa
+if command -v apt-get >/dev/null 2>&1; then
+  apt-get clean -qq >/dev/null 2>&1 || true
+  DEBIAN_FRONTEND=noninteractive apt-get autoremove -y -qq >/dev/null 2>&1 || true
+fi
+# Registros del sistema: se guardan las últimas 2 semanas
+command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-time=14d >/dev/null 2>&1 || true
+# Logs del panel enormes: se dejan las últimas 20 000 líneas
+for f in /var/log/completo-hosting/*.log; do
+  [ -f "$f" ] || continue
+  if [ "$(stat -c %s "$f")" -gt $((200 * 1024 * 1024)) ]; then
+    tail -n 20000 "$f" > "$f.tmp" && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
+  fi
+done
+# Respaldos de nginx.conf de actualizaciones anteriores: se guardan los 3 últimos
+{ ls -1t /root/respaldo-nginx-*.conf 2>/dev/null | tail -n +4 | xargs -r rm -f; } || true
+LIBERADO_MB=$(( ($(libre) - ANTES_KB) / 1024 ))
+[ "$LIBERADO_MB" -gt 0 ] && ok "Liberados $LIBERADO_MB MB" || ok "No había basura que borrar"
 printf '\n\e[1;32m✅ Actualizado.\e[0m\n'
