@@ -23,7 +23,7 @@ import {
   type BotMeta, type BotRuntime, type BotStatus, type BotWebhook, type PackageJson, type PublicBotMeta,
 } from './botTypes'
 import { baseEnv, formatEnvValue, parseEnvFile } from './botEnv'
-import { killTree, treeRssMb } from './processTree'
+import { killTree, procsInBotDirs, treeRssMb } from './processTree'
 import { RuntimeStore, resolveKind, installSteps, needsInstall as kindNeedsInstall, runtimeInfo, type BotRuntimeChoice } from './runtimes'
 import * as botFiles from './botFiles'
 
@@ -54,6 +54,7 @@ export class BotManager {
   // ── Init ──────────────────────────────────────────────
   async init(): Promise<void> {
     fs.mkdirSync(this.baseDir, { recursive: true })
+    this.reapOrphans()
     this.reload()
     if (!this.memTimer) {
       this.memTimer = setInterval(() => this.memoryCheck(), 15_000)
@@ -882,14 +883,32 @@ export class BotManager {
     }
   }
 
-  // Detiene todos los bots (al apagar el backend, evita huérfanos)
-  stopAll(): void {
+  // Detiene todos los bots (al apagar el backend, evita huérfanos).
+  // Les da unos segundos para cerrar y al que no hizo caso lo mata.
+  async stopAll(graceMs = 5000): Promise<void> {
     if (this.memTimer) { clearInterval(this.memTimer); this.memTimer = null }
-    for (const rt of this.runtimes.values()) {
-      if (rt.proc?.pid) {
-        try { killTree(rt.proc, 'SIGTERM') } catch {}
-      }
+    const procs = [...this.runtimes.values()].map((rt) => rt.proc).filter((p): p is ChildProcess => !!p?.pid)
+    for (const rt of this.runtimes.values()) rt.stopRequested = true
+    for (const p of procs) { try { killTree(p, 'SIGTERM') } catch {} }
+    const alive = () => procs.some((p) => p.exitCode === null && p.signalCode === null) || procsInBotDirs(this.baseDir).length > 0
+    const until = Date.now() + graceMs
+    while (alive() && Date.now() < until) await new Promise((r) => setTimeout(r, 200))
+    for (const p of procs) { try { killTree(p, 'SIGKILL') } catch {} }
+    this.reapOrphans()
+  }
+
+  // Mata los procesos que quedaron corriendo en carpetas de bots sin que
+  // el panel los controle (de un panel anterior que se cayó o reinició).
+  reapOrphans(): number {
+    const mine = new Set<number>()
+    for (const rt of this.runtimes.values()) if (rt.proc?.pid && rt.proc.exitCode === null) mine.add(rt.proc.pid)
+    let n = 0
+    for (const pid of procsInBotDirs(this.baseDir)) {
+      if (mine.has(pid)) continue
+      try { process.kill(pid, 'SIGKILL'); n++ } catch { /* ya terminó o no es nuestro */ }
     }
+    if (n) console.warn(`[bots] ${n} proceso(s) de bots huérfanos cerrados`)
+    return n
   }
 
   // ── File manager (botFiles.ts) ───────────────────────

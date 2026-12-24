@@ -94,3 +94,24 @@ export function treeUsage(pid: number): { rssMb: number; ticks: number } | null 
   }
   return { rssMb: Math.round((pages * 4096) / 1048576), ticks: t }
 }
+
+// Procesos que corren dentro de las carpetas de los bots (<base>/bot_N/...).
+// Sirve para encontrar bots huérfanos: si el panel se cae o se reinicia sin
+// alcanzar a apagarlos, siguen vivos sin dueño (y sin a dónde escribir sus
+// logs, lo que puede dejarlos al 100 % de CPU).
+export function procsInBotDirs(baseDir: string): number[] {
+  let base: string
+  try { base = fs.realpathSync(baseDir) } catch { return [] }
+  const out: number[] = []
+  let pids: number[] = []
+  try { pids = fs.readdirSync('/proc').map((p) => parseInt(p, 10)).filter((n) => Number.isInteger(n)) } catch { return [] }
+  for (const p of pids) {
+    if (p === process.pid) continue
+    try {
+      const cwd = fs.readlinkSync(`/proc/${p}/cwd`)
+      const rel = cwd.startsWith(base + '/') ? cwd.slice(base.length + 1) : null
+      if (rel && /^bot_\d+(\/|$)/.test(rel)) out.push(p)
+    } catch { /* de otro usuario o ya terminó */ }
+  }
+  return out
+}

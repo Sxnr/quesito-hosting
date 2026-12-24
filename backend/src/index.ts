@@ -783,7 +783,7 @@ async function bootstrap() {
     } catch (err) {
       fastify.log.error(`No se pudo anotar qué estaba encendido: ${(err as Error).message}`);
     }
-    try { bots.stopAll(); } catch {}
+    await bots.stopAll().catch(() => {});
     await shutdownAll(gameServices, dbServices, (m) => fastify.log.warn(m));
     // Manda los avisos de actividad que estaban en cola
     await Promise.race([changelog.flush(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
