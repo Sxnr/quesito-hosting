@@ -24,7 +24,7 @@
 #   smart scan                     (discos que ve smartctl, en JSON)
 #   smart info <dispositivo>       (salud de un disco, en JSON)
 #   updates list                   (refresca y lista lo que se puede actualizar)
-#   updates apply                  (instala las actualizaciones, sin cambiar configs)
+#   updates apply                  (instala las actualizaciones, sin cambiar configs, y limpia la basura)
 # =========================================================
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -276,6 +276,19 @@ CONF
           dnf) dnf -y upgrade ;;
           *) die "no se reconoce el gestor de paquetes" ;;
         esac
+        # Limpieza: solo lo que se vuelve a generar solo (descargas, cachés, registros viejos)
+        echo "🧹 Limpiando archivos basura…"
+        antes=$(df -Pk / | awk 'NR==2 {print $4}')
+        case "$m" in
+          apt) apt-get -y -q clean >/dev/null 2>&1 || true ;;
+          pacman) paccache -rk1 >/dev/null 2>&1 || pacman -Sc --noconfirm >/dev/null 2>&1 || true ;;
+          dnf) dnf -y -q clean packages >/dev/null 2>&1 || true ;;
+        esac
+        command -v journalctl >/dev/null && journalctl --vacuum-time=14d >/dev/null 2>&1 || true
+        rm -rf /root/.cache/pip /root/.npm/_cacache /root/.cache/node-gyp 2>/dev/null || true
+        { ls -1t /root/respaldo-nginx-*.conf 2>/dev/null | tail -n +4 | xargs -r rm -f; } || true
+        despues=$(df -Pk / | awk 'NR==2 {print $4}')
+        echo "QUESITO_FREED_KB $(( despues > antes ? despues - antes : 0 ))"
         [[ -f /var/run/reboot-required ]] && echo "QUESITO_REBOOT_REQUIRED" || true ;;
       *) die "updates: usa list o apply" ;;
     esac ;;

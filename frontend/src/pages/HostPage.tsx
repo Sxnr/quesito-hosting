@@ -18,7 +18,7 @@ interface Disk {
   wearPct: number | null; verdict: 'ok' | 'warn' | 'bad' | 'unknown'; reasons: string[]; error?: string
 }
 interface Smart { installed: boolean; disks: Disk[]; error?: string; checkedAt?: number; at?: number }
-interface Job { running: boolean; startedAt: number; finishedAt: number | null; ok: boolean | null; log: string[]; reboot: boolean }
+interface Job { running: boolean; startedAt: number; finishedAt: number | null; ok: boolean | null; log: string[]; reboot: boolean; freedMb?: number }
 interface Pkg { name: string; current: string; next: string }
 interface Port { kind: string; id: number; name: string; status: string; port: number; proto: string; what: string; listening: boolean; path: string; externalTest: boolean }
 
@@ -193,6 +193,7 @@ function UpdatesCard({ initialJob }: { initialJob: Job | null }) {
       {job && (
         <div className="hp-job">
           <b>{job.running ? '⏳ Instalando…' : job.ok ? '✅ Instalación terminada' : '⚠️ La instalación terminó con errores'}</b>
+          {!job.running && job.freedMb !== undefined && <p className="st-ok">🧹 Se limpiaron cachés y archivos basura: {job.freedMb >= 1024 ? `${(job.freedMb / 1024).toFixed(1)} GB` : `${job.freedMb} MB`} liberados.</p>}
           {job.reboot && !job.running && <p className="st-warn">Algunas actualizaciones (como el kernel) necesitan reiniciar el equipo. Hazlo cuando nadie esté jugando, desde Energía.</p>}
           {job.log.length > 0 && <pre ref={logRef} className="hp-log">{job.log.join('\n')}</pre>}
         </div>

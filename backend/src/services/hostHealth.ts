@@ -11,6 +11,8 @@
 
 import { execFile, spawn } from 'child_process'
 import path from 'path'
+import fs from 'fs'
+import os from 'os'
 import type { Pool } from 'pg'
 import { HELPER, isRoot } from '../utils/privileged'
 
@@ -161,7 +163,21 @@ export async function runSpeedtest(opts: { downBytes?: number; upBytes?: number 
 
 type Alert = (kind: string, level: 'alert', message: string, meta: { title: string; link: string }) => unknown
 
-interface UpdateJob { running: boolean; startedAt: number; finishedAt: number | null; ok: boolean | null; log: string[]; reboot: boolean }
+interface UpdateJob { running: boolean; startedAt: number; finishedAt: number | null; ok: boolean | null; log: string[]; reboot: boolean; freedMb?: number }
+
+// Borra las cachés del usuario del panel (descargas de npm/pip, compilaciones):
+// se vuelven a generar solas cuando hacen falta. Devuelve los MB liberados.
+export function cleanOwnCaches(home = os.homedir(), appDir = path.resolve(process.cwd(), '..')): number {
+  const free = () => { try { const st = fs.statfsSync('/'); return st.bavail * st.bsize } catch { return 0 } }
+  const before = free()
+  const dirs = [
+    path.join(home, '.npm', '_cacache'), path.join(home, '.cache', 'pip'), path.join(home, '.cache', 'node-gyp'),
+    path.join(appDir, 'backend', 'node_modules', '.cache'),
+    path.join(appDir, 'frontend', 'node_modules', '.cache'), path.join(appDir, 'frontend', 'node_modules', '.vite'),
+  ]
+  for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }) } catch { /* sin permiso o en uso */ } }
+  return Math.max(0, Math.round((free() - before) / 1024 / 1024))
+}
 
 export class HostHealth {
   private timer: NodeJS.Timeout | null = null
@@ -286,6 +302,8 @@ export class HostHealth {
       for (const line of buf.toString('utf8').split(/\r?\n/)) {
         if (!line.trim()) continue
         if (line.includes('QUESITO_REBOOT_REQUIRED')) { job.reboot = true; continue }
+        const freed = /QUESITO_FREED_KB (\d+)/.exec(line)
+        if (freed) { job.freedMb = (job.freedMb ?? 0) + Math.round(Number(freed[1]) / 1024); continue }
         job.log.push(line.slice(0, 300))
       }
       if (job.log.length > 600) job.log.splice(0, job.log.length - 600)
@@ -294,6 +312,10 @@ export class HostHealth {
     const kill = setTimeout(() => p.kill('SIGTERM'), 45 * 60_000)
     p.on('close', (code) => {
       clearTimeout(kill)
+      // Cachés del propio panel (npm/pip de bots e instalaciones): no necesitan root
+      const own = cleanOwnCaches()
+      job.freedMb = (job.freedMb ?? 0) + own
+      job.log.push(`🧹 Basura eliminada: ${job.freedMb} MB liberados`)
       job.running = false; job.finishedAt = Date.now(); job.ok = code === 0
       this.logger.info(`📦 Actualizaciones del sistema: ${job.ok ? 'listas' : `terminaron con error (${code})`}`)
     })
