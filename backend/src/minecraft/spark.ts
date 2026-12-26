@@ -14,6 +14,7 @@
 import fs from 'fs'
 import path from 'path'
 import { gunzipSync } from 'zlib'
+import { isProxy } from './proxy'
 
 export const SPARK_PROJECT = 'l6YH9Als' // Modrinth
 export const PROFILE_SECONDS = 30
@@ -289,6 +290,15 @@ export function sparkInstalled(dir: string): boolean {
     } catch { /* no existe */ }
   }
   return false
+}
+
+// ¿Se puede usar Spark en este servidor? (Java, no proxy, no vanilla)
+const NO_SPARK = new Set(['vanilla'])
+export function sparkStatus(row: { software: string; version: string; edition: string }, dir: string) {
+  const supported = row.edition === 'java' && !isProxy(row.software) && !NO_SPARK.has(row.software)
+  const builtIn = supported && sparkBuiltIn(row.software, row.version)
+  const installed = supported && (builtIn || sparkInstalled(dir))
+  return { supported, builtIn, installed }
 }
 
 // Líneas que responde spark: "[⚡] …" (o "[?] …" si la consola no es UTF-8)

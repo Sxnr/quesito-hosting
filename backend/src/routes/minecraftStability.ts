@@ -19,7 +19,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { MC_CONFIG } from "../config/minecraft";
 import { StabilityError, SAFE_START_AFTER, IDLE_CHOICES } from "../minecraft/stability";
 import {
-  PROFILE_SECONDS, SPARK_PROJECT, isSparkLine, parseProfile, parseSparkTps, profilePathFrom, sparkBuiltIn, sparkInstalled,
+  PROFILE_SECONDS, SPARK_PROJECT, isSparkLine, parseProfile, parseSparkTps, profilePathFrom, sparkStatus,
   type LagReport,
 } from "../minecraft/spark";
 import { install, targetFor, AddonError } from "../minecraft/addons";
@@ -30,8 +30,6 @@ import { cleanLine } from "../minecraft/MinecraftInstance";
 type Id = { Params: { id: string } };
 
 interface LagJob { running: boolean; startedAt: string; seconds: number; report: LagReport | null; error: string | null }
-
-const NO_SPARK = new Set(["vanilla"]);
 
 export default async function minecraftStabilityRoutes(fastify: FastifyInstance) {
   const need = (lvl: "view" | "operate" | "manage" | "files") => ({ preHandler: [fastify.requireServer("minecraft", lvl)] });
@@ -50,12 +48,7 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
     return { row, dir: path.join(MC_CONFIG.serversDir, row.folder_name), inst: fastify.minecraft.getInstance_mem(row.id) };
   };
 
-  const sparkInfo = (row: { software: string; version: string; edition: string }, dir: string) => {
-    const supported = row.edition === "java" && !isProxy(row.software) && !NO_SPARK.has(row.software);
-    const builtIn = supported && sparkBuiltIn(row.software, row.version);
-    const installed = supported && (builtIn || sparkInstalled(dir));
-    return { supported, builtIn, installed };
-  };
+  const sparkInfo = sparkStatus;
 
   fastify.get<Id>("/api/minecraft/:id/stability", need("view"), async (request, reply) => {
     try {
@@ -126,6 +119,33 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
     } catch (err) { return fail(reply, err); }
   });
 
+  // ── TPS en vivo (se mide solo cada minuto) ──────────────
+  fastify.get<Id & { Querystring: { hours?: string } }>("/api/minecraft/:id/tps", need("view"), async (request, reply) => {
+    try {
+      const { row, dir } = await load(request.params.id);
+      const hours = Math.max(1, Math.min(24, Number(request.query.hours) || 6));
+      return {
+        spark: sparkInfo(row, dir),
+        latest: fastify.mcTps.latest(row.id),
+        history: fastify.mcTps.historyOf(row.id, hours),
+        summary: fastify.mcTps.summary(row.id, hours),
+        hours,
+      };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // Última medición de cada servidor que el usuario puede ver (para las tarjetas)
+  fastify.get("/api/minecraft/tps", { preHandler: [fastify.authenticate] }, async (request) => {
+    const vis = await fastify.perms.visible(request.user as { id: number; role?: string }, "minecraft");
+    const out: Record<number, unknown> = {};
+    for (const id of fastify.minecraft.runningIds()) {
+      if (vis !== "all" && !vis.has(id)) continue;
+      const p = fastify.mcTps.latest(id);
+      if (p) out[id] = p;
+    }
+    return { servers: out };
+  });
+
   // ── Buscador de lag ─────────────────────────────────────
   fastify.get<Id>("/api/minecraft/:id/lag", need("view"), async (request, reply) => {
     try {
@@ -141,7 +161,9 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
       if (inst.status !== "online") throw new StabilityError("El servidor tiene que estar encendido", 409);
       const lines = await inst.capture("spark tps", isSparkLine, { timeoutMs: 6000, settleMs: 700 });
       if (!lines.length) throw new StabilityError("Spark no respondió (si recién lo instalaste, reinicia el servidor)", 502);
-      return { now: parseSparkTps(lines) };
+      const now = parseSparkTps(lines);
+      fastify.mcTps.record(row.id, { at: Date.now(), tps: now.tps, mspt: now.msptMedian, msptMax: now.msptMax, players: inst.playerCount }, row.name);
+      return { now };
     } catch (err) { return fail(reply, err); }
   });
 

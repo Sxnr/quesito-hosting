@@ -179,7 +179,9 @@ function InstanceCard({
   onDelete,
   onDetail,
   actionLoading,
+  tps,
 }: {
+  tps?: { tps: number | null; mspt: number | null } | null;
   instance: McInstance;
   selected: boolean;
   onSelect: () => void;
@@ -224,6 +226,12 @@ function InstanceCard({
       <div className="mc-instance-stats">
         <span><IconMemory size={13} />{instance.ram_mb >= 1024 ? `${+(instance.ram_mb / 1024).toFixed(1)} GB` : `${instance.ram_mb} MB`}</span>
         <span><IconUsers size={13} />{instance.playerCount} {instance.playerCount === 1 ? "jugador" : "jugadores"}</span>
+        {instance.status === "online" && tps?.tps != null && (
+          <span className={`mc-tps mc-tps--${tps.tps >= 19.5 ? "ok" : tps.tps >= 18 ? "warn" : "bad"}`}
+            title={`${tps.tps.toFixed(1)} TPS${tps.mspt != null ? ` · ${tps.mspt.toFixed(1)} ms por tick` : ""} (20 = perfecto)`}>
+            ⚡ {tps.tps.toFixed(1)} TPS
+          </span>
+        )}
       </div>
 
       {/* Acciones */}
@@ -293,6 +301,16 @@ export default function MinecraftPage() {
   const admin = isAdmin();
 
   const [instances, setInstances] = useState<McInstance[]>([]);
+  const [tps, setTps] = useState<Record<number, { tps: number | null; mspt: number | null }>>({});
+  useEffect(() => {
+    const load = () => api("/api/minecraft/tps")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { servers: Record<number, { tps: number | null; mspt: number | null }> } | null) => { if (d) setTps(d.servers); })
+      .catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, []);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -518,6 +536,7 @@ export default function MinecraftPage() {
                   onDelete={() => handleDelete(inst.id)}
                   onDetail={() => navigate(`/minecraft/${inst.id}`)} // ← nuevo
                   actionLoading={actionLoading[inst.id] ?? null}
+                  tps={tps[inst.id] ?? null}
                 />
               ))}
             </div>

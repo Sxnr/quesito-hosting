@@ -1,3 +1,4 @@
+import { TpsMonitor } from "./minecraft/tpsMonitor";
 import crypto from "crypto";
 // =========================================================
 // INDEX — Punto de entrada del servidor Fastify
@@ -157,6 +158,7 @@ declare module "fastify" {
     weekly: WeeklySummary;
     serverStats: ServerStats;
     hostHealth: HostHealth;
+    mcTps: TpsMonitor;
     modes: ModesService;
     changes: ChangeLog;
     limits: LimitsService;
@@ -609,6 +611,12 @@ async function bootstrap() {
     error: (m) => fastify.log.error(m),
   });
   hostHealth.alert = (kind, level, message, meta) => monitor.alert(kind, level, message, meta);
+
+  // TPS en vivo de los servidores de Minecraft (con Spark), con aviso si hay lag
+  const mcTps = new TpsMonitor(minecraft);
+  mcTps.alert = (kind, level, message, meta) => monitor.alert(kind, level, message, meta);
+  mcTps.start();
+  fastify.decorate("mcTps", mcTps);
   hostHealth.start();
   fastify.decorate("hostHealth", hostHealth);
 
@@ -769,6 +777,7 @@ async function bootstrap() {
     weekly.stop();
     serverStats.stop();
     hostHealth.stop();
+    mcTps.stop();
     modes.stop();
     limits.stop();
     backupGuard.stop();

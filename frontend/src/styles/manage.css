@@ -230,3 +230,21 @@
 .mcd-crash-banner > span { flex: 1; min-width: 200px; font-size: var(--text-sm); text-align: left; }
 .mcd-crash-banner > span:first-child { flex: 0 0 auto; min-width: 0; font-size: 1.4rem; }
 .mcd-crash-banner small { display: block; color: var(--color-text-muted); }
+
+/* ── TPS en vivo ── */
+.tps-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.tps-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.tps-dot { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+.tps-dot--tps { background: var(--color-green); }
+.tps-dot--mspt { background: var(--color-teal); }
+.tps-dot--limit { background: var(--color-red); opacity: .6; }
+.tps-chart { width: 100%; height: 150px; border-radius: var(--radius-md); background: var(--color-surface-2); border: 1px solid var(--color-border); }
+.tps-chart path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.tps-chart__tps { stroke: var(--color-green); }
+.tps-chart__mspt { stroke: var(--color-teal); opacity: .7; }
+.tps-chart__limit { stroke: var(--color-red); stroke-dasharray: 4 4; opacity: .5; vector-effect: non-scaling-stroke; }
+.tps-axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--color-text-muted); }
+.tps-empty { font-style: italic; }
+.tps-range { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--color-surface-2); border: 1px solid var(--color-border); }
+.tps-range button { border: 0; background: transparent; color: var(--color-text-muted); font-size: var(--text-xs); font-weight: 600; padding: 4px 10px; border-radius: calc(var(--radius-md) - 2px); cursor: pointer; }
+.tps-range button.active { background: var(--color-primary); color: #1a1205; }

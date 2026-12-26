@@ -5,7 +5,7 @@
 
 import { can, type Level } from "../utils/access";
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
 import { DownloadJarModal } from "../components/DownloadJarModal";
@@ -41,7 +41,9 @@ export default function MinecraftDetailPage() {
 
   const [instance, setInstance] = useState<McInstance | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<Tab>("info");
+  // ?tab=stability (p. ej. desde un aviso de lag) abre esa pestaña
+  const [params] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<Tab>(() => (params.get("tab") as Tab | null) ?? "info");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [downloadModal, setDownloadModal] = useState<{
     instanceId: number;

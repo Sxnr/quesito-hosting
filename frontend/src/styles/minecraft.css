@@ -701,3 +701,7 @@
 .cin-search-row:hover { background: var(--color-surface-2); }
 .cin-search-row code { font-family: 'Fira Code', 'Consolas', monospace; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cin-search-row small { color: var(--color-text-muted); white-space: nowrap; font-size: 11px; }
+.mc-tps { font-weight: 700; font-variant-numeric: tabular-nums; }
+.mc-tps--ok { color: var(--color-green); }
+.mc-tps--warn { color: var(--color-yellow); }
+.mc-tps--bad { color: var(--color-red); }

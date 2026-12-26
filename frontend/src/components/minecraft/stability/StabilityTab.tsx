@@ -9,6 +9,7 @@ import { api, getApiError } from "../../../services/api";
 import { toast } from "../../Toast";
 import { can, type Access } from "../../../utils/access";
 import LagFinder from "./LagFinder";
+import TpsLive from "./TpsLive";
 
 interface Settings { idle_shutdown_minutes: number; wake_on_join: boolean; safe_start: boolean; backup_before_changes: boolean }
 interface Crash {
@@ -276,6 +277,7 @@ export default function StabilityTab({ instanceId, access, status, onChanged }: 
       </section>
 
       {/* ── Buscador de lag ── */}
+      {!data.proxy && <TpsLive instanceId={instanceId} status={status} />}
       {!data.proxy && <LagFinder instanceId={instanceId} access={access} status={status} spark={data.spark} />}
     </div>
   );

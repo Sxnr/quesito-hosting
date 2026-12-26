@@ -1,0 +1,141 @@
+// =========================================================
+// TPS EN VIVO
+// ---------------------------------------------------------
+// Cada minuto le pregunta "spark tps" a cada servidor de Minecraft
+// encendido que tenga Spark. La respuesta no sale en la consola
+// (capture la oculta). Guarda las últimas 24 h en memoria y avisa
+// si el servidor se queda bajo 18 TPS varios minutos seguidos.
+// =========================================================
+
+import path from 'path'
+import { MC_CONFIG } from '../config/minecraft'
+import { isSparkLine, parseSparkTps, sparkStatus } from './spark'
+
+export interface TpsPoint { at: number; tps: number | null; mspt: number | null; msptMax: number | null; players: number }
+
+// Lo que el monitor necesita del gestor de Minecraft
+export interface TpsSource {
+  runningIds(): number[]
+  getInstance(id: number): Promise<{ id: number; name: string; software: string; version: string; edition: string; folder_name: string } | null>
+  getInstance_mem(id: number): {
+    status: string
+    playerCount: number
+    capture(cmd: string, test: (t: string) => boolean, opts: { timeoutMs?: number; settleMs?: number }): Promise<string[]>
+  }
+}
+
+type Alert = (kind: string, level: 'alert' | 'resolved', message: string, meta: { title: string; link: string; game: 'minecraft'; serverId: number }) => unknown
+
+export const KEEP_MS = 24 * 3600_000
+export const LOW_TPS = 18
+export const LOW_STREAK = 3 // minutos seguidos para avisar
+
+// Estado del servidor según TPS y duración del tick
+export function tpsLevel(p: Pick<TpsPoint, 'tps' | 'mspt'> | null | undefined): 'good' | 'warn' | 'bad' | 'unknown' {
+  if (!p || p.tps === null) return 'unknown'
+  if (p.tps >= 19.5 && (p.mspt ?? 0) < 40) return 'good'
+  if (p.tps >= LOW_TPS) return 'warn'
+  return 'bad'
+}
+
+export class TpsMonitor {
+  private timer: NodeJS.Timeout | null = null
+  private history = new Map<number, TpsPoint[]>()
+  private lowStreak = new Map<number, number>()
+  private alerted = new Set<number>()
+  private busy = false
+  alert: Alert | null = null
+
+  constructor(private src: TpsSource, private intervalMs = 60_000) {}
+
+  start() {
+    this.timer = setInterval(() => { void this.sample() }, this.intervalMs)
+    this.timer.unref()
+  }
+
+  stop() { if (this.timer) clearInterval(this.timer) }
+
+  /** Mide todos los servidores encendidos (uno tras otro, para no cargar el equipo) */
+  async sample(): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    try {
+      const running = new Set(this.src.runningIds())
+      // Los apagados dejan de contar para el aviso
+      for (const id of [...this.lowStreak.keys()]) if (!running.has(id)) { this.lowStreak.delete(id); this.alerted.delete(id) }
+      for (const id of running) {
+        try { await this.measure(id) } catch { /* el siguiente minuto se reintenta */ }
+      }
+    } finally { this.busy = false }
+  }
+
+  /** Mide un servidor ahora; devuelve null si no se puede (apagado o sin Spark) */
+  async measure(id: number): Promise<TpsPoint | null> {
+    const row = await this.src.getInstance(id)
+    if (!row) return null
+    const dir = path.join(MC_CONFIG.serversDir, row.folder_name)
+    if (!sparkStatus(row, dir).installed) return null
+    const inst = this.src.getInstance_mem(id)
+    if (inst.status !== 'online') return null
+    const lines = await inst.capture('spark tps', isSparkLine, { timeoutMs: 6000, settleMs: 700 })
+    if (!lines.length) return null
+    const now = parseSparkTps(lines)
+    const point: TpsPoint = { at: Date.now(), tps: now.tps, mspt: now.msptMedian, msptMax: now.msptMax, players: inst.playerCount }
+    this.record(id, point, row.name)
+    return point
+  }
+
+  /** Guarda una medición y revisa si hay que avisar */
+  record(id: number, point: TpsPoint, name = `#${id}`): void {
+    const list = this.history.get(id) ?? []
+    list.push(point)
+    const cut = point.at - KEEP_MS
+    while (list.length && list[0].at < cut) list.shift()
+    this.history.set(id, list)
+
+    if (point.tps === null) return
+    const link = `/minecraft/${id}?tab=stability`
+    if (point.tps < LOW_TPS) {
+      const n = (this.lowStreak.get(id) ?? 0) + 1
+      this.lowStreak.set(id, n)
+      if (n >= LOW_STREAK && !this.alerted.has(id)) {
+        this.alerted.add(id)
+        void this.alert?.(`mc_tps_${id}`, 'alert',
+          `**${name}** va con lag: ${point.tps.toFixed(1)} TPS (lo normal es 20) desde hace ${n} minutos. Usa el **Buscador de lag** para ver qué lo causa.`,
+          { title: 'Servidor con lag', link, game: 'minecraft', serverId: id })
+      }
+    } else {
+      this.lowStreak.set(id, 0)
+      if (this.alerted.delete(id)) {
+        void this.alert?.(`mc_tps_${id}`, 'resolved', `**${name}** volvió a ir fluido (${point.tps.toFixed(1)} TPS).`, { title: 'Lag resuelto', link, game: 'minecraft', serverId: id })
+      }
+    }
+  }
+
+  /** Historial de las últimas `hours` horas */
+  historyOf(id: number, hours = 24): TpsPoint[] {
+    const cut = Date.now() - hours * 3600_000
+    return (this.history.get(id) ?? []).filter((p) => p.at >= cut)
+  }
+
+  /** Última medición (si es de los últimos 3 minutos) */
+  latest(id: number): TpsPoint | null {
+    const list = this.history.get(id)
+    const last = list?.[list.length - 1]
+    return last && Date.now() - last.at < 3 * 60_000 ? last : null
+  }
+
+  /** Resumen de las últimas horas: promedio, mínimo y minutos con lag */
+  summary(id: number, hours = 24) {
+    const pts = this.historyOf(id, hours).filter((p) => p.tps !== null)
+    if (!pts.length) return null
+    const tps = pts.map((p) => p.tps as number)
+    return {
+      samples: pts.length,
+      avgTps: Math.round((tps.reduce((a, b) => a + b, 0) / tps.length) * 10) / 10,
+      minTps: Math.round(Math.min(...tps) * 10) / 10,
+      lagMinutes: tps.filter((t) => t < LOW_TPS).length,
+      peakPlayers: Math.max(...pts.map((p) => p.players)),
+    }
+  }
+}
