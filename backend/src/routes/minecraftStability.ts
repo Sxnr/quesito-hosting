@@ -24,6 +24,7 @@ import {
 } from "../minecraft/spark";
 import { install, targetFor, AddonError } from "../minecraft/addons";
 import { isProxy } from "../minecraft/proxy";
+import { entityScanSupported, scanEntities, worldsOf, type EntityReport } from "../minecraft/entities";
 import { prettyName } from "../minecraft/crashAnalyzer";
 import { cleanLine } from "../minecraft/MinecraftInstance";
 
@@ -144,6 +145,27 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
       if (p) out[id] = p;
     }
     return { servers: out };
+  });
+
+  // ── Dónde hay demasiadas entidades ──────────────────────
+  const entityReports = new Map<number, EntityReport>();
+  fastify.get<Id>("/api/minecraft/:id/entities", need("view"), async (request, reply) => {
+    try {
+      const { row } = await load(request.params.id);
+      return { supported: entityScanSupported(row.software), report: entityReports.get(row.id) ?? null };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id>("/api/minecraft/:id/entities", { ...need("operate"), config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (request, reply) => {
+    try {
+      const { row, dir, inst } = await load(request.params.id);
+      if (!entityScanSupported(row.software)) throw new StabilityError("Contar entidades funciona en Paper, Purpur y Folia", 409);
+      if (inst.status !== "online") throw new StabilityError("El servidor tiene que estar encendido", 409);
+      const report = await scanEntities((c, t, o) => inst.capture(c, t, o), worldsOf(dir));
+      if (!report.worlds.length) throw new StabilityError("El servidor no respondió al conteo (¿está terminando de encender?)", 502);
+      entityReports.set(row.id, report);
+      return { report };
+    } catch (err) { return fail(reply, err); }
   });
 
   // ── Buscador de lag ─────────────────────────────────────
