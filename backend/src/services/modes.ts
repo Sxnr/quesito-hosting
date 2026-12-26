@@ -10,6 +10,8 @@
 //   · Temperatura día/noche: de noche avisa antes.
 // =========================================================
 
+import { anyEventActive } from '../minecraft/eventMode'
+import { MC_CONFIG } from '../config/minecraft'
 import fs from 'fs'
 import type { Pool } from 'pg'
 import { maintenanceState, setMaintenance, type MaintenanceState } from '../utils/maintenance'
@@ -187,7 +189,8 @@ export class ModesService {
 
     if (active && !this.nightWasOn) {
       this.nightWasOn = true
-      if (ns.powersave) {
+      // Con un evento de Minecraft en curso la CPU no se pone en ahorro
+      if (ns.powersave && !anyEventActive(MC_CONFIG.serversDir)) {
         try {
           let before = 'schedutil'
           try { before = fs.readFileSync('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor', 'utf8').trim() || before } catch { /* sin cpufreq */ }

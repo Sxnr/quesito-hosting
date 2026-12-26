@@ -14,6 +14,9 @@ import path from "path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { MC_CONFIG } from "../config/minecraft";
 import { PlayersError } from "../minecraft/players";
+import fs from "fs";
+import { applyEventMode, restoreEventMode, eventStatus, anyEventActive, BACKUP_DIR } from "../minecraft/eventMode";
+import { priv } from "../services/hostHealth";
 import { archiveSeason, checkVersionChange, deleteSeason, listSeasons, restoreSeason } from "../minecraft/manage";
 
 type Id = { Params: { id: string } };
@@ -46,6 +49,55 @@ export default async function minecraftManageRoutes(fastify: FastifyInstance) {
     try { running = fastify.minecraft.getInstance_mem(row.id).isRunning; } catch { /* no cargado */ }
     return { row, dir: path.join(MC_CONFIG.serversDir, row.folder_name), running };
   };
+
+  // ── Modo evento (muchos jugadores) ──────────────────────
+  const GOV = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
+  fastify.get<Id>("/api/minecraft/:id/event-mode", need("view"), async (request, reply) => {
+    try {
+      const { row, dir } = await load(request.params.id);
+      let governor: string | null = null;
+      try { governor = fs.readFileSync(GOV, "utf8").trim(); } catch { /* sin cpufreq */ }
+      return { ...eventStatus(dir, row.software), software: row.software, governor };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id & { Body: { maxPlayers?: number | null } }>("/api/minecraft/:id/event-mode", need("manage"), async (request, reply) => {
+    try {
+      const { row, dir, running } = await load(request.params.id);
+      if (row.edition !== "java") throw new PlayersError("El modo evento es para servidores Java");
+      const max = request.body?.maxPlayers;
+      if (max !== undefined && max !== null && (!Number.isInteger(max) || max < 1 || max > 1000)) throw new PlayersError("Jugadores máximos: entre 1 y 1000");
+      const wasActive = eventStatus(dir, row.software).active;
+      const st = applyEventMode(dir, row.software, { maxPlayers: max ?? null });
+      // La CPU a todo lo que da (solo el admin: afecta a todo el equipo)
+      let cpu = false;
+      if ((request.user as { role?: string }).role === "admin") {
+        try {
+          const before = fs.readFileSync(GOV, "utf8").trim();
+          if (before !== "performance") {
+            if (!wasActive) fs.writeFileSync(path.join(dir, BACKUP_DIR, "governor"), before);
+            await priv(["cpu-governor", "performance"], 30_000);
+          }
+          cpu = true;
+        } catch { /* sin cpufreq o sin helper: no pasa nada */ }
+      }
+      return { success: true, ...st, cpu, restart: running };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.delete<Id>("/api/minecraft/:id/event-mode", need("manage"), async (request, reply) => {
+    try {
+      const { row, dir, running } = await load(request.params.id);
+      let governor: string | null = null;
+      try { governor = fs.readFileSync(path.join(dir, BACKUP_DIR, "governor"), "utf8").trim() || null; } catch { /* no se cambió */ }
+      const st = restoreEventMode(dir, row.software);
+      // La CPU vuelve a como estaba si ya no queda ningún evento
+      if (governor && /^[a-z]+$/.test(governor) && !anyEventActive(MC_CONFIG.serversDir)) {
+        await priv(["cpu-governor", governor], 30_000).catch(() => {});
+      }
+      return { success: true, ...st, restart: running };
+    } catch (err) { return fail(reply, err); }
+  });
 
   fastify.post<Id & { Body: { name: string; withWorld?: boolean; hours?: number | null } }>(
     "/api/minecraft/:id/clone", { preHandler: [fastify.requireAdmin] }, async (request, reply) => {

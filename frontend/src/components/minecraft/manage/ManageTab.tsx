@@ -10,6 +10,7 @@ import { toast } from "../../Toast";
 import { can, isAdmin, type Access } from "../../../utils/access";
 import { SOFTWARE_LABEL } from "../detail/types";
 import { timeLeft } from "./time";
+import EventModeCard from "./EventModeCard";
 
 interface Props {
   instance: {
@@ -93,6 +94,10 @@ export default function ManageTab({ instance, reload }: Props) {
 
   return (
     <div className="mg">
+      {instance.edition === "java" && instance.software !== "velocity" && (
+        <EventModeCard instanceId={instance.id} canManage={canManage} admin={admin} />
+      )}
+
       {/* ── Temporal ── */}
       {(left || owner) && (
         <section className={`mg-card ${left ? "mg-card--temp" : ""}`}>
