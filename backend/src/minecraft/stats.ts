@@ -12,7 +12,7 @@ export interface StatPoint { t: number; tps: number | null; ramMb: number; cpu: 
 
 const KEEP = 24 * 60
 const EVERY_MS = 60_000
-const CLK_TCK = 100 // ticks por segundo de /proc (casi siempre 100 en Linux)
+export const CLK_TCK = 100 // ticks por segundo de /proc (casi siempre 100 en Linux)
 
 export function tpsCommand(software: string): string | null {
   const sw = software.toLowerCase()
@@ -22,14 +22,14 @@ export function tpsCommand(software: string): string | null {
   return null
 }
 
-function rssMb(pid: number): number {
+export function rssMb(pid: number): number {
   try {
     const m = fs.readFileSync(`/proc/${pid}/status`, 'utf8').match(/^VmRSS:\s+(\d+)\s+kB/m)
     return m ? Math.round(Number(m[1]) / 1024) : 0
   } catch { return 0 }
 }
 
-function cpuTicks(pid: number): number | null {
+export function cpuTicks(pid: number): number | null {
   try {
     const parts = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')
     return Number(parts[11]) + Number(parts[12]) // utime + stime

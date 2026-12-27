@@ -276,3 +276,14 @@
 .em-bar--type { background: var(--color-teal); }
 .em-types, .em-note { color: var(--color-text-muted); font-size: var(--text-xs); }
 .fl-ok { color: var(--color-green) !important; }
+
+/* ── Prueba de carga ── */
+.lt-chart__bots { stroke: var(--color-purple); opacity: .8; }
+.lt-dot--bots { background: var(--color-purple); }
+.lt-form { display: grid; gap: var(--space-2); max-width: 520px; }
+.lt-form input[type="range"] { width: 100%; }
+.lt-check { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-sm); }
+.lt-log { max-height: 140px; overflow: auto; font-size: var(--text-xs); background: var(--color-surface-2); padding: var(--space-2); border-radius: var(--radius-md); white-space: pre-wrap; }
+.lt-report { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.lt-head { align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.lt-verdict { font-weight: 600; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-2); }

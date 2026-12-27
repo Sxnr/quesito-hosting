@@ -27,6 +27,7 @@ import { isProxy } from "../minecraft/proxy";
 import { entityScanSupported, scanEntities, worldsOf, type EntityReport } from "../minecraft/entities";
 import { prettyName } from "../minecraft/crashAnalyzer";
 import { cleanLine } from "../minecraft/MinecraftInstance";
+import { LoadTestError, MAX_BOTS, MAX_MINUTES } from "../minecraft/loadTest";
 
 type Id = { Params: { id: string } };
 
@@ -38,7 +39,7 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
 
   const fail = (reply: FastifyReply, err: unknown) => {
     const e = err as Error & { status?: number; statusCode?: number };
-    const status = e instanceof StabilityError || e instanceof AddonError ? e.status : e.statusCode || 500;
+    const status = e instanceof StabilityError || e instanceof AddonError || e instanceof LoadTestError ? e.status : e.statusCode || 500;
     if (status >= 500) fastify.log.error(`Estabilidad: ${e.message}`);
     return reply.status(status).send({ error: "stability", message: e.message });
   };
@@ -161,13 +162,52 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
   fastify.post<Id>("/api/minecraft/:id/entities", { ...need("operate"), config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (request, reply) => {
     try {
       const { row, dir, inst } = await load(request.params.id);
-      if (!entityScanSupported(row.software)) throw new StabilityError("Contar entidades funciona en Paper, Purpur y Folia", 409);
+      if (!entityScanSupported(row.software)) throw new StabilityError("Contar entidades funciona en Paper y Purpur", 409);
       if (inst.status !== "online") throw new StabilityError("El servidor tiene que estar encendido", 409);
       const report = await scanEntities((c, t, o) => inst.capture(c, t, o), worldsOf(dir));
       if (!report.worlds.length) throw new StabilityError("El servidor no respondió al conteo (¿está terminando de encender?)", 502);
       entityReports.set(row.id, report);
       return { report };
     } catch (err) { return fail(reply, err); }
+  });
+
+  // ── Prueba de carga con bots ─────────────────────────────
+  fastify.get<Id>("/api/minecraft/:id/load-test", need("view"), async (request, reply) => {
+    try {
+      const { row, dir } = await load(request.params.id);
+      const running = fastify.mcLoad.running();
+      return {
+        tool: fastify.mcLoad.toolState(),
+        report: fastify.mcLoad.report(row.id, dir),
+        busy: running !== null && running !== row.id,
+        limits: { bots: MAX_BOTS, minutes: MAX_MINUTES },
+      };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.post<Id & { Body: { bots?: number; minutes?: number; spread?: boolean } }>("/api/minecraft/:id/load-test", { preHandler: [fastify.requireServer("minecraft", "owner")], config: { rateLimit: { max: 4, timeWindow: "1 minute" } } }, async (request, reply) => {
+    try {
+      const { row } = await load(request.params.id);
+      const b = request.body ?? {};
+      const report = await fastify.mcLoad.start(row.id, { bots: Number(b.bots) || 20, minutes: Number(b.minutes) || 5, spread: b.spread !== false });
+      return { report };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  fastify.delete<Id>("/api/minecraft/:id/load-test", { preHandler: [fastify.requireServer("minecraft", "owner")] }, async (request, reply) => {
+    try {
+      const { row } = await load(request.params.id);
+      await fastify.mcLoad.stop(row.id);
+      return { ok: true };
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // La herramienta (mineflayer, ~550 MB) la instala o quita solo el admin
+  fastify.post("/api/minecraft/load-test/tool", { preHandler: [fastify.requireAdmin] }, async (_request, reply) => {
+    try { fastify.mcLoad.installTool(); return fastify.mcLoad.toolState(); } catch (err) { return fail(reply, err); }
+  });
+  fastify.delete("/api/minecraft/load-test/tool", { preHandler: [fastify.requireAdmin] }, async (_request, reply) => {
+    try { fastify.mcLoad.removeTool(); return fastify.mcLoad.toolState(); } catch (err) { return fail(reply, err); }
   });
 
   // ── Buscador de lag ─────────────────────────────────────

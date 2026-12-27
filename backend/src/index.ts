@@ -1,4 +1,5 @@
 import { TpsMonitor } from "./minecraft/tpsMonitor";
+import { LoadTestManager } from "./minecraft/loadTest";
 import crypto from "crypto";
 // =========================================================
 // INDEX — Punto de entrada del servidor Fastify
@@ -159,6 +160,7 @@ declare module "fastify" {
     serverStats: ServerStats;
     hostHealth: HostHealth;
     mcTps: TpsMonitor;
+    mcLoad: LoadTestManager;
     modes: ModesService;
     changes: ChangeLog;
     limits: LimitsService;
@@ -617,6 +619,12 @@ async function bootstrap() {
   mcTps.alert = (kind, level, message, meta) => monitor.alert(kind, level, message, meta);
   mcTps.start();
   fastify.decorate("mcTps", mcTps);
+  const mcLoad = new LoadTestManager({
+    getInstance: (id) => minecraft.getInstance(id),
+    getInstance_mem: (id) => minecraft.getInstance_mem(id),
+    measureTps: (id) => mcTps.measure(id),
+  });
+  fastify.decorate("mcLoad", mcLoad);
   hostHealth.start();
   fastify.decorate("hostHealth", hostHealth);
 
@@ -778,6 +786,7 @@ async function bootstrap() {
     serverStats.stop();
     hostHealth.stop();
     mcTps.stop();
+    await mcLoad.stopAll().catch(() => {});
     modes.stop();
     limits.stop();
     backupGuard.stop();
