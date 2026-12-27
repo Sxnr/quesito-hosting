@@ -55,3 +55,11 @@ test('lee el informe "tps" de Folia (la región más lenta manda)', async () => 
   const r = parseFoliaTps(lines)
   assert.equal(r.tps, 16.4); assert.equal(r.mspt, 58.2); assert.equal(r.players, 37)
 })
+
+test('respaldo sin Spark: lee el "tps" de Paper/Spigot', async () => {
+  const { parsePlainTps, isPlainTpsLine } = await import('../src/minecraft/tpsMonitor')
+  assert.equal(parsePlainTps(['TPS from last 1m, 5m, 15m: *20.0, *20.0, 19.9']), 20)
+  assert.equal(parsePlainTps(['§6TPS from last 1m, 5m, 15m: §a17.42, §a18.1, §a19.9']), 17.42)
+  assert.equal(parsePlainTps(['otra cosa']), null)
+  assert.ok(isPlainTpsLine('TPS from last 1m, 5m, 15m: 20.0, 20.0, 20.0'))
+})

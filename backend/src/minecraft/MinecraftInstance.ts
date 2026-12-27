@@ -385,8 +385,14 @@ export class MinecraftInstance extends EventEmitter {
       const clean = raw.replace(/\u00a7./g, '').replace(/\x1b\[[0-9;]*m/g, '')
       const paper = clean.match(/TPS from last 1m, 5m, 15m:\s*\*?([\d.]+)/)
       const forge = clean.match(/Overall\s*:.*Mean TPS:\s*([\d.]+)/i)
-      if (paper || forge) { probe.resolve(Math.min(20, parseFloat((paper ?? forge)![1]))); return }
-      if (/Mean tick time:|TPS from last/i.test(clean)) return
+      // Las líneas de Spark ("[⚡] TPS from last 5s…") no son para esta consulta
+      const spark = /\[(?:⚡|\?)\]/.test(clean)
+      // Si otra consulta también espera esta línea (TPS en vivo, prueba de carga), se le pasa
+      const wanted = this._captures.some((c) => c.test(cleanLine(parseLogLine(raw).text)))
+      if (!spark && (paper || forge)) {
+        probe.resolve(Math.min(20, parseFloat((paper ?? forge)![1])))
+        if (!wanted) return
+      } else if (!spark && !wanted && /Mean tick time:|TPS from last/i.test(clean)) return
     }
     const msg = parseLogLine(raw)
     if (this._captures.length) {

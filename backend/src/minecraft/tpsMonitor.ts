@@ -15,6 +15,18 @@ import { isSparkLine, parseSparkTps, sparkStatus } from './spark'
 export const isFoliaTpsLine = (t: string) =>
   /Server Health Report|Online Players:|Total regions:|Utilisation:|Load rate:|Region TPS:|Highest \d+ utilisation|Region around block|util at .* MSPT|Chunks: \d+ Players:/i.test(t)
 
+// ── Respaldo sin Spark: "tps" de Paper/Spigot/Purpur ──
+// "TPS from last 1m, 5m, 15m: *20.0, 19.8, 19.9" (puede traer * o colores)
+export const isPlainTpsLine = (t: string) => /TPS from last 1m/i.test(t)
+export function parsePlainTps(lines: string[]): number | null {
+  for (const l of lines) {
+    const m = /TPS from last 1m[^:]*:\s*\*?\s*([\d.]+)/i.exec(l.replace(/§./g, ''))
+    if (m) { const v = parseFloat(m[1]); if (!isNaN(v)) return Math.min(20, v) }
+  }
+  return null
+}
+const PLAIN_TPS = ['paper', 'purpur', 'spigot', 'pufferfish', 'leaves', 'arclight']
+
 export function parseFoliaTps(lines: string[]): { tps: number | null; mspt: number | null; msptMax: number | null; players: number | null } {
   let low: number | null = null; let median: number | null = null; let players: number | null = null
   const mspts: number[] = []
@@ -93,7 +105,9 @@ export class TpsMonitor {
     if (!row) return null
     const dir = path.join(MC_CONFIG.serversDir, row.folder_name)
     const folia = row.software === 'folia'
-    if (!folia && !sparkStatus(row, dir).installed) return null
+    const spark = !folia && sparkStatus(row, dir).installed
+    const plain = PLAIN_TPS.includes(row.software)
+    if (!folia && !spark && !plain) return null
     const inst = this.src.getInstance_mem(id)
     if (inst.status !== 'online') return null
     if (folia) {
@@ -104,10 +118,19 @@ export class TpsMonitor {
       this.record(id, point, row.name)
       return point
     }
-    const lines = await inst.capture('spark tps', isSparkLine, { timeoutMs: 6000, settleMs: 700 })
-    if (!lines.length) return null
-    const now = parseSparkTps(lines)
-    const point: TpsPoint = { at: Date.now(), tps: now.tps, mspt: now.msptMedian, msptMax: now.msptMax, players: inst.playerCount }
+    let tps: number | null = null, mspt: number | null = null, msptMax: number | null = null
+    if (spark) {
+      const lines = await inst.capture('spark tps', isSparkLine, { timeoutMs: 6000, settleMs: 700 })
+      const now = parseSparkTps(lines)
+      tps = now.tps; mspt = now.msptMedian; msptMax = now.msptMax
+    }
+    // Sin Spark, o Spark no contestó (servidor muy cargado, consola sin UTF-8…): el "tps" de siempre
+    if (tps === null && plain) {
+      const lines = await inst.capture('tps', isPlainTpsLine, { timeoutMs: 6000, settleMs: 300 })
+      tps = parsePlainTps(lines)
+    }
+    if (tps === null) return null
+    const point: TpsPoint = { at: Date.now(), tps, mspt, msptMax, players: inst.playerCount }
     this.record(id, point, row.name)
     return point
   }

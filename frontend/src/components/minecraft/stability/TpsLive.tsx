@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../services/api";
+import LiveChart, { type Row } from "./LiveChart";
 
 interface Point { at: number; tps: number | null; mspt: number | null; msptMax: number | null; players: number }
 interface Summary { samples: number; avgTps: number; minTps: number; lagMinutes: number; peakPlayers: number }
@@ -18,34 +19,23 @@ interface Data {
 const HOURS = [1, 6, 24];
 const tone = (t: number | null | undefined) => (t == null ? "" : t >= 19.5 ? "ok" : t >= 18 ? "warn" : "bad");
 const msTone = (m: number | null | undefined) => (m == null ? "" : m < 40 ? "ok" : m <= 50 ? "warn" : "bad");
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 function Chart({ points, hours, end }: { points: Point[]; hours: number; end: number }) {
-  const W = 600; const H = 150; const P = 4;
-  const start = end - hours * 3600_000;
-  const x = (at: number) => P + ((at - start) / (end - start)) * (W - 2 * P);
   const msMax = Math.max(100, ...points.map((p) => p.mspt ?? 0));
-  const yT = (t: number) => P + (1 - t / 20) * (H - 2 * P);
-  const yM = (m: number) => P + (1 - Math.min(m, msMax) / msMax) * (H - 2 * P);
-  // Se corta la línea donde faltan mediciones (servidor apagado)
-  const path = (val: (p: Point) => number | null, y: (v: number) => number) => {
-    let d = ""; let prev: number | null = null
-    for (const p of points) {
-      const v = val(p)
-      if (v === null) { prev = null; continue }
-      const gap = prev !== null && p.at - prev > 3 * 60_000
-      d += `${!d || gap ? "M" : "L"}${x(p.at).toFixed(1)},${y(v).toFixed(1)} `
-      prev = p.at
-    }
-    return d
-  }
   return (
-    <svg className="tps-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-      aria-label={`TPS de las últimas ${hours} horas`}>
-      <line x1={P} x2={W - P} y1={yT(18)} y2={yT(18)} className="tps-chart__limit" />
-      <path d={path((p) => p.mspt, yM)} className="tps-chart__mspt" />
-      <path d={path((p) => p.tps, yT)} className="tps-chart__tps" />
-    </svg>
+    <LiveChart
+      ariaLabel={`TPS de las últimas ${hours} horas`}
+      rows={points as unknown as Row[]}
+      t0={end - hours * 3600_000} t1={end}
+      gapMs={3 * 60_000}
+      series={[
+        { key: "tps", label: "TPS", color: "var(--color-green)", max: 20, fmt: (v) => v.toFixed(1) },
+        { key: "mspt", label: "ms por tick", color: "var(--color-teal)", max: msMax, fmt: (v) => v.toFixed(0), axis: "right" },
+      ]}
+      limit={{ key: "tps", value: 18, label: "18: empieza el lag" }}
+      bad={(row) => row.tps != null && (row.tps as number) < 18}
+      extra={(row) => [["Jugadores", String(row.players ?? 0)], ["Tick más lento", row.msptMax == null ? "—" : `${(row.msptMax as number).toFixed(0)} ms`]]}
+    />
   );
 }
 
@@ -99,7 +89,7 @@ export default function TpsLive({ instanceId, status }: { instanceId: number; st
           {data.history.length > 1 ? (
             <>
               <Chart points={data.history} hours={data.hours} end={data.at} />
-              <div className="tps-axis"><span>{hhmm(data.at - data.hours * 3600_000)}</span><span>ahora</span></div>
+              
             </>
           ) : (
             <p className="tps-empty">Juntando mediciones… el gráfico aparece en un par de minutos.</p>
