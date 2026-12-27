@@ -21,6 +21,7 @@ interface MojangVersion { id: string; type: string; url: string }
 const FALLBACK_VERSIONS: Record<string, string[]> = {
   vanilla: ['1.21.4', '1.21.3', '1.21.1', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.17.1', '1.16.5'],
   paper:   ['1.21.4', '1.21.3', '1.21.1', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.17.1', '1.16.5'],
+  folia:   ['1.21.4', '1.21.3', '1.20.6', '1.20.4', '1.20.2', '1.20.1', '1.19.4'],
   purpur:  ['1.21.4', '1.21.3', '1.21.1', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.17.1', '1.16.5'],
   fabric:  ['1.21.4', '1.21.3', '1.21.1', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.17.1', '1.16.5'],
   forge:   ['1.21.4', '1.20.6', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2'],
@@ -49,9 +50,10 @@ export async function fetchVersions(software: string): Promise<string[]> {
         const res = await axios.get(MOJANG_MANIFEST, { timeout: 10_000 })
         return (res.data.versions as MojangVersion[]).filter((v) => v.type === 'release').map((v) => v.id)
       }
-      case 'paper': {
-        // PaperMC retiró api.papermc.io/v2 → Fill v3 (más nueva primero)
-        const res = await axios.get('https://fill.papermc.io/v3/projects/paper/versions', {
+      case 'paper':
+      case 'folia': {
+        // PaperMC retiró api.papermc.io/v2 → Fill v3 (más nueva primero). Folia es de PaperMC también
+        const res = await axios.get(`https://fill.papermc.io/v3/projects/${software}/versions`, {
           headers: { 'User-Agent': PAPER_UA }, timeout: 10_000,
         })
         return ((res.data.versions ?? []) as Array<{ version: { id: string } }>)
@@ -89,13 +91,14 @@ export async function downloadUrl(software: string, version: string): Promise<st
       const verMeta = await axios.get(ver.url)
       return verMeta.data.downloads.server.url
     }
-    case 'paper': {
+    case 'paper':
+    case 'folia': {
       const res = await axios.get(
-        `https://fill.papermc.io/v3/projects/paper/versions/${version}/builds/latest`,
+        `https://fill.papermc.io/v3/projects/${software}/versions/${version}/builds/latest`,
         { headers: { 'User-Agent': PAPER_UA } },
       )
       const url = res.data?.downloads?.['server:default']?.url
-      if (!url) throw new Error(`No se encontró el JAR para Paper ${version}`)
+      if (!url) throw new Error(`No se encontró el JAR para ${software === 'folia' ? 'Folia' : 'Paper'} ${version}`)
       return url
     }
     case 'velocity': {

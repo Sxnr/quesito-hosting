@@ -125,8 +125,10 @@ export default async function minecraftStabilityRoutes(fastify: FastifyInstance)
     try {
       const { row, dir } = await load(request.params.id);
       const hours = Math.max(1, Math.min(24, Number(request.query.hours) || 6));
+      const spark = sparkInfo(row, dir);
       return {
-        spark: sparkInfo(row, dir),
+        // Folia mide con su propio comando "tps": no necesita Spark
+        spark: row.software === "folia" ? { ...spark, installed: true } : spark,
         latest: fastify.mcTps.latest(row.id),
         history: fastify.mcTps.historyOf(row.id, hours),
         summary: fastify.mcTps.summary(row.id, hours),

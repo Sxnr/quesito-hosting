@@ -25,7 +25,7 @@ import { compareVersions } from './manage'
 import { readProperties } from './players'
 
 export const PROXY_SOFTWARE = ['velocity']
-export const BACKEND_SOFTWARE = ['paper', 'purpur']
+export const BACKEND_SOFTWARE = ['paper', 'purpur', 'folia']
 export const isProxy = (software: string) => PROXY_SOFTWARE.includes(software)
 
 // Java que necesita cada Velocity: 4.x → 25, 3.4/3.5 → 21, más viejos → 17

@@ -53,6 +53,7 @@ const PRESETS: { id: string; emoji: string; title: string; text: string; patch: 
 const SOFTWARES: { id: string; kind: string; text: string; tag?: string }[] = [
   { id: "paper", kind: "Plugins", text: "Rápido y estable. Lo mejor para la mayoría.", tag: "Recomendado" },
   { id: "purpur", kind: "Plugins", text: "Como Paper, con muchas más opciones para ajustar." },
+  { id: "folia", kind: "Plugins", text: "Usa varios núcleos a la vez: para eventos de 50+ jugadores repartidos por el mapa. Solo funcionan plugins hechos para Folia.", tag: "Avanzado" },
   { id: "fabric", kind: "Mods", text: "Liviano y al día con las versiones nuevas." },
   { id: "neoforge", kind: "Mods", text: "Para modpacks grandes de versiones nuevas." },
   { id: "forge", kind: "Mods", text: "El clásico de los mods (sobre todo versiones antiguas)." },

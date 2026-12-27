@@ -108,6 +108,7 @@ export const MC_CONFIG = {
       { id: 'paper',     label: 'Paper',       hasPlugins: true,  hasMods: false },
       { id: 'spigot',    label: 'Spigot',      hasPlugins: true,  hasMods: false },
       { id: 'purpur',    label: 'Purpur',      hasPlugins: true,  hasMods: false },
+      { id: 'folia',     label: 'Folia',       hasPlugins: true,  hasMods: false },
       { id: 'fabric',    label: 'Fabric',      hasPlugins: false, hasMods: true  },
       { id: 'quilt',     label: 'Quilt',       hasPlugins: false, hasMods: true  },
       { id: 'forge',     label: 'Forge',       hasPlugins: false, hasMods: true  },

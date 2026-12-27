@@ -44,3 +44,14 @@ test('historial de 24 h, resumen y nivel', () => {
   assert.equal(tpsLevel({ tps: 12, mspt: 80 }), 'bad')
   assert.equal(tpsLevel(null), 'unknown')
 })
+
+test('lee el informe "tps" de Folia (la región más lenta manda)', async () => {
+  const { parseFoliaTps, isFoliaTpsLine } = await import('../src/minecraft/tpsMonitor')
+  const lines = ['Server Health Report', ' - Online Players: 37', ' - Total regions: 5', ' - Utilisation: 41.2% / 100.0%',
+    ' - Lowest Region TPS: 16.40', ' - Median Region TPS: 19.90', ' - Highest Region TPS: 20.00', 'Highest 3 utilisation regions',
+    " - Region around block [w:'world',120,64,-40]:", '    61.0% util at 58.20 MSPT at 16.40 TPS', '    Chunks: 400 Players: 20 Entities: 900',
+    " - Region around block [w:'world',-900,70,300]:", '    12.0% util at 9.10 MSPT at 20.00 TPS']
+  assert.ok(lines.every(isFoliaTpsLine))
+  const r = parseFoliaTps(lines)
+  assert.equal(r.tps, 16.4); assert.equal(r.mspt, 58.2); assert.equal(r.players, 37)
+})

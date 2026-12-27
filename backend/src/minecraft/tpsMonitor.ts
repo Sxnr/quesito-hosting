@@ -11,6 +11,24 @@ import path from 'path'
 import { MC_CONFIG } from '../config/minecraft'
 import { isSparkLine, parseSparkTps, sparkStatus } from './spark'
 
+// ── Folia: "tps" da un informe por región ──
+export const isFoliaTpsLine = (t: string) =>
+  /Server Health Report|Online Players:|Total regions:|Utilisation:|Load rate:|Region TPS:|Highest \d+ utilisation|Region around block|util at .* MSPT|Chunks: \d+ Players:/i.test(t)
+
+export function parseFoliaTps(lines: string[]): { tps: number | null; mspt: number | null; msptMax: number | null; players: number | null } {
+  let low: number | null = null; let median: number | null = null; let players: number | null = null
+  const mspts: number[] = []
+  for (const l of lines) {
+    const lo = /Lowest Region TPS:\s*([\d.]+)/i.exec(l); if (lo) low = parseFloat(lo[1])
+    const me = /Median Region TPS:\s*([\d.]+)/i.exec(l); if (me) median = parseFloat(me[1])
+    const pl = /Online Players:\s*(\d+)/i.exec(l); if (pl) players = Number(pl[1])
+    const ms = /util at\s*([\d.]+)\s*MSPT/i.exec(l); if (ms) mspts.push(parseFloat(ms[1]))
+  }
+  // Lo que se siente es la región más lenta
+  const tps = low ?? median
+  return { tps: tps === null ? null : Math.min(20, tps), mspt: mspts.length ? Math.max(...mspts) : null, msptMax: mspts.length ? Math.max(...mspts) : null, players }
+}
+
 export interface TpsPoint { at: number; tps: number | null; mspt: number | null; msptMax: number | null; players: number }
 
 // Lo que el monitor necesita del gestor de Minecraft
@@ -74,9 +92,18 @@ export class TpsMonitor {
     const row = await this.src.getInstance(id)
     if (!row) return null
     const dir = path.join(MC_CONFIG.serversDir, row.folder_name)
-    if (!sparkStatus(row, dir).installed) return null
+    const folia = row.software === 'folia'
+    if (!folia && !sparkStatus(row, dir).installed) return null
     const inst = this.src.getInstance_mem(id)
     if (inst.status !== 'online') return null
+    if (folia) {
+      const lines = await inst.capture('tps', isFoliaTpsLine, { timeoutMs: 6000, settleMs: 700 })
+      const f = parseFoliaTps(lines)
+      if (f.tps === null) return null
+      const point: TpsPoint = { at: Date.now(), tps: f.tps, mspt: f.mspt, msptMax: f.msptMax, players: f.players ?? inst.playerCount }
+      this.record(id, point, row.name)
+      return point
+    }
     const lines = await inst.capture('spark tps', isSparkLine, { timeoutMs: 6000, settleMs: 700 })
     if (!lines.length) return null
     const now = parseSparkTps(lines)

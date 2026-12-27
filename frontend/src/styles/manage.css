@@ -275,3 +275,4 @@
 .em-bar--ok { background: var(--color-green); } .em-bar--warn { background: var(--color-yellow); } .em-bar--bad { background: var(--color-red); }
 .em-bar--type { background: var(--color-teal); }
 .em-types, .em-note { color: var(--color-text-muted); font-size: var(--text-xs); }
+.fl-ok { color: var(--color-green) !important; }

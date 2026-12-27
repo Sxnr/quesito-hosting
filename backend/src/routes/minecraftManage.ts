@@ -17,6 +17,7 @@ import { PlayersError } from "../minecraft/players";
 import fs from "fs";
 import { applyEventMode, restoreEventMode, eventStatus, anyEventActive, BACKUP_DIR } from "../minecraft/eventMode";
 import { priv } from "../services/hostHealth";
+import { foliaCheck, FOLIA_FAMILY } from "../minecraft/folia";
 import { archiveSeason, checkVersionChange, deleteSeason, listSeasons, restoreSeason } from "../minecraft/manage";
 
 type Id = { Params: { id: string } };
@@ -49,6 +50,15 @@ export default async function minecraftManageRoutes(fastify: FastifyInstance) {
     try { running = fastify.minecraft.getInstance_mem(row.id).isRunning; } catch { /* no cargado */ }
     return { row, dir: path.join(MC_CONFIG.serversDir, row.folder_name), running };
   };
+
+  // ── ¿Funcionan los plugins en Folia? ────────────────────
+  fastify.get<Id>("/api/minecraft/:id/folia-check", need("view"), async (request, reply) => {
+    try {
+      const { row, dir } = await load(request.params.id);
+      if (row.edition !== "java" || !FOLIA_FAMILY.includes(row.software)) return { supported: false };
+      return { supported: true, software: row.software, ...foliaCheck(dir) };
+    } catch (err) { return fail(reply, err); }
+  });
 
   // ── Modo evento (muchos jugadores) ──────────────────────
   const GOV = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";

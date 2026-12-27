@@ -60,6 +60,8 @@ interface Meta { [file: string]: { source: Source; id: string; title: string; ve
 const PLUGIN_LOADERS: Record<string, string[]> = {
   paper: ['paper', 'spigot', 'bukkit'],
   purpur: ['purpur', 'paper', 'spigot', 'bukkit'],
+  // Folia: solo plugins que dicen funcionar con Folia
+  folia: ['folia'],
   spigot: ['spigot', 'bukkit'],
   arclight: ['spigot', 'bukkit'],
 }

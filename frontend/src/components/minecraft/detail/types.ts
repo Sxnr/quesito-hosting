@@ -60,6 +60,6 @@ export const formatDate = (iso: string) =>
 
 /** Nombre bonito del software del servidor */
 export const SOFTWARE_LABEL: Record<string, string> = {
-  vanilla: "Vanilla", paper: "Paper", purpur: "Purpur", spigot: "Spigot", fabric: "Fabric",
+  vanilla: "Vanilla", paper: "Paper", purpur: "Purpur", folia: "Folia", spigot: "Spigot", fabric: "Fabric",
   forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", arclight: "Arclight", bedrock: "Bedrock", velocity: "Velocity",
 };

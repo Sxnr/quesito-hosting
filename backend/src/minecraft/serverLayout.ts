@@ -218,7 +218,7 @@ export function detectServerLayout(dir: string): ServerLayout {
   if (!out.launchType) {
     const pick = (re: RegExp) => jars.find((j) => re.test(j.toLowerCase()))
     const special: Array<[string, RegExp]> = [
-      ['paper', /^paper.*\.jar$/], ['purpur', /^purpur.*\.jar$/], ['spigot', /^spigot.*\.jar$/],
+      ['folia', /^folia.*\.jar$/], ['paper', /^paper.*\.jar$/], ['purpur', /^purpur.*\.jar$/], ['spigot', /^spigot.*\.jar$/],
     ]
     for (const [loader, re] of special) {
       const j = pick(re)

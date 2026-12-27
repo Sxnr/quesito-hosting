@@ -25,7 +25,7 @@ export interface EntityReport {
   verdict: string
 }
 
-const PAPER_FAMILY = ['paper', 'purpur', 'folia', 'pufferfish', 'leaves']
+const PAPER_FAMILY = ['paper', 'purpur', 'pufferfish', 'leaves'] // Folia responde "No entities found"
 export const entityScanSupported = (software: string) => PAPER_FAMILY.includes(software.toLowerCase())
 
 const RE_TOTAL = /Total Ticking:\s*(\d+),\s*Total Non-Ticking:\s*(\d+)/i

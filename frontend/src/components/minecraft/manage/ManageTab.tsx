@@ -11,6 +11,7 @@ import { can, isAdmin, type Access } from "../../../utils/access";
 import { SOFTWARE_LABEL } from "../detail/types";
 import { timeLeft } from "./time";
 import EventModeCard from "./EventModeCard";
+import FoliaCard from "./FoliaCard";
 
 interface Props {
   instance: {
@@ -24,7 +25,7 @@ interface Season { id: string; name: string; archivedAt: string; seed: string | 
 interface Check { ok: boolean; downgrade: boolean; warnings: string[]; error?: string }
 
 const FAMILY: Record<string, string[]> = {
-  paper: ["paper", "purpur", "spigot"], purpur: ["purpur", "paper", "spigot"], spigot: ["spigot", "paper", "purpur"],
+  paper: ["paper", "purpur", "folia", "spigot"], purpur: ["purpur", "paper", "folia", "spigot"], folia: ["folia", "paper", "purpur"], spigot: ["spigot", "paper", "purpur"],
   fabric: ["fabric", "neoforge", "forge"], forge: ["forge", "neoforge", "fabric"], neoforge: ["neoforge", "forge", "fabric"],
   vanilla: ["vanilla", "paper", "purpur", "fabric", "neoforge", "forge"],
   velocity: ["velocity"],
@@ -97,6 +98,7 @@ export default function ManageTab({ instance, reload }: Props) {
       {instance.edition === "java" && instance.software !== "velocity" && (
         <EventModeCard instanceId={instance.id} canManage={canManage} admin={admin} />
       )}
+      {["paper", "purpur", "folia"].includes(instance.software) && <FoliaCard instanceId={instance.id} />}
 
       {/* ── Temporal ── */}
       {(left || owner) && (

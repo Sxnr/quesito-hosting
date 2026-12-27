@@ -14,6 +14,7 @@
 // =========================================================
 
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { parseDocument, isMap } from 'yaml'
 import { readProperties, writeProperties } from './players'
@@ -21,10 +22,13 @@ import { readProperties, writeProperties } from './players'
 export const BACKUP_DIR = '.quesito-evento'
 const META = 'evento.json'
 
-type FileKind = 'props' | 'bukkit' | 'spigot' | 'paper'
+type FileKind = 'props' | 'bukkit' | 'spigot' | 'paper' | 'paperGlobal'
 export interface Tweak { file: FileKind; key: string; value: string | number | boolean; label: string }
 
 // Qué cambia el modo evento. key: "a.b.c" en YAML, o la propiedad tal cual
+// Folia por defecto usa pocos hilos; la mitad de los del equipo deja aire para la red y los chunks
+export const FOLIA_THREADS = Math.max(2, Math.floor(os.cpus().length / 2))
+
 export const TWEAKS: Tweak[] = [
   // server.properties
   { file: 'props', key: 'simulation-distance', value: 5, label: 'Distancia de simulación: 5 chunks (mobs y cultivos solo cerca de cada jugador)' },
@@ -57,6 +61,8 @@ export const TWEAKS: Tweak[] = [
   { file: 'paper', key: 'chunks.entity-per-chunk-save-limit.arrow', value: 16, label: 'Máximo 16 flechas guardadas por chunk' },
   { file: 'paper', key: 'chunks.entity-per-chunk-save-limit.experience_orb', value: 16, label: 'Máximo 16 orbes de experiencia guardados por chunk' },
   { file: 'paper', key: 'chunks.entity-per-chunk-save-limit.snowball', value: 8, label: 'Máximo 8 bolas de nieve guardadas por chunk' },
+  // config/paper-global.yml (solo Folia): cuántos núcleos reparten las regiones
+  { file: 'paperGlobal', key: 'threaded-regions.threads', value: FOLIA_THREADS, label: `Folia usa ${FOLIA_THREADS} hilos para las regiones (la mitad del equipo)` },
 ]
 
 const FILE_PATH: Record<FileKind, string> = {
@@ -64,6 +70,7 @@ const FILE_PATH: Record<FileKind, string> = {
   bukkit: 'bukkit.yml',
   spigot: 'spigot.yml',
   paper: path.join('config', 'paper-world-defaults.yml'),
+  paperGlobal: path.join('config', 'paper-global.yml'),
 }
 
 const BUKKIT = ['paper', 'purpur', 'spigot', 'folia', 'pufferfish', 'leaves']
@@ -72,6 +79,7 @@ const PAPER = ['paper', 'purpur', 'folia', 'pufferfish', 'leaves']
 /** Archivos que se tocan según el tipo de servidor */
 export function filesFor(software: string): FileKind[] {
   const s = software.toLowerCase()
+  if (s === 'folia') return ['props', 'bukkit', 'spigot', 'paper', 'paperGlobal']
   if (PAPER.includes(s)) return ['props', 'bukkit', 'spigot', 'paper']
   if (BUKKIT.includes(s)) return ['props', 'bukkit', 'spigot']
   return ['props']

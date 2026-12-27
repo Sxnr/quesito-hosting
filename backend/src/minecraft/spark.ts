@@ -276,7 +276,8 @@ export function parseSparkTps(lines: string[]): TpsNow {
 // ── ¿Tiene Spark? ────────────────────────────────────────
 // Paper y Purpur lo traen desde la 1.21; si no, hay que instalarlo.
 export function sparkBuiltIn(software: string, version: string): boolean {
-  if (!['paper', 'purpur', 'folia'].includes(software)) return false
+  // Folia lo trae pero desactivado: ahí cuenta solo si se instaló el plugin
+  if (!['paper', 'purpur'].includes(software)) return false
   const m = version.match(/^(\d+)\.(\d+)/)
   if (!m) return false
   const major = Number(m[1]); const minor = Number(m[2])

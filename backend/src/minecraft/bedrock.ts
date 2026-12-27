@@ -20,7 +20,7 @@ type Platform = 'spigot' | 'fabric' | 'neoforge'
 
 export function platformFor(software: string): Platform | null {
   const sw = software.toLowerCase()
-  if (['paper', 'purpur', 'spigot', 'arclight'].includes(sw)) return 'spigot'
+  if (['paper', 'purpur', 'folia', 'spigot', 'arclight'].includes(sw)) return 'spigot'
   if (sw === 'fabric' || sw === 'quilt') return 'fabric'
   if (sw === 'neoforge') return 'neoforge'
   return null

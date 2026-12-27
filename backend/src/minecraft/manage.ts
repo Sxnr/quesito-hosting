@@ -114,7 +114,7 @@ export async function copyServer(srcDir: string, dstDir: string, withWorld: bool
 // ── Cambiar versión ────────────────────────────────────────
 
 export const FAMILY: Record<string, 'plugins' | 'mods' | 'vanilla' | 'proxy'> = {
-  paper: 'plugins', purpur: 'plugins', spigot: 'plugins',
+  paper: 'plugins', purpur: 'plugins', spigot: 'plugins', folia: 'plugins',
   fabric: 'mods', forge: 'mods', neoforge: 'mods',
   vanilla: 'vanilla',
   velocity: 'proxy',
@@ -154,10 +154,11 @@ export function checkVersionChange(from: { software: string; version: string }, 
     return {
       ok: false, downgrade: false, warnings,
       error: fFam === 'plugins'
-        ? 'Un servidor con plugins solo puede pasar a Paper, Purpur o Spigot (los mods son otra cosa).'
+        ? 'Un servidor con plugins solo puede pasar a Paper, Purpur, Folia o Spigot (los mods son otra cosa).'
         : 'Un servidor con mods solo puede cambiar entre Fabric, Forge y NeoForge con mucho cuidado: mejor crea uno nuevo.',
     }
   }
+  if (to.software === 'folia' && from.software !== 'folia') warnings.push('Folia solo funciona con plugins hechos para Folia: revisa la lista en Administrar → Folia antes de cambiar. Los que no sean compatibles no cargarán.')
   if (fFam === 'mods' && from.software !== to.software) warnings.push('Los mods de un loader no sirven en otro: tendrás que cambiarlos todos.')
   if (fFam === 'vanilla' && tFam === 'plugins') warnings.push('El Nether y el End se mueven a carpetas propias la primera vez (es automático).')
   if (fFam === 'vanilla' && tFam === 'mods') warnings.push('Después tendrás que agregar los mods que quieras.')
