@@ -286,6 +286,13 @@ Router: 25565–25600 → servidor  ·  Instancia escuchando en 25566
 - [x] **Tour de bienvenida**.
 - [x] **Easter egg** (código Konami).
 
+## ⚡ Fase MC — Minecraft pesado (eventos de muchos jugadores)
+- [x] **TPS en vivo**: medición cada minuto, gráfica de 1/6/24 h, chip en cada tarjeta y aviso si baja de 18 por 3 minutos.
+- [x] **Modo evento**: un botón ajusta distancias, mobs, entidades y Paper para muchos jugadores (con copia y vuelta atrás exacta); el procesador va a rendimiento mientras dure.
+- [x] **Mapa de entidades**: cuenta por mundo, tipo y chunk, con el lugar exacto para ir a limpiar.
+- [x] **Folia** como opción (crear y cambiar versión), con revisión de qué plugins son compatibles, TPS por región e hilos en modo evento.
+- [x] **Prueba de carga con bots**: N jugadores falsos entran de a poco y se mide hasta cuántos aguanta fluido.
+
 ### Para más adelante
 - Perfil de amigo · Informe mensual en PDF · Panel instalable en el celular (PWA) · Más juegos.
 
