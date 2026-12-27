@@ -4,6 +4,7 @@
 // como proceso supervisado (autoreinicio + arranque en reboot).
 // =========================================================
 
+import 'dotenv/config' // por si este archivo se carga antes que index.ts lea el .env
 import path from 'path'
 
 const baseDir = process.env.BOTS_DIR || path.join(process.cwd(), 'bots')

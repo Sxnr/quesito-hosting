@@ -2,6 +2,7 @@
 // MINECRAFT CONFIG — Configuración centralizada del módulo
 // =========================================================
 
+import 'dotenv/config' // por si este archivo se carga antes que index.ts lea el .env
 import path from 'path'
 
 // Dominio raíz editable por entorno (por defecto el de la marca)

@@ -1,11 +1,12 @@
-import { TpsMonitor } from "./minecraft/tpsMonitor";
-import { LoadTestManager } from "./minecraft/loadTest";
-import crypto from "crypto";
 // =========================================================
 // INDEX — Punto de entrada del servidor Fastify
 // =========================================================
 
+// El .env SIEMPRE primero: los archivos de config leen process.env al cargarse
 import "dotenv/config";
+import crypto from "crypto";
+import { TpsMonitor } from "./minecraft/tpsMonitor";
+import { LoadTestManager } from "./minecraft/loadTest";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { corsOptions } from "./utils/corsOptions";

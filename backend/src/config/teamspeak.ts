@@ -2,6 +2,7 @@
 // TEAMSPEAK CONFIG — Servidores de voz TeamSpeak 3
 // =========================================================
 
+import 'dotenv/config' // por si este archivo se carga antes que index.ts lea el .env
 import path from 'path'
 
 const base = process.env.TEAMSPEAK_DIR || path.join(process.cwd(), '../../teamspeak')

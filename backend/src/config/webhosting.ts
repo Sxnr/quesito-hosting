@@ -4,6 +4,7 @@
 // por Nginx del host (y php-fpm nativo si se habilita PHP).
 // =========================================================
 
+import 'dotenv/config' // por si este archivo se carga antes que index.ts lea el .env
 import path from 'path'
 
 export const WEB_MODULE_CONFIG = {

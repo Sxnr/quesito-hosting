@@ -4,6 +4,7 @@
 // mariadbd/mysqld) con su datadir en el disco del servidor.
 // =========================================================
 
+import 'dotenv/config' // por si este archivo se carga antes que index.ts lea el .env
 import path from 'path'
 
 export const DB_MODULE_CONFIG = {
