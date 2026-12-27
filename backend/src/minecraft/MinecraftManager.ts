@@ -791,6 +791,17 @@ export class MinecraftManager {
     const jarInInstance = path.join(MC_CONFIG.serversDir, row.folder_name, 'server.jar')
     const jarInCache    = path.join(MC_CONFIG.jarsDir, row.software, `${row.version}.jar`)
 
+    // Si la carpeta del servidor no está (disco sin montar, carpeta movida o
+    // borrada), se avisa claro. No se crea una vacía: eso haría un mundo nuevo
+    // y escondería el problema.
+    const serverDir = path.dirname(jarInInstance)
+    if (!fs.existsSync(serverDir)) {
+      const base = fs.existsSync(MC_CONFIG.serversDir)
+        ? 'La carpeta de servidores existe pero falta la de este.'
+        : `Tampoco existe ${MC_CONFIG.serversDir}: ¿el disco está montado?`
+      throw new Error(`No se encuentra la carpeta del servidor (${serverDir}). ${base}`)
+    }
+
     // Limpia jars corruptos/incompletos para no reutilizarlos: si el de la
     // instancia está dañado, se re-copiará desde el cache; si el del cache
     // está dañado, se re-descargará abajo.

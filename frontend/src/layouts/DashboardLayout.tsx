@@ -4,8 +4,8 @@
 // interactiva, y transiciones Framer Motion entre módulos.
 // =========================================================
 
-import { useState, useEffect } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useState, useEffect, createContext, useContext, Suspense } from 'react'
+import { useNavigate, useLocation, Outlet } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import ConnectionStatus from '../components/ConnectionStatus'
 import { getStoredUser, logout } from '../services/auth'
@@ -21,6 +21,7 @@ import MaintenanceBanner from '../components/MaintenanceBanner'
 import { useChatStore } from '../stores/chatStore'
 import { useCatPrefs } from '../stores/catPrefsStore'
 import WelcomeTour from '../components/cat/WelcomeTour'
+import { prefetchPages } from '../lazyPages'
 import CatEasterEgg from '../components/cat/CatEasterEgg'
 
 /** ¿El foco está en un campo donde se escribe? Ahí los atajos no se activan */
@@ -257,7 +258,7 @@ interface DashboardLayoutProps {
   children: React.ReactNode
 }
 
-export default function DashboardLayout({ children }: DashboardLayoutProps) {
+function DashboardShell({ children }: DashboardLayoutProps) {
   const navigate  = useNavigate()
   const location  = useLocation()
 
@@ -541,18 +542,13 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       </aside>
 
       {/* ── Contenido principal con transición de entrada ── */}
-      <motion.main
-        key={location.pathname}
-        className="dashboard-main"
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      >
+      <main className="dashboard-main">
         <MaintenanceBanner />
         <WelcomeTour />
         <CatEasterEgg />
-        {children}
-      </motion.main>
+        {/* Solo el contenido cambia entre secciones, con un fundido corto */}
+        <div key={location.pathname} className="page-enter">{children}</div>
+      </main>
 
       {paletteOpen && <CommandPalette
         onClose={() => setPaletteOpen(false)}
@@ -565,4 +561,29 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
     </div>
   )
+}
+
+// ── Layout fijo ─────────────────────────────────────────
+// La barra lateral, Quesi-Cat, la campanita y la conexión en vivo
+// se montan UNA vez; al cambiar de sección solo cambia el contenido.
+// Las páginas siguen envolviéndose en <DashboardLayout>: dentro del
+// layout fijo eso no hace nada (no se arma todo de nuevo).
+const InShell = createContext(false)
+
+export function PersistentLayout() {
+  useEffect(() => { prefetchPages(getStoredUser()?.role === 'admin') }, [])
+  return (
+    <InShell.Provider value={true}>
+      <DashboardShell>
+        <Suspense fallback={<div className="page-loading" role="status" aria-label="Cargando" />}>
+          <Outlet />
+        </Suspense>
+      </DashboardShell>
+    </InShell.Provider>
+  )
+}
+
+export default function DashboardLayout({ children }: DashboardLayoutProps) {
+  const inShell = useContext(InShell)
+  return inShell ? <>{children}</> : <DashboardShell>{children}</DashboardShell>
 }

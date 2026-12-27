@@ -24,9 +24,7 @@
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--glass-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: var(--glass-bg-solid);
   border-right: 1px solid var(--glass-border);
   overflow: hidden;
   z-index: 100;
@@ -286,9 +284,7 @@ button.qcat:active { transform: scale(.98); }
     gap: var(--space-3);
     height: 56px;
     padding: 0 var(--space-4);
-    background: var(--glass-bg);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--glass-bg-solid);
     border-bottom: 1px solid var(--glass-border);
   }
   .mobile-menu-btn {

@@ -57,6 +57,8 @@ export function useMetrics() {
         if (destroyed) return
         try {
           const data = JSON.parse(event.data) as SystemMetrics
+          // Otros mensajes (avisos, errores) no traen métricas: se ignoran
+          if (!data?.cpu || !data.ram || !data.disk || !data.network) return
           setMetrics(data)
           setLoading(false)
 

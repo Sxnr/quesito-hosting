@@ -774,10 +774,8 @@
   position: relative;
   padding: var(--space-5) var(--space-6);
   border-radius: var(--radius-xl);
-  background: var(--glass-bg);
+  background: var(--glass-bg-solid);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: var(--shadow-md);
   overflow: hidden;
 }
@@ -1068,10 +1066,8 @@
   gap: var(--space-3);
   padding: var(--space-6);
   border-radius: var(--radius-xl);
-  background: var(--glass-bg);
+  background: var(--glass-bg-solid);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: var(--shadow-md);
 }
 .mcn-loading-text {

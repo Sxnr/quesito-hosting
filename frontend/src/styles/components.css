@@ -90,9 +90,8 @@
 
 .card {
   /* Superficie elevada con efecto cristal sobre la aurora */
-  background: var(--glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  /* Antes era cristal con desenfoque: muy caro con muchas tarjetas */
+  background: var(--glass-bg-solid);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   padding: var(--space-6);
@@ -562,7 +561,11 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .45; cu
 }
 
 /* Pantalla mientras se descarga una página */
-.page-loading { min-height: 100dvh; background: var(--color-bg); }
+.page-loading { min-height: 60vh; }
+/* Entrada de cada sección: corta para que se sienta instantáneo */
+.page-enter { animation: page-enter 100ms ease-out both; }
+@keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
 .page-loading::after {
   content: ""; position: fixed; top: 0; left: 0; height: 2px; width: 40%;
   background: var(--color-primary);

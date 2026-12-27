@@ -1,31 +1,33 @@
 // Define todas las rutas con guard de autenticación real
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { getStoredUser } from './services/auth'
+import { PersistentLayout } from './layouts/DashboardLayout'
+import { pages } from './lazyPages'
 
 // Cada página se descarga recién cuando se abre (el primer
 // archivo queda chico y la landing carga al tiro)
-const LoginPage           = lazy(() => import('./pages/LoginPage'))
-const LandingPage         = lazy(() => import('./pages/LandingPage'))
-const DashboardPage       = lazy(() => import('./pages/DashboardPage'))
-const ProcessesPage       = lazy(() => import('./pages/ProcessesPage'))
-const SettingsPage        = lazy(() => import('./pages/SettingsPage'))
-const MinecraftPage       = lazy(() => import('./pages/MinecraftPage'))
-const MinecraftDetailPage = lazy(() => import('./pages/MinecraftDetailPage'))
-const BotsPage            = lazy(() => import('./pages/BotsPage'))
-const BotsDetailPage      = lazy(() => import('./pages/BotsDetailPage'))
-const TerrariaPage        = lazy(() => import('./pages/TerrariaPage'))
-const TeamSpeakPage       = lazy(() => import('./pages/TeamSpeakPage'))
-const GamesPage           = lazy(() => import('./pages/GamesPage'))
-const MonitoringPage      = lazy(() => import('./pages/MonitoringPage'))
-const NewsPage            = lazy(() => import('./pages/NewsPage'))
-const StatsPage           = lazy(() => import('./pages/StatsPage'))
-const HostPage            = lazy(() => import('./pages/HostPage'))
-const ModesPage           = lazy(() => import('./pages/ModesPage'))
-const CommunityPage       = lazy(() => import('./pages/CommunityPage'))
-const PowerPage           = lazy(() => import('./pages/PowerPage'))
-const DatabasesPage       = lazy(() => import('./pages/DatabasesPage'))
-const WebPage             = lazy(() => import('./pages/WebPage'))
+const LoginPage = pages.Login
+const LandingPage = pages.Landing
+const DashboardPage = pages.Dashboard
+const ProcessesPage = pages.Processes
+const SettingsPage = pages.Settings
+const MinecraftPage = pages.Minecraft
+const MinecraftDetailPage = pages.MinecraftDetail
+const BotsPage = pages.Bots
+const BotsDetailPage = pages.BotsDetail
+const TerrariaPage = pages.Terraria
+const TeamSpeakPage = pages.TeamSpeak
+const GamesPage = pages.Games
+const MonitoringPage = pages.Monitoring
+const NewsPage = pages.News
+const StatsPage = pages.Stats
+const HostPage = pages.Host
+const ModesPage = pages.Modes
+const CommunityPage = pages.Community
+const PowerPage = pages.Power
+const DatabasesPage = pages.Databases
+const WebPage = pages.Web
 
 // Mientras baja la página: fondo del tema, sin parpadeo de contenido
 function PageLoading() {
@@ -53,9 +55,11 @@ export default function AppRouter() {
       {/* Página pública de presentación */}
       <Route path="/" element={<LandingPage />} />
 
+      {/* Panel: el layout queda fijo y solo cambia la página */}
+      <Route element={<PrivateRoute><PersistentLayout /></PrivateRoute>}>
       {/* Panel (exige iniciar sesión) */}
       <Route path="/panel" element={
-        <PrivateRoute><DashboardPage /></PrivateRoute>
+        <DashboardPage />
       } />
 
       {/* Nueva ruta de procesos */}
@@ -64,44 +68,44 @@ export default function AppRouter() {
       } />
 
       <Route path="/minecraft" element={
-        <PrivateRoute><MinecraftPage /></PrivateRoute>
+        <MinecraftPage />
       } />
       <Route path="/minecraft/:id" element={
-        <PrivateRoute><MinecraftDetailPage /></PrivateRoute>
+        <MinecraftDetailPage />
       } />
 
       <Route path="/bots" element={
-        <PrivateRoute><BotsPage /></PrivateRoute>
+        <BotsPage />
       } />
       <Route path="/bots/:id" element={
-        <PrivateRoute><BotsDetailPage /></PrivateRoute>
+        <BotsDetailPage />
       } />
 
       <Route path="/terraria" element={
-        <PrivateRoute><TerrariaPage /></PrivateRoute>
+        <TerrariaPage />
       } />
       <Route path="/teamspeak" element={
-        <PrivateRoute><TeamSpeakPage /></PrivateRoute>
+        <TeamSpeakPage />
       } />
 
       <Route path="/juegos" element={
-        <PrivateRoute><GamesPage /></PrivateRoute>
+        <GamesPage />
       } />
 
       <Route path="/monitoring" element={
-        <PrivateRoute><MonitoringPage /></PrivateRoute>
+        <MonitoringPage />
       } />
 
       <Route path="/estadisticas" element={
-        <PrivateRoute><StatsPage /></PrivateRoute>
+        <StatsPage />
       } />
 
       <Route path="/novedades" element={
-        <PrivateRoute><NewsPage /></PrivateRoute>
+        <NewsPage />
       } />
 
       <Route path="/comunidad" element={
-        <PrivateRoute><CommunityPage /></PrivateRoute>
+        <CommunityPage />
       } />
 
       <Route path="/modos" element={
@@ -125,8 +129,10 @@ export default function AppRouter() {
       } />
 
       <Route path="/settings" element={
-        <PrivateRoute><SettingsPage /></PrivateRoute>
+        <SettingsPage />
       } />
+
+      </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
